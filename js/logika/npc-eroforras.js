@@ -99,3 +99,45 @@ function npcEroforrasok(c) {
   for (const x of npcKovetendo(c?.kovetendo)) add(x);
   return out;
 }
+
+// ---------- az állás a harcoson (x.used; a legendás akció: x.leg) – TERV-npc-kovetes.md, 3. lépés ----------
+// az erőforrások a mostani állással: {…erőforrás, used}; a used legfeljebb a maximum (a statblokk közben változhatott); a statblokkból eltűnt kulcs nem számít
+function npcAllas(x) {
+  return npcEroforrasok(x?.c).map(r => r.kulcs ? {...r, used: Math.min(r.max, r.fajta === 'la' ? x.leg || 0 : x.used?.[r.kulcs] || 0)} : r);
+}
+function npcUsedIr(x, kulcs, n) {
+  const u = {...x.used};
+  if (n > 0) u[kulcs] = n; else delete u[kulcs];
+  if (Object.keys(u).length) x.used = u; else delete x.used;
+}
+// a j. pötty kattintása (mint a telefonos lapon és a legendás akciónál): ha ez volt az utolsó elhasznált, visszaadja, különben eddig elhasznál
+function npcPotty(x, kulcs, j) {
+  const r = npcAllas(x).find(y => y.kulcs === kulcs);
+  if (!r || r.fajta === 'jegyzet') return false;
+  const n = r.used === j + 1 ? j : Math.min(r.max, j + 1);
+  if (r.fajta === 'la') x.leg = n; else npcUsedIr(x, kulcs, n);
+  return true;
+}
+// egy darab elhasználása (✨ Cast, Recharge-es támadás); hamis, ha nincs szabad
+function npcElhasznal(x, kulcs) {
+  const r = npcAllas(x).find(y => y.kulcs === kulcs);
+  if (!r || r.used >= r.max) return false;
+  if (r.fajta === 'la') x.leg = r.used + 1; else npcUsedIr(x, kulcs, r.used + 1);
+  return true;
+}
+// a Recharge-es akció (a neve szerint, pl. „Fire Breath (Recharge 5–6)”) használatkor elhasználtra vált; igaz, ha most váltott
+function npcRechHasznalat(x, nev) {
+  const r = npcAllas(x).find(y => y.fajta === 'rech' && y.forras === nev);
+  return !!r && !r.used && npcElhasznal(x, r.kulcs);
+}
+// ↺ long rest: minden vissza (a legendás akció is)
+function npcVisszaallit(x) { delete x.used; x.leg = 0; }
+// a lény köre elején (MM 2014): az elhasznált Recharge dob; a pihenővel töltődő (min: null) nem
+function npcRechargeKorElejen(x) {
+  for (const r of npcAllas(x)) {
+    if (r.fajta !== 'rech' || !r.used || r.min == null) continue;
+    const d = rnd(6), ok = d >= r.min;
+    if (ok) npcUsedIr(x, r.kulcs, 0);
+    Ertesito.naplo(`<span class="who">${esc(nameOf(x))}</span> ⟳ ${esc(r.nev)}: d6 = <b>${d}</b> — ${ok ? 'feltöltődött ✓' : 'nem töltődött'}`, ok ? 'crit' : '');
+  }
+}

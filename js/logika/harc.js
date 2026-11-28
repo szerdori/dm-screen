@@ -132,6 +132,7 @@ function startTurn(x) {
   x.cond.forEach(k => { if (k.rounds != null) { k.rounds--; if (k.rounds <= 0) expired.push(k); } });
   x.cond = x.cond.filter(k => !expired.includes(k));
   Ertesito.naplo(`▶ ${esc(nameOf(x))} köre`, 'turn');
+  if (x.c.kind !== 'pc') npcRechargeKorElejen(x);  // az elhasznált Recharge dob (MM 2014; TERV-npc-kovetes.md)
   expired.forEach(k => Ertesito.naplo(`${esc(nameOf(x))}: ${esc(k.name)} lejárt`, 'warn'));
   if (x.conc) Ertesito.naplo(`${esc(nameOf(x))} koncentrál`, 'warn');
 }

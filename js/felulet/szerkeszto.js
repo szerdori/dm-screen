@@ -1,7 +1,7 @@
 // Lényszerkesztő (felület): a szerkesztő ablak, a megosztási mezők és a portré.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('szerkeszto', N) és az index.html-ben a szerkeszto.js?v=N és a VART_MODULOK.
 'use strict';
-modul('szerkeszto', 6);
+modul('szerkeszto', 7);
 
 // ---------- portré ----------
 function setPortrait(v) {
@@ -112,6 +112,7 @@ function openEditor(creature, cb, title = 'Lény szerkesztése', opts = {}) {
       ${f('skills', 'Skills', 'w2')}${f('senses', 'Senses', 'w2')}${f('languages', 'Languages', 'w2')}
       ${f('resist', 'Resistances', 'w2')}${f('immune', 'Immunities', 'w2')}${f('vuln', 'Vulnerabilities', 'w2')}${f('condImmune', 'Condition immunities', 'w2')}
       ${SECTIONS.map(k => `<label class="w4">${SECTION_HU[k]} <span class="hint">– elemenként: „Név. Szöveg”, az elemek között üres sor</span><textarea name="sec_${k}" rows="${k === 'actions' ? 7 : 3}">${esc(sectionToText(c[k]))}</textarea></label>`).join('')}
+      <label class="w4">Követendő <span class="hint">– ami nem fér a statblokk szabványába: soronként egy tétel; a sor végi szám a darab (pl. „Lélekkő töltései: 3”, „Árnyugrás (2/day)”, „Gyógyító kő 1/rest”) – ezek pöttyöt kapnak a harcban; szám nélkül emlékeztető (pl. „50 HP alatt: második fázis”); csak NPC-nél és szörnynél</span><textarea name="kovetendo" rows="2">${esc(c.kovetendo || '')}</textarea></label>
       <label class="w4">Jegyzet<textarea name="notes" rows="2">${esc(c.notes)}</textarea></label>
       <label class="w4">Felszerelés <span class="hint">– soronként egy tárgy, pl. „3× Fáklya” vagy „Kötél [Backpack]”${c.importedAt ? '; D&D Beyond-os játékosnál az újraimportálás felülírja' : ''}</span><textarea name="inventory" rows="4">${esc(inventoryToText(c.inventory))}</textarea></label>
       <div class="w4" style="display:grid;grid-template-columns:repeat(5,1fr) 3fr;gap:8px">${['pp', 'gp', 'ep', 'sp', 'cp'].map(k => `<label>${k}<input type="number" min="0" name="cur_${k}" value="${esc(c.currency[k])}"></label>`).join('')}
@@ -124,7 +125,7 @@ function openEditor(creature, cb, title = 'Lény szerkesztése', opts = {}) {
 }
 function readEditor() {
   const fm = $('#edForm'), c = fm._base, v = n => fm.elements[n].value;
-  for (const k of ['name', 'kind', 'cr', 'size', 'type', 'alignment', 'source', 'acNote', 'speed', 'skills', 'senses', 'languages', 'resist', 'immune', 'vuln', 'condImmune', 'notes']) c[k] = v(k);
+  for (const k of ['name', 'kind', 'cr', 'size', 'type', 'alignment', 'source', 'acNote', 'speed', 'skills', 'senses', 'languages', 'resist', 'immune', 'vuln', 'condImmune', 'notes', 'kovetendo']) c[k] = v(k);
   c.ac = +v('ac') || 10;
   c.hp = {...c.hp, max: +v('hpMax') || 1, formula: v('hpFormula')};
   c.initBonus = v('initBonus').trim() === '' ? null : parseInt(v('initBonus'));

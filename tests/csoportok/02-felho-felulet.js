@@ -1025,3 +1025,63 @@ describe('Csapat: tagok és rendezés', () => {
     eq([$('#partyRoll').textContent, $('#partySearch').value, $('#partySearchInfo').textContent], [roll, 'rope', '2 találat']);
   });
 });
+
+// ======================================================================
+describe('⚡ Erőforrások a statblokkban és a csempén (TERV-npc-kovetes.md, 3. lépés)', () => {
+  const sarkany = (extra = {}) => mk('Sárkány', {cr: '10', legendaryCount: 2,
+    traits: [{name: 'Legendary Resistance (3/Day)', text: 'Succeeds instead.'}, {name: 'Innate Spellcasting', text: 'DC 15.\n2/day each: fog cloud, blur'}],
+    actions: [{name: 'Bite', text: 'Melee Weapon Attack: +9 to hit. Hit: 2d10+5 piercing damage.'}, {name: 'Fire Breath (Recharge 5–6)', text: 'DC 16 Dexterity saving throw, 10d6 fire damage.'}],
+    legendary: [{name: 'Tail', text: 'Tail attack.'}], kovetendo: 'Lélekkő: 2\n50 HP alatt: második fázis', ...extra});
+  const nyit = x => { W.render(); click(`#tiles [data-cid="${x.cid}"] .t-name`); };
+  test('a blokk a képességek és mentők után, a szekciók előtt; pöttyök, Recharge, legendás akció, Követendő, emlékeztető', () => {
+    const [x] = add(sarkany()); nyit(x);
+    const sb = $('#detail .sb'), blokk = sb.querySelector('.eroforras');
+    ok(blokk, 'van blokk');
+    ok(sb.querySelector('.abil').compareDocumentPosition(blokk) & 4, 'a képességek után');
+    ok(blokk.compareDocumentPosition(sb.querySelector('h3:not(.eroforras h3)')) & 4, 'a szekciók előtt');
+    eq([...blokk.querySelectorAll('.eli b')].map(b => b.textContent), ['fog cloud', 'blur', 'Legendary Resistance', 'Fire Breath', 'Legendás akciók', 'Lélekkő']);
+    eq(blokk.querySelectorAll('[data-k="nap:legendary resistance"].pip').length, 3);
+    has(blokk.querySelector('.jegyzet').textContent, '50 HP alatt: második fázis');
+    // pötty: elhasznál, ugyanarra még egyszer: visszaad
+    click('#detail [data-k="nap:legendary resistance"][data-j="1"]'); eq(x.used, {'nap:legendary resistance': 2});
+    click('#detail [data-k="nap:legendary resistance"][data-j="1"]'); eq(x.used, {'nap:legendary resistance': 1});
+    click('#detail [data-k="kov:lélekkő"][data-j="1"]'); eq(x.used['kov:lélekkő'], 2);
+    // legendás akció: ugyanaz az adat, mint a csempén
+    click('#detail .eroforras [data-act="leg"][data-i="0"]'); eq(x.leg, 1);
+    eq($(`#tiles [data-cid="${x.cid}"] .pip.used`) != null, true, 'a csempén is');
+    // ↺: Mégse = marad, igen = minden vissza
+    W.confirm = () => false; click('#detail [data-act="npcVissza"]'); eq(x.leg, 1);
+    W.confirm = () => true; click('#detail [data-act="npcVissza"]'); eq([x.used, x.leg], [undefined, 0]);
+  });
+  test('Recharge: a támadás elhasználja, a köre elején dob (4: marad, 5: kész), a kész nem dob; a ✓ / ✗ kézzel is; a csempén is látszik', () => {
+    const [x] = add(sarkany()), [y] = add(mk('Másik')); x.init = 20; y.init = 1; nyit(x);
+    const tile = () => $(`#tiles [data-cid="${x.cid}"]`);
+    eq(tile().querySelector('.rechallas').textContent, '✓');
+    click(`#tiles [data-cid="${x.cid}"] .atk[data-label="Fire Breath (Recharge 5–6)"] .roll[data-roll]`);
+    eq(x.used, {'rech:fire breath': 1}, 'a sebzés kattintása elhasználja');
+    eq([tile().querySelector('.rechallas').textContent, $('#detail [data-act="npcRech"]').textContent], ['✗', '✗ elhasználva']);
+    stubRnd(4); W.lep(1); eq(x.used, {'rech:fire breath': 1}, 'a 4 nem elég');
+    ok($('#log').textContent.includes('⟳ Fire Breath: d6 = 4'), 'napló');
+    W.lep(1); stubRnd(5); W.lep(1); eq(x.used, undefined, 'az 5 feltölti');
+    let dobott = 0; W.rnd = () => { dobott++; return 1; }; W.lep(1); W.lep(1); eq(dobott, 0, 'kész Recharge-nél nincs dobás');
+    nyit(x); click('#detail [data-act="npcRech"]'); eq(x.used, {'rech:fire breath': 1}, 'kézzel elhasznál');
+    stubRnd(6); click('#detail .eroforras .roll[data-rech]'); eq(x.used, undefined, 'a ⟳ is feltölti');
+    click(`#tiles [data-cid="${x.cid}"] .rechallas`); eq(x.used, {'rech:fire breath': 1}, 'a csempe ✓ is átállít');
+  });
+  test('játékosnál és erőforrás nélküli lénynél nincs blokk; a mentett encounter viszi az állást (lásd Harc)', () => {
+    const [p] = add(pc('Rella')); nyit(p); ok(!$('#detail .eroforras'), 'játékosnál nincs');
+    const [g] = add(mk('Sima', {actions: []})); nyit(g); ok(!$('#detail .eroforras'), 'üres');
+  });
+  test('Követendő a szerkesztőben: beírva menti, a harcban pöttyöt kap; XSS-biztos (név, kulcs, emlékeztető)', () => {
+    let kapott = null;
+    W.openEditor(W.normCreature(mk('Szerkesztett')), c => kapott = c);
+    $('#edForm').elements.kovetendo.value = 'Töltés: 2';
+    click('[data-act="edSave"]');
+    eq(kapott?.kovetendo, 'Töltés: 2');
+    const rossz = '<img src=x onerror="window.__xss=1">"\' onmouseover="window.__xss=1';
+    const [x] = add(mk('X', {kovetendo: `${rossz}: 2\n${rossz}`, actions: [{name: `${rossz} (Recharge 5–6)`, text: 'Hit: 1d6.'}, {name: `${rossz} (1/Day)`, text: '.'}]}));
+    nyit(x); click(`#detail .eroforras .pip[data-j="0"]`);
+    ok(x.used && Object.keys(x.used).length === 1, 'a rossz nevű kulcs is működik');
+    assertNoXss();
+  });
+});

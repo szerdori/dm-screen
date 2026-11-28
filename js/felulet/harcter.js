@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 5);
+modul('harcter', 6);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -102,6 +102,9 @@ function renderTiles() {
   }
   $('#tiles').innerHTML = o.map(tileHtml).join('');
 }
+// a csempe támadássorában a Recharge: ⟳5 és az állapota (✓ kész / ✗ elhasználva; TERV-npc-kovetes.md); a ⟳ dob, a ✓ / ✗ átállít
+const rechJel = (r, min) => `<span class="roll" data-rech="${esc(min)}"${r ? ` data-k="${esc(r.kulcs)}"` : ''} title="${TIP_RECH}">⟳${esc(min)}</span>` +
+  (r ? `<span class="rechallas ${r.used ? 'ki' : 'be'}" data-act="npcRech" data-k="${esc(r.kulcs)}" title="${r.used ? 'Elhasználva – a köre elején dob; kattints az átállításhoz' : 'Kész – kattints, ha elhasználta'}">${r.used ? '✗' : '✓'}</span>` : '');
 function tileHtml(x) {
   const c = x.c, max = c.hp.max || 1;
   const pct = Math.max(0, Math.min(100, x.hp / max * 100));
@@ -114,13 +117,13 @@ function tileHtml(x) {
   const tmpPct = x.temp ? Math.min(100, x.temp / max * 100) : 0;
   const chips = (x.conc ? `<span class="chip conc" data-act="toggleConc" title="Koncentráció – kattints a megszüntetéshez">Koncentráció</span>` : '') +
     x.cond.map((k, i) => `<span class="chip" data-act="condInfo" data-i="${i}" title="Kattints a leírásért (onnan veheted le)">${esc(k.name)}${k.rounds != null ? ' (' + k.rounds + ')' : ''}</span>`).join('');
-  const atkRows = [], others = [];
+  const atkRows = [], others = [], allas = c.kind !== 'pc' ? npcAllas(x) : [];
   [...c.actions.map(a => [a, '']), ...c.bonusActions.map(a => [a, 'B'])].forEach(([a0, t]) => {
     const a = {...a0, text: lenySablon(c, a0)}, inf = atkInfo(a.name + ' ' + a.text);
     const rech = (a.name.match(/Recharge (\d)/) || [])[1];
     if (inf.hit || inf.dice.length) {
       atkRows.push(`<div class="atk" data-label="${esc(a.name)}" data-kind="${esc(tamadasFajta(a.name, a.text))}">${t ?`<span class="tag">${t}</span>` : ''}<span class="an" title="${esc(a.text)}">${esc(a.name.replace(/\s*\(Recharge[^)]*\)/, ''))}</span>` +
-        (rech ? `<span class="roll" data-rech="${rech}" title="${TIP_RECH}">⟳${rech}</span>` : '') +
+        (rech ? rechJel(allas.find(r => r.fajta === 'rech' && r.forras === a.name), rech) : '') +
         (inf.hit ? `<span class="roll hit" data-hit="${inf.hit}" title="${TIP_HIT}">${inf.hit}</span>` : '') +
         inf.dice.slice(0, 3).map(d => `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(Sheet.dmgType(d.type))}" title="${TIP_DMG}">${d.expr}</span>${d.type ? `<small class="muted">${esc(d.type)}</small>` : ''}`).join(' ') + '</div>');
     } else others.push((t ? t + ': ' : '') + a.name);
@@ -167,7 +170,24 @@ function condAblak(x, i) {
     ${l.en ? `<p class="muted">PHB (angolul):</p><p class="condtx">${esc(l.en)}</p>` : ''}
     <div class="row" style="justify-content:flex-end;gap:8px"><button data-act="condClose">Bezár</button><button data-act="condRmAblak" data-i="${esc(i)}" data-name="${esc(k.name)}">Eltávolítás</button></div></div>`;
 }
-function statblock(c) {
+// ⚡ Erőforrások (TERV-npc-kovetes.md, 3. lépés): a statblokk fogyó dolgai pöttyökkel, a harcos állásával (x.used, a legendás akció x.leg); harcos nélkül (könyvtár) nincs
+const NPC_PER_HU = {day: '/nap', rest: '/pihenő', week: '/hét'};
+function eroforrasBlokk(x) {
+  const lista = x && x.c.kind !== 'pc' ? npcAllas(x) : [];
+  if (!lista.length) return '';
+  const potty = r => Array.from({length: r.max}, (_, j) => r.fajta === 'la'
+    ? `<span class="pip ${j < r.used ? 'used' : 'free'}" data-act="leg" data-i="${j}" title="Legendás akció ${j + 1}"></span>`
+    : `<span class="pip ${j < r.used ? 'used' : 'free'}" data-act="npcRes" data-k="${esc(r.kulcs)}" data-j="${j}" title="${esc(r.nev)} ${j + 1}"></span>`).join('');
+  const sor = r => {
+    if (r.fajta === 'jegyzet') return `<div class="eli jegyzet">📌 ${esc(r.szoveg)}</div>`;
+    if (r.fajta === 'rech') return `<div class="eli" data-label="${esc(r.forras)}"><span class="nm"><b>${esc(r.nev)}</b><small>${r.min == null ? 'pihenővel töltődik' : `Recharge ${esc(r.min)}–6, a köre elején dob`}</small></span>
+      <button class="small ${r.used ? '' : 'on'}" data-act="npcRech" data-k="${esc(r.kulcs)}" title="Kattints az átállításhoz">${r.used ? '✗ elhasználva' : '✓ kész'}</button>${r.used && r.min != null ? `<span class="roll" data-rech="${esc(r.min)}" data-k="${esc(r.kulcs)}" title="${TIP_RECH}">⟳</span>` : ''}</div>`;
+    const info = r.fajta === 'slot' ? 'spell slot' : r.fajta === 'la' ? 'körönként, a köre elején visszajön' : NPC_PER_HU[r.per] || '';
+    return `<div class="eli"><span class="nm"><b>${esc(r.nev)}</b><small>${esc(r.max - r.used)} / ${esc(r.max)}${info ? ' · ' + esc(info) : ''}</small></span><span class="pips">${potty(r)}</span></div>`;
+  };
+  return `<div class="eroforras"><h3>⚡ Erőforrások <button class="small" data-act="npcVissza" title="Long rest: minden pötty és Recharge vissza">↺ Visszaállítás</button></h3>${lista.map(sor).join('')}</div>`;
+}
+function statblock(c, x = null) {
   const line = (k, v) => v ? `<p class="line"><b>${k}</b> ${linkify(v)}</p>` : '';
   const saves = ABIL.filter(a => c.saves[a] != null).map(a => `${cap(a)} ${sgn(+c.saves[a])}`).join(', ');
   const sec = k => c[k].length ? `<h3>${SECTION_HU[k]}${k === 'legendary' && c.legendaryCount ? ` (${c.legendaryCount}/kör)` : ''}</h3>` +
@@ -183,6 +203,7 @@ function statblock(c) {
     ${line('Saving Throws', saves)}${line('Skills', c.skills)}${line('Damage Vulnerabilities', c.vuln)}${line('Damage Resistances', c.resist)}
     ${line('Damage Immunities', c.immune)}${line('Condition Immunities', c.condImmune)}${line('Senses', c.senses)}${line('Languages', c.languages)}
     ${c.cr ? `<p class="line"><b>${c.kind === 'pc' ? 'Szint' : 'CR'}</b> ${esc(String(c.cr).replace(/^Szint /, ''))}</p>` : ''}
+    ${eroforrasBlokk(x)}
     ${SECTIONS.map(sec).join('')}
     ${c.notes ? `<h3>Jegyzet</h3><p>${linkify(c.notes)}</p>` : ''}
   </div>`;
@@ -249,7 +270,7 @@ function renderDetail() {
       ${condSor(x)}${condChips(x)}${nyilvanosSor(x)}
       ${kapcsolo ? `<div class="row">${kapcsolo}</div>` : ''}
     </div>
-    ${statblock(c)}
+    ${statblock(c, x)}
   </div>`;
 }
 // az oldalpanel részei (a renderDetail rakja össze; a kompakt és a teljes nézet is ezeket használja)

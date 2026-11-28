@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 13);
+modul('akciok', 14);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -65,6 +65,10 @@ const AKCIOK = {
     if (x && x.cond[i]?.name === el.dataset.name) { x.cond.splice(i, 1); save(); render(); }
   },
   leg: el => { const i = +el.dataset.i; harcMod(el, x => { x.leg = x.leg === i + 1 ? i : i + 1; }); },
+  // ⚡ Erőforrások (TERV-npc-kovetes.md, 3. lépés): pötty, Recharge ✓ / ✗, ↺ long rest
+  npcRes: el => harcMod(el, x => npcPotty(x, el.dataset.k, +el.dataset.j)),
+  npcRech: el => harcMod(el, x => { const r = npcAllas(x).find(y => y.kulcs === el.dataset.k); if (r) npcPotty(x, r.kulcs, 0); }),
+  npcVissza: el => { const x = harcos(el); if (x && confirm(`${nameOf(x)}: minden erőforrás (slot, X/day, Recharge, legendás akció) visszatöltődik (long rest). Mehet?`)) { npcVisszaallit(x); save(); render(); } },
   addCond: el => {
     const name = $('#condSel').value || $('#condCustom').value.trim();
     if (!name) return;
@@ -328,7 +332,10 @@ const KATTINTASOK = [
     else if (r.dataset.rech) {
       const d = rnd(6), ok = d >= +r.dataset.rech;
       log(`<span class="who">${esc(who)}</span> ${esc(label || 'Recharge')}: d6 = <b>${d}</b> — ${ok ? 'feltöltődött ✓' : 'nem töltődött'}`, ok ? 'crit' : '');
+      if (ok && x && r.dataset.k && x.used?.[r.dataset.k]) { npcPotty(x, r.dataset.k, 0); save(); render(); }  // a követett Recharge kész (TERV-npc-kovetes.md)
     }
+    // a Recharge-es akció támadása / sebzése: elhasználtra vált (TERV-npc-kovetes.md, 3. lépés)
+    if (x && (r.dataset.hit || r.dataset.roll) && x.c.kind !== 'pc' && npcRechHasznalat(x, label)) { save(); render(); }
   }],
   ['[data-check],[data-save]', (chk, e) => {
     const x = byId(chk.closest('[data-cid]')?.dataset.cid); if (!x) return;

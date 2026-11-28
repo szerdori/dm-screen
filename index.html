@@ -88,6 +88,12 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
 .pips{display:flex;gap:3px;align-items:center;font-size:11px;color:var(--muted)}
 .pip{width:13px;height:13px;border-radius:50%;border:1px solid var(--accent);cursor:pointer}
 .pip.used{background:transparent} .pip.free{background:var(--accent)}
+/* ⚡ Erőforrások a statblokkban és a Recharge állapota a csempén (TERV-npc-kovetes.md) */
+.eroforras h3{display:flex;align-items:center;gap:8px}.eroforras h3 button{margin-left:auto}
+.eroforras .eli{display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid var(--line)}
+.eroforras .eli .nm{flex:1;min-width:0}.eroforras .eli small{display:block;color:var(--muted);font-size:11px}
+.eroforras .eli.jegyzet{color:var(--muted);font-size:13px}.eroforras .pips{flex-wrap:wrap;justify-content:flex-end}
+.rechallas{cursor:pointer;font-size:11px;margin-left:2px}.rechallas.ki{color:var(--red,#e57373)}.rechallas.be{color:var(--green,#81c784)}
 
 .roll{color:var(--accent);border-bottom:1px dotted var(--accent);cursor:pointer;white-space:nowrap;font-weight:600}
 .roll:hover{background:#3a2f15}
@@ -207,7 +213,7 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
 // a közös fájlok várt változata (= a lenti <script src> ?v= száma); a verzióőr (regiFajl) ezzel veti össze a betöltött fájlokat:
 // régi, gyorsítótárazott példánynál a lapokra nem írunk (syncSheets). A fájlok előtt áll, hogy induláskor már meglegyen.
 // Új fájl vagy verzióemelés: a fájlban modul('név', N), itt és a <script src>-ben ugyanaz az N (teszt nézi).
-const VART_MODULOK = {kozos: 4, 'sheet-adat': 2, sheet: 30, szerzodes: 11, tar: 5, alap: 2, leiras: 2, harc: 6, nehezseg: 2, loot: 1, csapat: 2, 'import-5etools': 2, 'import-ddb': 2, 'import-json': 2, szabalykonyv: 7, lapszinkron: 18, dobaskeres: 1, mentes: 4, konyvtar: 1, felszereles: 2, 'veletlen-build': 1, 'npc-eroforras': 1, harcter: 5, 'jatekos-kepernyo': 2, modal: 2, 'konyvtar-ablak': 9, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 6, ablakok: 7, akciok: 13, indulas: 5};
+const VART_MODULOK = {kozos: 4, 'sheet-adat': 2, sheet: 30, szerzodes: 11, tar: 5, alap: 2, leiras: 2, harc: 6, nehezseg: 2, loot: 1, csapat: 2, 'import-5etools': 2, 'import-ddb': 2, 'import-json': 2, szabalykonyv: 7, lapszinkron: 18, dobaskeres: 1, mentes: 4, konyvtar: 1, felszereles: 2, 'veletlen-build': 1, 'npc-eroforras': 1, harcter: 6, 'jatekos-kepernyo': 2, modal: 2, 'konyvtar-ablak': 9, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 7, ablakok: 7, akciok: 14, indulas: 5};
 </script>
 <script src="kozos.js?v=4"></script>
 <script src="sheet-adat.js?v=2"></script>
@@ -231,15 +237,15 @@ const VART_MODULOK = {kozos: 4, 'sheet-adat': 2, sheet: 30, szerzodes: 11, tar: 
 <script src="js/logika/felszereles.js?v=2"></script>
 <script src="js/logika/veletlen-build.js?v=1"></script>
 <script src="js/logika/npc-eroforras.js?v=1"></script>
-<script src="js/felulet/harcter.js?v=5"></script>
+<script src="js/felulet/harcter.js?v=6"></script>
 <script src="js/felulet/jatekos-kepernyo.js?v=2"></script>
 <script src="js/felulet/modal.js?v=2"></script>
 <script src="js/felulet/konyvtar-ablak.js?v=9"></script>
 <script src="js/felulet/felszereles-ablak.js?v=2"></script>
 <script src="js/felulet/veletlen-ablak.js?v=1"></script>
-<script src="js/felulet/szerkeszto.js?v=6"></script>
+<script src="js/felulet/szerkeszto.js?v=7"></script>
 <script src="js/felulet/ablakok.js?v=7"></script>
-<script src="js/felulet/akciok.js?v=13"></script>
+<script src="js/felulet/akciok.js?v=14"></script>
 <script src="js/indulas.js?v=5"></script>
 
 <script src="firebase-config.js"></script>
