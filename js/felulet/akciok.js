@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 15);
+modul('akciok', 16);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -74,7 +74,7 @@ const AKCIOK = {
     const x = harcos(el), nev = el.dataset.n, rb = betoltottSzabalykonyv(), r = rb ? Sheet.byRef(rb.spells || [], '', nev) : null;
     if (!x) return;
     npcCastNyitva = '';
-    if (!npcCast(x, {kulcs: el.dataset.k || '', nev: r?.n || nev, szint: +el.dataset.l || 0, konc: !!r?.k})) alert('Nincs szabad keret ehhez a varázslathoz.');
+    if (!npcCast(x, {kulcs: el.dataset.k || '', nev: r?.n || nev, szint: +el.dataset.l || 0, konc: !!r?.k || el.dataset.konc === '1'})) alert('Nincs szabad keret ehhez a varázslathoz.');
     save(); render();
   },
   npcVissza: el => { const x = harcos(el); if (x && confirm(`${nameOf(x)}: minden erőforrás (slot, X/day, Recharge, legendás akció) visszatöltődik (long rest). Mehet?`)) { npcVisszaallit(x); save(); render(); } },

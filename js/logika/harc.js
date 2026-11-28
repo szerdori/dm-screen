@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 6);
+modul('harc', 7);
 
 // ---------- kocka ----------
 function roll(expr) {
@@ -76,6 +76,7 @@ function addToEncounter(creature, count = 1, mentettHp = false) {  // mentettHp:
     const sheet = c.kind === 'pc' && SHEETS[c.libId];  // telefonos lapnál a lap szerinti HP és temp HP
     if (sheet) hp = sheet.hp.cur;
     const x = {cid: uid(), num, c, hp, temp: sheet ? sheet.hp.temp : 0, init: null, cond: sheet ? condsFromSheet(sheet) : [], conc: !!sheet?.concentration, dead: false, notes: '', leg: 0, group: c.kind === 'pc' ? null : group, hiddenP: false, publicName: ''};
+    if (c.kind !== 'pc') { const u = npcKezdoUsed(c); if (u) x.used = u; }  // a Spellcasting „MARADT:” szerinti harc eleji állás (2026-11-28)
     S.enc.list.push(x); added.push(x);
   }
   // harc közben hozzáadott ellenfelek azonnal dobnak
@@ -110,8 +111,8 @@ function encounterBetoltese(enc) {
   Object.values(groups).forEach(g => addToEncounter(g[0], g.length, true).forEach((x, i) => {
     if (x.c.kind === 'pc') return;
     if (g[i].init != null) x.init = g[i].init;  // futó harcban is a mentett (az addToEncounter addig dobott)
-    if (g[i].used) x.used = {...g[i].used};  // a mentett erőforrás-állás (TERV-npc-kovetes.md)
     const h = g[i].hp;
+    if (g[i].used) x.used = {...g[i].used}; else if (h.cur != null) delete x.used;  // a mentett erőforrás-állás (TERV-npc-kovetes.md); állapottal mentett, üres: teljes (nem a MARADT)
     if (h.cur == null) return;
     x.c.hp.max = h.max; x.hp = h.cur; x.temp = h.temp || 0; x.dead = x.hp === 0;
   }));

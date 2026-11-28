@@ -1235,3 +1235,30 @@ describe('Statblokk: sorrend és a varázslat szintje (2026-11-28)', () => {
     eq($('#detail .csik[data-label="Spellcasting"]').closest('.csiklista').previousElementSibling.textContent, SH.traits);
   });
 });
+describe('Varázslat a szekcióban: „Web (2. szint)” csíkja (2026-11-28)', () => {
+  test('a név „Web”, utána „lvl 2”; ✨ Cast a lény slotjaiból (2. és fölötte), elhasznál', () => {
+    const [x] = add(mk('Varázsló W', {cr: '1', actions: [{name: 'Web (2. szint)', text: 'Háló. DC 13 Dexterity saving throw.'}, {name: 'Fire Bolt (cantrip)', text: 'Ranged Spell Attack: +5 to hit. Hit: 5 (1d10) fire damage.'}],
+      traits: [{name: 'Spellcasting (lvl 4 Wizard)', text: 'Készített: 1. szint – Shield; 2. szint – Web. Slotok: 1. szint 4, 2. szint 3.'}]}));
+    W.render(); click(`#tiles [data-cid="${x.cid}"] .t-name`);
+    const web = $('#detail .csik[data-label="Web (2. szint)"]'), fb = $('#detail .csik[data-label="Fire Bolt (cantrip)"]');
+    eq([web.querySelector('summary b').firstChild.textContent.trim(), web.querySelector('.lvl').textContent, fb.querySelector('.lvl').textContent], ['Web', 'lvl 2', 'cantrip']);
+    ok(!fb.querySelector('[data-act="npcCastNyit"]') && fb.querySelector('summary .roll.hit'), 'a cantripnek támadógomb, Cast nélkül');
+    click(web.querySelector('[data-act="npcCastNyit"]'));
+    const gombok = [...W.document.querySelectorAll('#detail .csik[data-label="Web (2. szint)"] + .castpick [data-act="npcCast"]')];
+    eq(gombok.map(b => b.dataset.k), ['slot:2']);
+    click(gombok[0]); eq(x.used, {'slot:2': 1});
+  });
+});
+describe('Varázslat a szekcióban: koncentráció a szövegből, XSS (2026-11-28)', () => {
+  test('a szöveg „concentration”-je szabálykönyv nélkül is koncentrálóvá teszi a castoló harcost; rossz név nem fut le', () => {
+    const rossz = '<img src=x onerror="window.__xss=1">"\' onmouseover="window.__xss=1';
+    const [x] = add(mk('Koncentráló', {cr: '1', actions: [{name: 'Web (2. szint)', text: 'Háló, concentration.'}, {name: `${rossz} (2. szint)`, text: 'Hit: 1d6.'}],
+      traits: [{name: 'Spellcasting', text: 'Slotok: 2. szint 2. Készített: 2. szint – Web.'}]}));
+    W.render(); click(`#tiles [data-cid="${x.cid}"] .t-name`);
+    click($('#detail .csik[data-label="Web (2. szint)"] [data-act="npcCastNyit"]'));
+    click($('#detail .csik[data-label="Web (2. szint)"] + .castpick [data-act="npcCast"]'));
+    eq([x.used, x.conc], [{'slot:2': 1}, true]);
+    click(W.document.querySelectorAll('#detail .csiklista')[0].children[1].querySelector('[data-act="npcCastNyit"]'));
+    assertNoXss();
+  });
+});

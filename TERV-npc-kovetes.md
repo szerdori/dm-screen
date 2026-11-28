@@ -86,3 +86,8 @@ Kész, lépésenként külön commit a `main`-en; viselkedés: `docs/mukodes.md`
 - **Slotok, ha a szöveg nem adja meg:** osztály és szint (a névből vagy a szövegből), ennek híján a CR mint teljes varázsló szint; ⚙ jelzi. Az Innate nem kap.
 - **A saját, magyar forma** („Slotok: N. szint M. Fő varázslatai: N. – …; …”) is felismerve.
 - **A szint jelölése:** a név után halványan „lvl N” / „cantrip”, mint a telefonos lapon; a lezáratlan „(2” nem kerül a névbe.
+
+## 9. lépés: saját varázsló-NPC-k formája (a felhasználó kérése, 2026-11-28)
+- **Kérés:** két saját, 4. szintű varázsló NPC megjelenítése nem volt rendben; a spell slotokat is becsülje.
+- **Okok:** (1) a könyvtárban a „Web (2. szint). …” akció neve „Web (2” lett, mert a „Név. Szöveg” bontás a zárójelen belül vágott (`splitEntry`); (2) a Spellcasting egysoros, saját formája („Cantrips: … Készített: 1. szint – …; 2. szint – … Slotok: … MARADT: …”) nem volt ismert.
+- **Megoldás:** `splitEntry` a zárójelen kívül vág, a `normCreature` a régi rossz bontást helyrehozza (szerződés: `SZERZODES.md`); `npcMagyarSorok` az új formával és a harc eleji állással (MARADT / Elhasznált → `npcKezdoUsed`, az `addToEncounter` ezzel indít); „lvl 4 Wizard” szintfelismerés; a szekcióban álló varázslat („Web (2. szint)”) „lvl 2”-vel és ✨ Casttal.

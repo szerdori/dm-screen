@@ -1003,3 +1003,41 @@ describe('NPC-varázslás: osztályszint, magyar fejléc (2026-11-28, az ellenő
     eq([h.fej, h.atk, h.sorok.map(s => [s.kulcs, s.max])], ['Spell save DC 16, +8 to hit.', 8, [['slot:1', 2]]]);
   });
 });
+describe('Saját varázsló-NPC forma: „Készített”, „MARADT”, „Web (2. szint)” (2026-11-28)', () => {
+  const SZ = 'Spell save DC 13, +5 to hit with spell attacks. Cantrips: Ray of Frost, Mage Hand. Készített: 1. szint – Shield, Sleep, Mage Armor; 2. szint – Misty Step, Web. Slotok: 1. szint 4, 2. szint 3. MARADT: 1. szint ×1, 2. szint ×2. A Hold Person nincs a listán.';
+  const lenyV = () => mk('Varázsló V', {cr: '1', traits: [{name: 'Spellcasting (lvl 4 Wizard)', text: SZ}], actions: [{name: 'Web (2', text: 'szint). Háló, concentration. DC 13 Dexterity saving throw.'}]});
+  test('a szöveg: cantripek, szintcsoportok, slotok, a harc eleji állás (MARADT); a fejlécben csak a maradék; „lvl 4 Wizard” → 4. szintű', () => {
+    const [v] = W.npcVarazslas(lenyV());
+    eq(v.sorok.map(s => [s.fajta, s.szint, s.max ?? null, s.varazslatok]), [['cantrip', 0, null, ['Ray of Frost', 'Mage Hand']], ['slot', 1, 4, ['Shield', 'Sleep', 'Mage Armor']], ['slot', 2, 3, ['Misty Step', 'Web']]]);
+    eq([v.fej, v.kezdo, v.szint, v.dc, v.atk], ['Spell save DC 13, +5 to hit with spell attacks. A Hold Person nincs a listán.', {1: 3, 2: 1}, 4, 13, 5]);
+    eq(W.npcKezdoUsed(lenyV()), {'slot:1': 3, 'slot:2': 1});
+    eq(W.npcVarazslas(mk('E', {actions: [], traits: [{name: 'Spellcasting', text: 'Slotok: 1. szint 4. Elhasznált: 1. szint ×2. Készített: 1. szint – Sleep.'}]}))[0].kezdo, {1: 2}, 'Elhasznált: közvetlenül');
+  });
+  test('a „Név. Szöveg” bontás a zárójelen kívül vág; a régi, rossz bontású elemet a tisztító helyrehozza', () => {
+    eq(W.Szerzodes.splitEntry('Web (2. szint). Háló.'), {name: 'Web (2. szint)', text: 'Háló.'});
+    eq(W.Szerzodes.splitEntry('Bite. Hit: 1d6.'), {name: 'Bite', text: 'Hit: 1d6.'});
+    const c = W.normCreature(lenyV());
+    eq([c.actions[0].name, c.actions[0].text], ['Web (2. szint)', 'Háló, concentration. DC 13 Dexterity saving throw.']);
+    eq(W.normCreature(c).actions, c.actions, 'stabil');
+    eq(W.normCreature({actions: [{name: 'Furcsa (x', text: 'nincs zárójel vége'}]}).actions[0].name, 'Furcsa (x', 'ha nincs mit javítani, marad');
+    eq(W.npcElemVarazslat(c.actions[0]), {nev: 'Web', szint: 2});
+    eq([W.npcElemVarazslat({name: 'Fire Bolt (cantrip)'}), W.npcElemVarazslat({name: 'Bite (Recharge 5–6)'})], [{nev: 'Fire Bolt', szint: 0}, null]);
+  });
+  test('a harcos a MARADT szerinti állással indul; a ↺ teljesre tölt; a teljes állással mentett encounter teljesen jön vissza', () => {
+    const [x] = add(lenyV());
+    eq(x.used, {'slot:1': 3, 'slot:2': 1});
+    W.npcVisszaallit(x); eq(x.used, undefined);
+    W.openLib('enc'); $('#encName').value = 'Teljes'; click('[data-act="encSave"]');
+    A('S.enc.list = []'); W.openLib('enc'); click('[data-act="encLoad"]');
+    eq(A('S.enc.list')[0].used, undefined, 'a mentett (teljes) állás, nem a MARADT');
+  });
+});
+describe('NPC-varázslás: a szint és a darab ékezetes / betűs formái (2026-11-28, az ellenőrzés után)', () => {
+  test('„lvl 4 Wizard”, „4th-level wizard”, „4. szintű Wizard” → 4. szintű varázsló; „1. szintű – …” csoport; „×” és „x” a darab előtt', () => {
+    for (const nev of ['Spellcasting (lvl 4 Wizard)', 'Spellcasting (4th-level wizard)', 'Spellcasting (4. szintű Wizard)'])
+      eq(W.npcVarazslas(mk('X', {cr: '1', actions: [], traits: [{name: nev, text: 'Cantrips: light'}]}))[0].szint, 4, nev);
+    const v = W.npcVarazslas(mk('Y', {actions: [], traits: [{name: 'Spellcasting', text: 'Készített: 1. szintű – Sleep. Slotok: 1. szint 3. MARADT: 1. szint x1.'}]}))[0];
+    eq([v.sorok.map(s => [s.kulcs, s.max, s.varazslatok]), v.kezdo], [[['slot:1', 3, ['Sleep']]], {1: 2}]);
+    eq(W.Szerzodes.normCreature({actions: [{name: 'A. B (2', text: 'szint). x'}]}).actions[0].name, 'A. B (2', 'ha a javítás a név elejét is szétvágná, marad');
+  });
+});

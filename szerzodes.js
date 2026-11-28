@@ -96,7 +96,7 @@ window.Szerzodes = (() => {
     const u = normUsed(c.used); if (u) o.used = u; else delete o.used;
     const sv = isObj(c.saves) ? c.saves : {};
     o.saves = {}; ABIL.forEach(a => { const v = num(sv[a], null); if (v !== null) o.saves[a] = v; });
-    for (const k of SECTIONS) o[k] = (Array.isArray(o[k]) ? o[k] : []).map(e => typeof e === 'string' ? splitEntry(e) : {name: str(e?.name), text: str(e?.text)});
+    for (const k of SECTIONS) o[k] = (Array.isArray(o[k]) ? o[k] : []).map(e => typeof e === 'string' ? splitEntry(e) : javitottElem(e));
     o.initBonus = num(o.initBonus, null);
     // harcon kívüli adatok (Csapat nézet)
     o.inventory = normInventory(c.inventory);
@@ -178,10 +178,25 @@ window.Szerzodes = (() => {
       }
     };
   }
+  // „Név. Szöveg” → {name, text}: az első, zárójelen kívüli „. ”-nál (2026-11-28: a „Web (2. szint). …” neve ne „Web (2” legyen)
   function splitEntry(s) {
     s = s.trim();
-    const i = s.indexOf('. ');
-    return i > 0 && i < 80 ? {name: s.slice(0, i), text: s.slice(i + 2)} : {name: '', text: s};
+    let d = 0;
+    for (let i = 0; i < Math.min(s.length - 1, 80); i++) {
+      const ch = s[i];
+      if (ch === '(') d++; else if (ch === ')') d = Math.max(0, d - 1);
+      else if (ch === '.' && s[i + 1] === ' ' && !d && i > 0) return {name: s.slice(0, i), text: s.slice(i + 2)};
+    }
+    return {name: '', text: s};
+  }
+  // a régi bontás hibája: a név lezáratlan zárójellel végződik („Web (2”), a szöveg a zárójel végével kezdődik („szint). …”) → újra bontva
+  function javitottElem(e) {
+    const name = str(e?.name), text = str(e?.text);
+    if ((name.match(/\(/g) || []).length > (name.match(/\)/g) || []).length && /^[^()]{0,30}\)/.test(text)) {
+      const j = splitEntry(name + '. ' + text);
+      if (j.name && j.name.startsWith(name)) return j;  // a név eleje nem változhat
+    }
+    return {name, text};
   }
 
   // ---------- a karakterek nyilvános része (characters/{id}) ----------
@@ -208,7 +223,7 @@ window.Szerzodes = (() => {
     return 'label';
   }
 
-  if (typeof modul === 'function') modul('szerzodes', 11);
+  if (typeof modul === 'function') modul('szerzodes', 12);
   return {UT, HELYI, MEGJELENITES, CSATORNA, SECTIONS, TEMPLATE, KINDS, SIDES, VIS, ALLAPOTOK, ALAP_BEALLITASOK, str, safeId, blankCreature, splitEntry, normUsed,
     normInventory, normCreature, normCombatant, sanitizeState, normPublicChar, HP_MODOK, hpLathato};
 })();

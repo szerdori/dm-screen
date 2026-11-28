@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 8);
+modul('harcter', 9);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -207,6 +207,18 @@ function elemCsik(c, x, e, k, i) {
   const rech = c.kind === 'pc' ? (e.name.match(/\(Recharge\s+(\d)/i) || [])[1] : '';
   const gombok = (rech ? `<span class="roll rb" data-rech="${esc(rech)}" title="${TIP_RECH}">⟳${esc(rech)}</span>` : '') + (inf.hit ? csikHit(inf.hit) : '') + kocka.map(d => csikDmg(d.expr, Sheet.dmgType(d.type))).join('');
   const nev = e.name.replace(/\s*\([^)]*\)/g, '').trim() || e.name || String(tx).slice(0, 40) + (String(tx).length > 40 ? '…' : '');  // név nélküli elemnél a szöveg eleje
+  // varázslat a szekcióban (a neve szerint: „Web (2. szint)”, „Fire Bolt (cantrip)”; 2026-11-28): „lvl N” a név után, és ✨ Cast a lény slotjaiból, mint a Varázslatok alatt
+  const sp = x && c.kind !== 'pc' ? npcElemVarazslat(e) : null;
+  if (sp) {
+    const rb = betoltottSzabalykonyv(), r = rb ? Sheet.byRef(rb.spells || [], '', sp.nev) : null, id = x.cid + '|' + sp.nev, nyitva = npcCastNyitva === id;
+    const up = /at higher levels|higher[- ]level/i.test(r?.tx || ''), valaszt = nyitva ? npcCastValasztas(x, Math.max(1, sp.szint)) : [];
+    const cast = sp.szint ? `<button class="small cast ${nyitva ? 'on' : ''}" data-act="npcCastNyit" data-n="${esc(sp.nev)}">✨ Cast</button>` : '';
+    const pick = nyitva ? `<div class="row castpick">${valaszt.map(o => `<button class="small" data-act="npcCast" data-k="${esc(o.kulcs)}" data-n="${esc(sp.nev)}" data-konc="${r?.k || /\bconcentration\b/i.test(tx) ? 1 : ''}" data-l="${esc(o.szint)}">${esc(o.szint)}. szint (${esc(o.szabad)} szabad)${o.szint > sp.szint ? (up ? ' ⬆ erősebb' : ' ⬆') : ''}</button>`).join('')
+      || '<span class="hint">Nincs szabad slot ehhez a szinthez.</span>'}<button class="small" data-act="npcCastNyit" data-n="${esc(sp.nev)}">Mégse</button></div>` : '';
+    const tobbi = zarojel.filter(z => !/^\s*(?:\d\.?\s*(?:szint\w*|lvl|level)|(?:lvl|level)\s*\d|cantrip)\s*$/i.test(z));
+    return csik(x, k + ':' + i, {label: e.name, kind: tamadasFajta(e.name, tx), nev: esc(sp.nev || nev) + ` <span class="lvl">${sp.szint ? 'lvl ' + esc(sp.szint) : 'cantrip'}</span>`,
+      kicsi: esc([...tobbi, tipusok.join(', ')].filter(Boolean).join(' · ')), gombok: gombok + (r?.k || /\bconcentration\b/i.test(tx) ? '<span class="hint" title="koncentráció">🌀</span>' : '') + cast, tx: linkify(tx)}) + pick;
+  }
   return csik(x, k + ':' + i, {label: e.name, kind: tamadasFajta(e.name, tx), nev: esc(nev),
     kicsi: esc([...zarojel, tipusok.join(', ')].filter(Boolean).join(' · ')), gombok, tx: linkify(tx)});
 }
