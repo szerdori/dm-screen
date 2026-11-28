@@ -48,7 +48,7 @@ window.Szerzodes = (() => {
       {"name": "Karom", "text": "Melee Weapon Attack: +5 to hit, reach 5 ft. Hit: 1d8+3 slashing damage."},
       {"name": "Ködlehelet (Recharge 5–6)", "text": "15 ft. cone, DC 12 Constitution saving throw. 3d6 poison damage on a failed save, half as much on a success."}
     ],
-    "bonusActions": [], "reactions": [], "legendary": [], "legendaryCount": 0, "notes": ""
+    "bonusActions": [], "reactions": [], "legendary": [], "legendaryCount": 0, "kovetendo": "", "notes": ""
   };
 
   function blankCreature() {
@@ -56,7 +56,7 @@ window.Szerzodes = (() => {
       ac: 10, acNote: '', hp: {max: 10, formula: ''}, speed: '30 ft.',
       abilities: {str:10,dex:10,con:10,int:10,wis:10,cha:10}, saves: {}, skills: '', senses: '', languages: '',
       initBonus: null, resist: '', immune: '', vuln: '', condImmune: '',
-      traits: [], actions: [], bonusActions: [], reactions: [], legendary: [], legendaryCount: 0, notes: ''};
+      traits: [], actions: [], bonusActions: [], reactions: [], legendary: [], legendaryCount: 0, kovetendo: '', notes: ''};
   }
 
   // ---------- tisztítók ----------
@@ -90,6 +90,10 @@ window.Szerzodes = (() => {
     if (num(c.init, null) !== null) o.init = Math.max(-50, Math.min(99, Math.round(num(c.init, 0)))); else delete o.init;  // mentett encounterben számít; máshol (könyvtár) megmarad, de az addToEncounter / normCombatant törli (SZERZODES.md)
     o.ac = num(o.ac, 10) || 10;
     o.legendaryCount = Math.max(0, Math.min(10, Math.floor(num(o.legendaryCount, 0))));
+    // a statblokk szabványába nem férő, követendő dolgok szabad szövege (TERV-npc-kovetes.md): soronként egy tétel, legfeljebb 2000 karakter
+    o.kovetendo = str(o.kovetendo).slice(0, 2000); if (!o.kovetendo.trim()) delete o.kovetendo;  // üresen nem tárolódik
+    // a fogyó erőforrások állása: csak mentett encounterben számít (SZERZODES.md); az addToEncounter a harcosra teszi, a normCombatant a lényről törli
+    const u = normUsed(c.used); if (u) o.used = u; else delete o.used;
     const sv = isObj(c.saves) ? c.saves : {};
     o.saves = {}; ABIL.forEach(a => { const v = num(sv[a], null); if (v !== null) o.saves[a] = v; });
     for (const k of SECTIONS) o[k] = (Array.isArray(o[k]) ? o[k] : []).map(e => typeof e === 'string' ? splitEntry(e) : {name: str(e?.name), text: str(e?.text)});
@@ -118,10 +122,19 @@ window.Szerzodes = (() => {
     if (o.kind !== 'monster' && c.fromNpc === true) o.fromNpc = true; else delete o.fromNpc;
     return o;
   }
+  // a fogyó erőforrások állása (TERV-npc-kovetes.md): {kulcs: elhasznált darab}; a kulcs kisbetűs, slot: / nap: / rech: / kov: előtaggal (js/logika/npc-eroforras.js);
+  // a maximumot és az ismeretlen kulcsot a logika kezeli (a statblokk változhat), itt csak a forma; üres → null
+  const USED_KULCS_RE = /^(slot|nap|rech|kov):[^\u0000-\u001f]{1,120}$/;
+  function normUsed(u) {
+    if (!isObj(u)) return null;
+    const o = {};
+    for (const [k, v] of Object.entries(u).slice(0, 200)) { const n = Math.floor(num(v, 0)); if (USED_KULCS_RE.test(k) && k === k.toLowerCase() && n > 0) o[k] = Math.min(99, n); }
+    return Object.keys(o).length ? o : null;
+  }
   function normCombatant(x) {
     x = isObj(x) ? x : {};
     const c = normCreature(x.c);
-    delete c.hp.cur; delete c.hp.temp; delete c.init;
+    delete c.hp.cur; delete c.hp.temp; delete c.init; delete c.used;
     const o = {
       cid: safeId(x.cid), num: Math.max(0, Math.floor(num(x.num, 0))), c,
       hp: Math.max(0, num(x.hp, c.hp.max)), temp: Math.max(0, num(x.temp, 0)), init: num(x.init, null),
@@ -130,6 +143,7 @@ window.Szerzodes = (() => {
       group: x.group == null ? null : safeId(x.group), hiddenP: !!x.hiddenP, publicName: str(x.publicName)
     };
     if (SIDES.includes(x.side)) o.side = x.side;
+    const u = normUsed(x.used); if (u) o.used = u;  // a fogyó erőforrások állása (TERV-npc-kovetes.md), csak ha van
     return o;
   }
   // mentett encounter: a nem játékos lények (normCreature, hp.cur / hp.temp / init-tel), a játékosok hivatkozásként (pcs, csak ha van)
@@ -194,7 +208,7 @@ window.Szerzodes = (() => {
     return 'label';
   }
 
-  if (typeof modul === 'function') modul('szerzodes', 10);
-  return {UT, HELYI, MEGJELENITES, CSATORNA, SECTIONS, TEMPLATE, KINDS, SIDES, VIS, ALLAPOTOK, ALAP_BEALLITASOK, str, safeId, blankCreature, splitEntry,
+  if (typeof modul === 'function') modul('szerzodes', 11);
+  return {UT, HELYI, MEGJELENITES, CSATORNA, SECTIONS, TEMPLATE, KINDS, SIDES, VIS, ALLAPOTOK, ALAP_BEALLITASOK, str, safeId, blankCreature, splitEntry, normUsed,
     normInventory, normCreature, normCombatant, sanitizeState, normPublicChar, HP_MODOK, hpLathato};
 })();

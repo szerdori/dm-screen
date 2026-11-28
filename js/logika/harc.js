@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 5);
+modul('harc', 6);
 
 // ---------- kocka ----------
 function roll(expr) {
@@ -72,7 +72,7 @@ function addToEncounter(creature, count = 1, mentettHp = false) {  // mentettHp:
     let hp = c.hp.cur ?? c.hp.max;
     if (S.settings.rollHp && c.hp.formula && c.kind !== 'pc' && !(mentettHp && c.hp.cur != null)) hp = Math.max(1, roll(c.hp.formula).total);
     if (c.kind !== 'pc') c.hp.max = Math.max(c.hp.max, hp);
-    delete c.hp.cur; delete c.hp.temp; delete c.init;
+    delete c.hp.cur; delete c.hp.temp; delete c.init; delete c.used;  // a mentett állás (used) a harcosra kerül: encounterBetoltese
     const sheet = c.kind === 'pc' && SHEETS[c.libId];  // telefonos lapnál a lap szerinti HP és temp HP
     if (sheet) hp = sheet.hp.cur;
     const x = {cid: uid(), num, c, hp, temp: sheet ? sheet.hp.temp : 0, init: null, cond: sheet ? condsFromSheet(sheet) : [], conc: !!sheet?.concentration, dead: false, notes: '', leg: 0, group: c.kind === 'pc' ? null : group, hiddenP: false, publicName: ''};
@@ -93,6 +93,7 @@ function encounterMentese(name) {
     c.hp.cur = y.hp;
     if (y.temp > 0) c.hp.temp = y.temp; else delete c.hp.temp;
     if (y.init != null) c.init = y.init; else delete c.init;
+    if (y.used && Object.keys(y.used).length) c.used = {...y.used}; else delete c.used;  // a fogyó erőforrások állása (TERV-npc-kovetes.md)
     return c;
   });
   const pcs = S.enc.list.filter(y => y.c.kind === 'pc' && y.c.libId).map(y => ({libId: y.c.libId, name: y.c.name, ...(y.init != null ? {init: y.init} : {})}));
@@ -109,6 +110,7 @@ function encounterBetoltese(enc) {
   Object.values(groups).forEach(g => addToEncounter(g[0], g.length, true).forEach((x, i) => {
     if (x.c.kind === 'pc') return;
     if (g[i].init != null) x.init = g[i].init;  // futó harcban is a mentett (az addToEncounter addig dobott)
+    if (g[i].used) x.used = {...g[i].used};  // a mentett erőforrás-állás (TERV-npc-kovetes.md)
     const h = g[i].hp;
     if (h.cur == null) return;
     x.c.hp.max = h.max; x.hp = h.cur; x.temp = h.temp || 0; x.dead = x.hp === 0;

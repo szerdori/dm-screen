@@ -853,6 +853,32 @@ describe('Mentett encounterek és új harc', () => {
     ok(!A('S.enc.list').some(x => 'init' in x.c), 'a harcos lényében nincs init');
     eq(W.normCombatant({c: {name: 'A', init: 5}}).c.init, undefined);
   });
+  test('a fogyó erőforrások állása (used) a mentett encounterrel menti és visszajön; a lényen nem marad; a tisztító csak a formát nézi', () => {
+    const g = add(mk(), 2); g[0].used = {'rech:fire breath': 1, 'slot:1': 2};
+    W.openLib('enc'); $('#encName').value = 'Sárkány'; click('[data-act="encSave"]');
+    const s = A('S.saved')[0];
+    eq(s.list.map(c => c.used), [{'rech:fire breath': 1, 'slot:1': 2}, undefined]);
+    eq(W.Szerzodes.sanitizeState({saved: JSON.parse(JSON.stringify(A('S.saved')))}).saved[0], JSON.parse(JSON.stringify(s)), 'tisztítva is ugyanez');
+    A('S.enc.list = []'); W.openLib('enc'); click('[data-act="encLoad"]');
+    eq(A('S.enc.list').map(x => x.used), [{'rech:fire breath': 1, 'slot:1': 2}, undefined]);
+    ok(!A('S.enc.list').some(x => 'used' in x.c), 'a harcos lényében nincs used');
+    eq(W.Szerzodes.normCombatant(A('S.enc.list')[0]).used, {'rech:fire breath': 1, 'slot:1': 2}, 'a harc állapotában megmarad');
+    // rossz értékek kiesnek: nem kisbetűs, ismeretlen előtag, vezérlőkarakter, nem pozitív; a nagy szám 99-re vág; üres → nincs mező
+    eq(W.Szerzodes.normUsed({'slot:1': '3', 'Nap:X': 1, 'foo:x': 1, 'nap:a\u0001': 1, 'kov:y': 0, 'kov:z': -2, 'nap:sok': 500}), {'slot:1': 3, 'nap:sok': 99});
+    eq([W.Szerzodes.normUsed({}), W.Szerzodes.normUsed('x'), W.Szerzodes.normUsed(null)], [null, null, null]);
+    ok(!('used' in W.Szerzodes.normCombatant({c: mk(), used: {x: 1}})), 'üres állapot: nincs mező');
+    // a ⎘ másolat teljes erőforrással
+    W.render(); const elso = A('S.enc.list')[0], db = A('S.enc.list').length;
+    click(`#tiles [data-cid="${elso.cid}"] [data-act="dup"]`);
+    eq([A('S.enc.list').length, A('S.enc.list').at(-1).used, elso.used['slot:1']], [db + 1, undefined, 2], 'a ⎘ új harcosa used nélkül, az eredeti marad');
+    ok(!('used' in W.Szerzodes.normCombatant({c: {name: 'A', used: {'slot:1': 1}}}).c), 'a normCombatant a lényről törli');
+  });
+  test('Követendő (kovetendo): szöveg a lényen, legfeljebb 2000 karakter; a sablon és az üres lény ismeri', () => {
+    const N = W.Szerzodes.normCreature;
+    eq([N({kovetendo: 'Töltés: 3'}).kovetendo, N({}).kovetendo, N({kovetendo: 5}).kovetendo, N({kovetendo: 'x'.repeat(3000)}).kovetendo.length, N({kovetendo: '  '}).kovetendo], ['Töltés: 3', undefined, '5', 2000, undefined]);
+    eq([W.Szerzodes.TEMPLATE.kovetendo, W.Szerzodes.blankCreature().kovetendo], ['', '']);
+    const x = W.addToEncounter(mk('K', {kovetendo: 'Lélekkő: 2'}))[0]; eq(x.c.kovetendo, 'Lélekkő: 2', 'a harcosba is átmegy');
+  });
   test('mentett játékos, aki a könyvtárból is törlődött: kimarad, naplóba kerül; csak játékosos encounter is menthető', () => {
     const rella = W.upsertLibrary(W.normCreature(pc('Rella')));
     const [r] = add(rella); r.init = 9;
