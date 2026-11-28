@@ -879,3 +879,65 @@ describe('Mentett encounterek és új harc', () => {
     eq([names(), p.init, p.cond, A('S.enc.round'), A('S.enc.active')], [['Rella'], null, [], 1, null]);
   });
 });
+
+// ======================================================================
+describe('NPC-erőforrások felismerése a statblokkból (npc-eroforras.js, TERV-npc-kovetes.md)', () => {
+  // SRD-szerű, MM 2014 formájú szövegek (átírt nevekkel és számokkal)
+  const MAGE = 'The caster is a 9th-level spellcaster. Its spellcasting ability is Intelligence (spell save DC 15, +7 to hit with spell attacks). It has the following wizard spells prepared:\n' +
+    'Cantrips (at will): ray of frost, light, shocking grasp\n1st level (3 slots): sleep, mage armor*, shield\n2nd level (2 slots): blur, web\n' +
+    '3rd level (2 slots): lightning bolt, slow\n5th level (1 slot): wall of force\n*Cast in advance.';
+  const INNATE = "The caster's innate spellcasting ability is Charisma (spell save DC 13). It can innately cast the following spells, requiring no material components:\n" +
+    'At will: detect magic, minor illusion\n3/day each: charm person, invisibility (self only)\n1/day: plane shift (self, with a willing creature)';
+  const lenyN = (extra = {}) => mk('Varázsló', {kind: 'npc', cr: '6', traits: [{name: 'Spellcasting', text: MAGE}], ...extra});
+  test('Spellcasting: DC, spell attack, varázslószint, képesség és a sorok; a „*” és a lábjegyzet nem varázslat', () => {
+    const [v] = W.npcVarazslas(lenyN());
+    eq([v.forras, v.szakasz, v.dc, v.atk, v.szint, v.kepesseg], ['Spellcasting', 'traits', 15, 7, 9, 'int']);
+    eq(v.sorok.map(s => [s.fajta, s.szint, s.max ?? null]), [['cantrip', 0, null], ['slot', 1, 3], ['slot', 2, 2], ['slot', 3, 2], ['slot', 5, 1]]);
+    eq(v.sorok[1].varazslatok, ['sleep', 'mage armor', 'shield']);
+  });
+  test('két varázslás slotjai külön kulcsot kapnak; Recharge after a Short Rest; /rest és /week sor', () => {
+    const c = mk('Kettős', {actions: [{name: 'Vanish (Recharge after a Short Rest)', text: '.'}],
+      traits: [{name: 'Spellcasting', text: '1st level (2 slots): sleep'}, {name: 'Innate Spellcasting', text: '1st level (1 slot): shield\n1/rest: blur\n2/week each: web, slow'}]});
+    eq(W.npcEroforrasok(c).map(x => [x.kulcs, x.max, x.per ?? null, x.min ?? null]), [['slot:1', 2, null, null], ['slot:1#2', 1, null, null], ['nap:blur', 1, 'rest', null],
+      ['nap:web', 2, 'week', null], ['nap:slow', 2, 'week', null], ['rech:vanish', 1, null, null]]);
+  });
+  test('Innate Spellcasting: at will nem fogy, „each” varázslatonként, „1/day” egy keret; a zárójeles megjegyzés nem része a névnek', () => {
+    const c = mk('Démon', {traits: [{name: 'Innate Spellcasting', text: INNATE}]});
+    const [v] = W.npcVarazslas(c);
+    eq([v.dc, v.atk, v.kepesseg, v.szint], [13, null, 'cha', 1], 'varázslószint nélkül a CR (1/4 → 1)');
+    eq(v.sorok.map(s => [s.fajta, s.max ?? null, s.varazslatok]), [['will', null, ['detect magic', 'minor illusion']], ['nap', 3, ['charm person', 'invisibility']], ['nap', 1, ['plane shift']]]);
+    eq(W.npcEroforrasok(c).filter(x => x.fajta === 'nap').map(x => [x.kulcs, x.max]), [['nap:charm person', 3], ['nap:invisibility', 3], ['nap:plane shift', 1]]);
+  });
+  test('erőforrások: slotok, X/Day név, Recharge (szám és pihenő), legendás akció, sorrendben, egyedi kulccsal', () => {
+    const c = lenyN({
+      traits: [{name: 'Spellcasting', text: MAGE}, {name: 'Legendary Resistance (3/Day)', text: 'Succeeds instead.'}],
+      actions: [{name: 'Fire Breath (Recharge 5–6)', text: 'Breath.'}, {name: 'Lightning Breath (Recharge 6)', text: 'Breath.'}, {name: 'Teleport (Recharge after a Short or Long Rest)', text: 'Pop.'}, {name: 'Shriek (1/Day)', text: 'Loud.'}],
+      legendary: [{name: 'Detect', text: 'Looks.'}], legendaryCount: 0
+    });
+    eq(W.npcEroforrasok(c).map(x => [x.kulcs, x.fajta, x.max, x.min ?? null]), [
+      ['slot:1', 'slot', 3, null], ['slot:2', 'slot', 2, null], ['slot:3', 'slot', 2, null], ['slot:5', 'slot', 1, null],
+      ['nap:legendary resistance', 'nap', 3, null], ['rech:fire breath', 'rech', 1, 5], ['rech:lightning breath', 'rech', 1, 6],
+      ['rech:teleport', 'rech', 1, null], ['nap:shriek', 'nap', 1, null], ['la', 'la', 3, null]]);
+    eq(W.npcEroforrasok(c).find(x => x.kulcs === 'nap:legendary resistance').nev, 'Legendary Resistance');
+  });
+  test('warlock-szerű közös slot („1st–5th level (2 5th-level slots)”) és két azonos nevű erőforrás külön kulcsot kap', () => {
+    const c = mk('Paktumos', {traits: [{name: 'Spellcasting', text: 'Spell save DC 15.\n1st–5th level (2 5th-level slots): hex, fly, banishment'}],
+      actions: [{name: 'Bite (1/Day)', text: '.'}], bonusActions: [{name: 'Bite (1/Day)', text: '.'}]});
+    const e = W.npcEroforrasok(c);
+    eq(e.map(x => [x.kulcs, x.max, x.szint ?? null]), [['slot:p', 2, 5], ['nap:bite', 1, null], ['nap:bite#2', 1, null]]);
+    eq(e[0].nev, '1–5. szint');
+  });
+  test('Követendő szabad szöveg: számos sor pöttyöt kap, szám nélküli emlékeztető', () => {
+    eq(W.npcKovetendo('Lélekkő töltései: 3\n- Árnyugrás (2/day)\nRegeneráló kő 1/rest\n\nHa 50 HP alá esik: második fázis').map(x => [x.fajta, x.nev, x.max ?? null, x.per ?? null]), [
+      ['kov', 'Lélekkő töltései', 3, ''], ['kov', 'Árnyugrás', 2, 'day'], ['kov', 'Regeneráló kő', 1, 'rest'], ['jegyzet', 'Ha 50 HP alá esik: második fázis', null, null]]);
+    eq(W.npcEroforrasok(mk('X', {actions: [], kovetendo: 'Töltés: 2'})).map(x => x.kulcs), ['kov:töltés']);
+  });
+  test('az 5e.tools-import szövegéből is (Innate „1/day each”, Spellcasting akció slotokkal); szokatlan szöveg nem dob hibát', () => {
+    const b = W.convert5e(FIVE.brute);
+    eq(W.npcEroforrasok(b).map(x => [x.kulcs, x.max]), [['nap:fog cloud', 1], ['nap:shield', 1], ['rech:rock', 1], ['la', 2]]);
+    eq(W.npcEroforrasok(W.convert5e(FIVE.scout)).map(x => [x.kulcs, x.max]), [['slot:1', 2]]);
+    for (const t of ['', 'Spellcasting nélkül.', '1st level (sok slots): x', '3/day each:', null])
+      eq(W.npcEroforrasok(mk('Y', {actions: [], traits: [{name: 'Spellcasting', text: t}], kovetendo: t})).filter(x => x.fajta !== 'jegyzet'), [], String(t));
+    eq(W.npcEroforrasok({}), []);
+  });
+});

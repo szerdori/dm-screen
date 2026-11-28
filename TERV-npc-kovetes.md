@@ -1,0 +1,70 @@
+# Terv: fogyó erőforrások követése NPC-nél és szörnynél a DM Screen oldalpanelén
+
+**Állapot: folyamatban (2026-11-28): az 1. lépés (felismerés, `js/logika/npc-eroforras.js`) kész, nincs commitolva; két apró nyitott kérdés a végén.**
+
+A felhasználó kérése (2026-11-28): a játékosoknál az oldalpanelen a beágyazott telefonos lap jól követi a fogyó dolgokat (spell slotok, erőforrások). NPC-nél is legyen ilyen, de úgy, hogy a **statok és a mentők elöl maradjanak** (NPC-nél ezekre van gyakran szükség, a játékosoktól a DM megkérdezi).
+
+A nyitott kérdések a végén, mindegyiknél a javasolt válasz elöl. Minden lépés után `.\teszt.ps1` (fejlesztés közben szűrve), új teszt, `ellenorzes.ps1`, `ellenorzo` ügynök, commit és feltöltés csak jóváhagyással.
+
+---
+
+## Most (2026-11-28)
+- Az oldalpanel (`renderDetail`, `js/felulet/harcter.js`) telefonos lapot csak annál mutat, akinek van lapja (`lapjaOf`): a játékosnál és a korábban játékos NPC-nél. A könyvtárban a 📱 (lap létrehozása) csak játékosnál látszik (`js/felulet/konyvtar-ablak.js`).
+- A statblokk (`statblock()`): fejléc, AC / HP / Init, a hat képesség a mentőkkel (kattintható), utána a szekciók szövegként. Követhető benne: **semmi**. A csempén: legendás akciók pöttyei (`x.leg`), a ⟳ Recharge csak dob, nem jegyzi meg, hogy a képesség el van-e használva.
+- A spell slotok, az „X/day” varázslatok és képességek, a Legendary Resistance csak szövegként vannak ott.
+
+## Döntések (a felhasználó, 2026-11-28)
+1. **Nem a teljes telefonos lap**, hanem a statblokk kap követést (a homebrew / MM-lény nem fér bele az osztályos lapba, és a statok így elöl maradnak).
+2. **A követés a harcban él** (harcosonként; a ⎘ másolat teljes erőforrással indul), és **a mentett encounter** (Könyvtár → ⚔ Mentett encounterek → Jelenlegi mentése) **az aktuális állással menti**, mint a HP-t. A „💾 Mentés fájlba” is viszi (a harc része).
+3. **Ahol lehet, egységes a telefonos lappal:** ugyanolyan pöttyök, a varázslat sora ugyanúgy (név → leírás, spell attack, mentő + DC, kocka, ✨ Cast slotválasztással).
+4. **A felismerés a szabványos szövegre épülhet:** a lények a **Monster Manual 2014**-ből (5e.tools-import) jönnek, vagy „játékos jellegű” karakterek. Az MM 2024 formáját (Spellcasting akció „2/Day Each”) nem kell kezelni.
+5. **Recharge** (2026-11-28): a lény köre elején a program magától dob, ha el van használva (MM-szabály), és a napló írja az eredményt.
+6. **Játékos jellegű NPC** (2026-11-28): ha van telefonos lapja, lap módban felül a képességek + mentők sora; a könyvtárban NPC-nek is létrehozható lap, **gazda nélkül, és a csapat (a játékosok) nem látja** (lásd 5. lépés).
+7. **Ami nem fér a szabványba** (2026-11-28): nem kell a statblokk szövegét belepréselni – a szerkesztőben egy **szabad szöveges „Követendő” mező** (lásd 3. lépés).
+8. **↺ Visszaállítás** (2026-11-28): egyetlen gomb, ami mindent visszatölt (long rest).
+
+---
+
+## Mit lát a DM (statblokk mód, NPC és szörny)
+Sorrendben, felülről:
+1. **Változatlanul:** a harci vezérlők, név, AC / HP / Init, **a hat képesség és a mentők** (kattintható próba / mentő).
+2. **Új: ⚡ Erőforrások** blokk (csak ha van mit követni), a telefonos lap Erőforrások / Spell slotok soraival azonos kinézettel:
+   - **Spell slotok szintenként** („1st level (4 slots)” → 4 pötty).
+   - **X/day varázslatok** („3/day each: …” → varázslatonként 3 pötty; „1/day: …” → 1 pötty).
+   - **X/Day képességek és akciók** („Legendary Resistance (3/Day)”, „Breath Weapon (1/Day)”), és a „/rest” is.
+   - **Recharge:** ✓ kész / ✗ elhasználva. Használatkor (a támadás vagy a sor kattintása) elhasználtra vált; **a lény köre elején a program magától dob** (5–6 vagy a megadott), és a napló írja: „⟳ Fire Breath: d6 = 5 — feltöltődött ✓”. A ⟳ gomb kézzel is dob, a ✓ / ✗ kattintással kézzel is átállítható. A „Recharge after a Short or Long Rest” nem dob, csak a ↺ tölti vissza.
+   - **Követendő (szabad szöveg):** a szerkesztő új mezőjének sorai (lásd 3. lépés): a számos sor pöttyöket kap, a szám nélküli emlékeztetőként látszik.
+   - **Legendás akciók** pöttyei (a mostani `x.leg`, ugyanaz az adat, a csempén is marad).
+   - **↺ Visszaállítás** gomb (long rest): minden pötty vissza (rákérdez).
+3. **A Spellcasting / Innate Spellcasting szekció varázslatsorokkal** (a telefonos lap `spellRow`-jának megfelelője): a név a leírást nyitja (szabálykönyvből), mellette spell attack gomb, mentő + DC („WIS 15”), a kocka (cantripnél a lény varázslószintjén: „is a 9th-level spellcaster”, ennek hiányában a CR), 🌀 koncentráció, és **✨ Cast**: slotos varázslatnál a szabad slotszintek közül választ (magasabb szinten ⬆), X/day-nél abból a keretből vesz el, at will / cantripnél nem fogy semmi. A koncentrációs varázslat beállítja a harcos koncentrációját; a napló: „✨ Mage: Fireball (3. szint)”.
+4. A többi szekció (Actions, Reactions, Legendary…) változatlan, a „(2/Day)” és „(Recharge 5–6)” sorok neve mellett a pöttyök / ✓✗ is.
+
+**A csempén** (egységesen a játékos csempéjével, ahol slot nem látszik): a legendás akciók (mint most) és a Recharge ✓ / ✗ állapota a támadás sorában; a slot és az X/day csak az oldalpanelen.
+
+---
+
+## Szerződés (contract-first)
+- **Harcos** (`normCombatant`, a harc állapota): új, nem kötelező `used: {kulcs: egész ≥ 0}` – kulcsonként az elhasznált darab (Recharge: 0 = kész, 1 = elhasználva). A kulcs a felismert erőforrásé (**minden kulcs kisbetűs**, pl. `slot:3`, `slot:p`, `nap:fireball`, `nap:legendary resistance`, `rech:fire breath`, `kov:lélekkő töltései`; azonos név esetén `#2`, `#3`), legfeljebb a maximum; ismeretlen kulcs kiesik, ha a statblokk megváltozott. A legendás akció marad `leg`.
+- **Mentett encounter** (`dmscreen_saved`, a `list` lényei): ugyanez a `used` (csak ha nem üres), mint a `hp.cur`; az `addToEncounter` és a könyvtári tisztítás törli, betöltéskor (`encounterBetoltese`) a harcosra kerül.
+- **Lény** (`normCreature`, `dmscreen_library` és a harcos `c`-je): új, nem kötelező `kovetendo` szöveg (legfeljebb 2000 karakter, a `normCreature` vágja). Soronként egy tétel: a sor végi szám vagy „N/day”, „N/rest”, „(N)” a darab (pl. „Lélekkő töltései: 3”, „Árnyugrás (2/day)”); szám nélküli sor csak emlékeztető (pl. „Ha 50 HP alá esik: második fázis”). A kulcs: `kov:` + a sor neve kisbetűvel. Az 5e.tools-import nem tölti; a sablonfájl (`⬇ Sablon letöltése`) üresen tartalmazza. A „Mentés a könyvtárba” és a ⎘ viszi.
+- `SZERZODES.md`, `szerzodes.js` / `normCombatant` / `normSaved`, „Szerződés” teszt; verzióemelés a `verzio.ps1`-gyel.
+- `firestore.rules`: **nem kell változtatni** (a DM saját dokumentumai). Szabálykönyv-újratöltés: nem kell.
+
+## Lépések
+1. **Felismerés (logika, DOM nélkül)** – új `js/logika/npc-eroforras.js`: `npcEroforrasok(c)` → lista `{kulcs, nev, max, fajta: 'slot' | 'nap' | 'rech' | 'la' | 'kov', szint?, varazslatok?}` a statblokk szövegéből és a `kovetendo` mezőből; `npcVarazslas(c)` → DC, spell attack, varázslószint („is a 9th-level spellcaster”; ha nincs, a CR), varázslatok szintenként / keretenként. Formák (MM 2014, 5e.tools-import): `At will:`, `3/day each:`, `1/day:`, `1st level (4 slots):`, `Cantrips (at will):`, `/rest`, `/week`; névben „(N/Day)”, „(Recharge N–6)”, „(Recharge after a Short or Long Rest)”. Tesztek: SRD-szerű, MM 2014 formájú minták (Spellcasting, Innate, warlock-szerű slot, Recharge-változatok, két varázslás), `kovetendo` sorai (számos, szám nélküli, üres), hibás / szokatlan szöveg → nincs erőforrás, nem omlik össze.
+2. **Szerződés:** a `used` mező a harcoson és a mentett encounterben, a `kovetendo` a lényen (lásd fent), teszt.
+3. **Oldalpanel: ⚡ Erőforrások blokk** (`harcter.js`, `akciok.js`: `npcRes`, `npcRech`, `npcVissza`), Recharge állapot a csempén, automatikus Recharge-dobás a lény köre elején (`js/logika/harc.js`, a körváltás), a ⎘ teljes erőforrással. A szerkesztőben (`js/felulet/szerkeszto.js`) a „Követendő” szövegmező, rövid súgóval a sor formájáról. Tesztek: pötty kattintás, maximum, ↺, mentett encounter oda-vissza, ⎘, Recharge a kör elején (`stubRnd`: 4 → marad ✗, 5 → ✓; kész Recharge-nél nincs dobás), a „Követendő” sorai a blokkban.
+4. **Varázslatsorok** a Spellcasting szekcióban: leírás, attack, DC, kocka, ✨ Cast slotválasztással, koncentráció, napló. A sor kódját lehetőleg a telefonos lappal közös segédekből (`Sheet.spellSave`, `Sheet.cantripKocka`, `Sheet.dmgType`, `Sheet.spellGyogyit`). Tesztek: Cast fogyaszt, nincs szabad slot → nem enged, X/day keret, cantrip kocka a szinten.
+5. **Játékos jellegű NPC:** lap módban a kompakt vezérlők alatt egy sor a hat képességgel és a mentőkkel (a lapból, kattintható próba / mentő a DM naplójába). A könyvtárban a 📱 NPC-nél is: lap a könyvtári adatokból (`lapKonyvtarbol`), **gazda nélkül (`owner: ''`)**, a megerősítő szöveg NPC-hez igazítva („a játékosok nem látják”). **A csapat ne lássa:** a `firestore.rules` szerint a lapot (`sheets/`) csak a gazdája és a DM olvashatja, a nyilvános részt (`characters/`) a játékos csak „party” láthatóságnál – ezért gazda nélkül és nem „party” NPC-nél a játékosok semmit nem kapnak meg; a 👥 Csapat automatikus listájába az NPC most sem kerül. Ha az NPC láthatósága „party” (a csapat ismeri), a nyilvános része (név, kép, szint, HP az ottani beállítás szerint) ugyanúgy látszik, mint eddig; a lap maga akkor sem. Tesztek: NPC-lap létrehozása → `owner: ''`, a nyilvános rész nem jön létre / nem „party”; a stat sor lap módban NPC-nél megjelenik (játékosnál a nyitott kérdés 1. pontja szerint).
+6. **Lezárás:** `docs/mukodes.md`, `CLAUDE.md` állapot, e terv „Mi lett belőle” része.
+
+## Érintett fájlok
+`js/logika/npc-eroforras.js` (új), `js/logika/harc.js` (`used`, ⎘, mentett encounter), `szerzodes.js`, `SZERZODES.md`, `js/felulet/harcter.js` (`statblock`, `tileHtml`, `renderDetail`), `js/felulet/akciok.js`, `js/felulet/szerkeszto.js` (a „Követendő” mező), `index.html` (`<script src>`, `VART_MODULOK`, stílus), `tests/keret.js` (`APP_NEVEK`), `tests/csoportok/` (a harc- és a szerződéscsoport), az 5. lépésnél `js/felulet/konyvtar-ablak.js` és `js/lap/` (ha a lap kapja a stat sort, és nem a DM oldal).
+
+## Felhasználó teendője
+Várhatóan nincs (szabály- és szabálykönyv-változás nincs). Élesben kipróbálni egy varázsló NPC-vel és egy sárkánnyal.
+
+## Nyitott kérdések (a felhasználó dönt; a javasolt válasz elöl)
+Az első négy eldőlt (lásd Döntések 5–8.). Még:
+1. **A stat sor lap módban játékosnál is?** (a) csak NPC-nél – *javasolt* (a felhasználó szerint a játékosoktól megkérdezi); (b) mindenkinél.
+2. **A meglévő, „party” láthatóságú NPC-k lapja:** (a) marad, ahogy van (a lap rejtett, csak a nyilvános rész látszik) – *javasolt*; (b) a 📱 létrehozáskor a láthatóságot „dm”-re állítja.
