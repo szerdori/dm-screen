@@ -80,3 +80,9 @@ Kész, lépésenként külön commit a `main`-en; viselkedés: `docs/mukodes.md`
 - **Kérés:** a Bardic Inspiration az Erőforrásoknál és a szövegben is pöttyös volt – egy helyen legyen; a varázslatok ugyanolyan csíkok legyenek Cast gombbal, mint a karakterlapon; a leírás csak kattintásra látszódjon; a fegyvertámadás csíkján támadó- és sebzésgomb.
 - **Döntések:** a pötty „úgy, mint a karakterlapokon” – csak az ⚡ Erőforrások blokkban (a sorban nincs); **minden** statblokk-elem csík (Traits, Actions, Bonus actions, Reactions, Legendary), a játékos 📜 statblokkjában is.
 - **Megoldás:** `js/felulet/harcter.js` `csik()` (details / summary), `elemCsik`, `npcSpellSor`; a nyitott csík a rajzolás után is nyitva marad (`csikNyitva`, a details `toggle` eseménye); a summary-n belüli gomb nem nyit-csuk (`akciok.js`). A varázslat leírása a csík törzsében (a korábbi felugró ablak megszűnt). Élesben (feltöltve 2026-11-28).
+
+## 8. lépés: sorrend, kikövetkeztetett slotok, a szint jelölése (a felhasználó kérése és döntései, 2026-11-28)
+- **Sorrend:** Actions → Bonus actions → Varázslatok → Reactions → Legendary → Traits (a gyakrabban használt elöl).
+- **Slotok, ha a szöveg nem adja meg:** osztály és szint (a névből vagy a szövegből), ennek híján a CR mint teljes varázsló szint; ⚙ jelzi. Az Innate nem kap.
+- **A saját, magyar forma** („Slotok: N. szint M. Fő varázslatai: N. – …; …”) is felismerve.
+- **A szint jelölése:** a név után halványan „lvl N” / „cantrip”, mint a telefonos lapon; a lezáratlan „(2” nem kerül a névbe.

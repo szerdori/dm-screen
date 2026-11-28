@@ -1207,3 +1207,31 @@ describe('Statblokk csíkok: fegyvertámadás és leírás (TERV-npc-kovetes.md,
     has(W.document.querySelectorAll('#detail .csiklista')[0].lastElementChild.querySelector('summary b').textContent, 'Árva szöveg');
   });
 });
+describe('Statblokk: sorrend és a varázslat szintje (2026-11-28)', () => {
+  const nyit = x => { W.render(); click(`#tiles [data-cid="${x.cid}"] .t-name`); };
+  test('sorrend: Actions, Bonus actions, Varázslatok, Reactions, Legendary, Traits; a varázslat neve után halványan „lvl N”; a kikövetkeztetett slot ⚙', () => {
+    A(`rulebook = ${JSON.stringify({version: 't', counts: {}, rb: {spells: [{n: 'Hold Person', l: 2, sc: 'Enchantment', k: true, tx: 'Wisdom saving throw.'}, {n: 'Light', l: 0, tx: 'Light.'}]}})}`);
+    try {
+      const [x] = add(mk('Rendezett', {kind: 'npc', cr: '5', traits: [{name: 'Keen Senses', text: 'Sees.'}, {name: 'Spellcasting (Bard 5)', text: 'DC 14.\nCantrips: light\n2nd level: hold person'}],
+        bonusActions: [{name: 'Step', text: 'Moves.'}], reactions: [{name: 'Parry', text: '+2 AC.'}], legendary: [{name: 'Tail', text: '.'}]}));
+      nyit(x);
+      const SH = A('SECTION_HU');
+      eq([...W.document.querySelectorAll('#detail .sb h3')].map(h => h.textContent).filter(t => !t.includes('Erőforrások')).map(t => t.replace(/ \(.*/, '')),
+        [SH.actions, SH.bonusActions, 'Varázslatok', SH.reactions, SH.legendary, SH.traits]);
+      const hp = $('#detail .csik[data-label="Hold Person"]');
+      eq([hp.querySelector('summary b').firstChild.textContent.trim(), hp.querySelector('.lvl').textContent], ['Hold Person', 'lvl 2']);
+      hasNot(hp.querySelector('summary small').textContent, '2nd level');
+      eq($('#detail .csik[data-label="Light"] .lvl').textContent, 'cantrip');
+      ok([...W.document.querySelectorAll('#detail .npcvar .vcim')].some(e => e.textContent === '2. szint · 3 / 3 slot ⚙'), 'a Bard 5 2. szintű slotja kikövetkeztetve');
+      const spc = $('#detail .csik[data-label="Spellcasting (Bard 5)"]');
+      ok(spc, 'van Spellcasting csík'); eq(spc.closest('.csiklista').previousElementSibling.textContent, 'Varázslatok', 'a Varázslatok alatt, nem a Traits alatt');
+      ok($('#detail .eroforras .eli b span[title^="Kikövetkeztetett"]'), 'az Erőforrásokban is ⚙');
+    } finally { A('rulebook = null'); }
+  });
+  test('játékos 📜 statblokkja: a régi sorrend (Traits elöl), nincs Varázslatok szakasz, a Spellcasting a saját szekciójában', () => {
+    const [p] = add(pc('Lapnélküli', 5, {traits: [{name: 'Spellcasting', text: '1st level: shield'}], actions: [{name: 'Dagger', text: 'Melee Weapon Attack: +4 to hit. Hit: 1d4 piercing damage.'}]}));
+    nyit(p); const SH = A('SECTION_HU');
+    eq([...W.document.querySelectorAll('#detail .sb h3')].map(h => h.textContent), [SH.traits, SH.actions]);
+    eq($('#detail .csik[data-label="Spellcasting"]').closest('.csiklista').previousElementSibling.textContent, SH.traits);
+  });
+});

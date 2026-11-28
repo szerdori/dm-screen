@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 7);
+modul('harcter', 8);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -183,7 +183,7 @@ function eroforrasBlokk(x) {
     if (r.fajta === 'rech') return `<div class="eli" data-label="${esc(r.forras)}"><span class="nm"><b>${esc(r.nev)}</b><small>${r.min == null ? 'pihenővel töltődik' : `Recharge ${esc(r.min)}–6, a köre elején dob`}</small></span>
       <button class="small ${r.used ? '' : 'on'}" data-act="npcRech" data-k="${esc(r.kulcs)}" title="Kattints az átállításhoz">${r.used ? '✗ elhasználva' : '✓ kész'}</button>${r.used && r.min != null ? `<span class="roll" data-rech="${esc(r.min)}" data-k="${esc(r.kulcs)}" title="${TIP_RECH}">⟳</span>` : ''}</div>`;
     const info = r.fajta === 'slot' ? 'spell slot' : r.fajta === 'la' ? 'körönként, a köre elején visszajön' : NPC_PER_HU[r.per] || '';
-    return `<div class="eli"><span class="nm"><b>${esc(r.nev)}</b><small>${esc(r.max - r.used)} / ${esc(r.max)}${info ? ' · ' + esc(info) : ''}</small></span><span class="pips">${potty(r)}</span></div>`;
+    return `<div class="eli"><span class="nm"><b>${esc(r.nev)}${r.becsult ? ' <span title="Kikövetkeztetett slot (osztály és szint, ennek híján a CR)">⚙</span>' : ''}</b><small>${esc(r.max - r.used)} / ${esc(r.max)}${info ? ' · ' + esc(info) : ''}</small></span><span class="pips">${potty(r)}</span></div>`;
   };
   return `<div class="eroforras"><h3>⚡ Erőforrások <button class="small" data-act="npcVissza" title="Long rest: minden pötty és Recharge vissza">↺ Visszaállítás</button></h3>${lista.map(sor).join('')}</div>`;
 }
@@ -218,7 +218,8 @@ function npcSpellSor(x, v, s, nev, allas) {
   const szint = r?.l ?? s.szint ?? 0;
   if (kocka && !szint) { const k = Sheet.cantripKocka(tx, v.szint); if (k) kocka = kocka.replace(/^\d*d\d+/i, k); }
   const darab = kocka && !szint ? Sheet.cantripDarab(tx, v.szint) : 1;
-  const info = [r ? Sheet.spellLine(r) : '', mento ? `${mento.toUpperCase()} ${v.dc}` : '', gyogy ? 'gyógyítás' : ''].filter(Boolean).join(' · ');
+  // a szint nem itt, hanem a név után („lvl 2”, halványan, mint a telefonos lapon); itt az iskola, idő, távolság…
+  const info = [r ? Sheet.spellLine(r).replace(/^(?:\d+\w* level|Cantrip)(?: · )?/, '') : '', mento ? `${mento.toUpperCase()} ${v.dc}` : '', gyogy ? 'gyógyítás' : ''].filter(Boolean).join(' · ');
   // a keret: slotos sor → választó; X/day → a saját (vagy a közös) kulcs; at will / cantrip → nem fogy (Cast csak koncentrációnál)
   const napKulcs = s.fajta === 'nap' ? s.kulcsok?.[nev] || '' : '', nevKi = r?.n || nev, up = /at higher levels|higher[- ]level/i.test(tx);
   const nap = napKulcs && allas.find(a => a.kulcs === napKulcs), id = x.cid + '|' + nev, nyitva = npcCastNyitva === id;
@@ -229,7 +230,7 @@ function npcSpellSor(x, v, s, nev, allas) {
   const pick = nyitva ? `<div class="row castpick">${valaszt.map(o => `<button class="small" data-act="npcCast" data-k="${esc(o.kulcs)}" data-n="${esc(nev)}" data-l="${esc(o.szint)}">${esc(o.szint)}. szint (${esc(o.szabad)} szabad)${o.szint > szint ? (up ? ' ⬆ erősebb' : ' ⬆') : ''}</button>`).join('')
     || '<span class="hint">Nincs szabad slot ehhez a szinthez.</span>'}<button class="small" data-act="npcCastNyit" data-n="${esc(nev)}">Mégse</button></div>` : '';
   const gombok = (atk ? csikHit(sgn(v.atk)) : '') + (kocka ? csikDmg(kocka, gyogy ? '-' : Sheet.dmgType(tx)) : '') + (r?.k ? '<span class="hint" title="koncentráció">🌀</span>' : '') + cast;
-  return csik(x, 'sp:' + v.forras + ':' + nev, {label: nevKi, kind: tamadasFajta(nev, tx), nev: esc(nevKi) + (darab > 1 ? ` <span class="hint">(×${esc(darab)})</span>` : ''), kicsi: esc(info), gombok,
+  return csik(x, 'sp:' + v.forras + ':' + nev, {label: nevKi, kind: tamadasFajta(nev, tx), nev: esc(nevKi) + (szint || r || s.fajta === 'cantrip' ? ` <span class="lvl">${szint ? 'lvl ' + esc(szint) : 'cantrip'}</span>` : '') + (darab > 1 ?` <span class="hint">(×${esc(darab)})</span>` : ''), kicsi: esc(info), gombok,
     tx: r ? esc(r.tx).replace(/\n/g, '<br>') : '<span class="hint">Nincs leírás a szabálykönyvben.</span>'}) + pick;
 }
 function npcVarazslasHtml(c, x, e, k, i) {
@@ -239,7 +240,7 @@ function npcVarazslasHtml(c, x, e, k, i) {
   const cim = s => {
     if (s.fajta === 'cantrip') return 'Cantrips (at will)';
     if (s.fajta === 'will') return s.szint ? `${s.szint}. szint` : 'At will';
-    if (s.fajta === 'slot') { const a = allas.find(y => y.kulcs === s.kulcs); return `${s.tol ? s.tol + '–' : ''}${s.szint}. szint${a ? ` · ${a.max - a.used} / ${a.max} slot` : ''}`; }
+    if (s.fajta === 'slot') { const a = allas.find(y => y.kulcs === s.kulcs); return `${s.tol ? s.tol + '–' : ''}${s.szint}. szint${a ? ` · ${a.max - a.used} / ${a.max} slot` : ''}${s.becsult ? ' ⚙' : ''}`; }
     return `${s.max}${NPC_PER_HU[s.per] || ''}${s.each && s.varazslatok.length > 1 ? ' mindegyik' : ''}`;
   };
   const osszeg = [v.dc ? 'DC ' + v.dc : '', v.atk != null ? sgn(v.atk) + ' támadás' : '', v.kepesseg ? v.kepesseg.toUpperCase() : ''].filter(Boolean).join(' · ');
@@ -250,8 +251,12 @@ function statblock(c, x = null) {
   const line = (k, v) => v ? `<p class="line"><b>${k}</b> ${linkify(v)}</p>` : '';
   const saves = ABIL.filter(a => c.saves[a] != null).map(a => `${cap(a)} ${sgn(+c.saves[a])}`).join(', ');
   const elem = (e, k, i) => x && c.kind !== 'pc' && npcVarazslasE(e) ? npcVarazslasHtml(c, x, e, k, i) : elemCsik(c, x, e, k, i);
-  const sec = k => c[k].length ? `<h3>${SECTION_HU[k]}${k === 'legendary' && c.legendaryCount ? ` (${c.legendaryCount}/kör)` : ''}</h3>` +
-    `<div class="csiklista">${c[k].map((e, i) => elem(e, k, i)).join('')}</div>` : '';
+  // sorrend (a felhasználó döntése, 2026-11-28): Actions, Bonus actions, Varázslatok (a Spellcasting bárhonnan), Reactions, Legendary, végül Traits
+  const varazs = e => x && c.kind !== 'pc' && npcVarazslasE(e);
+  const varElemek = SECTIONS.flatMap(k => c[k].map((e, i) => ({e, k, i})).filter(y => varazs(y.e)));
+  const varSec = varElemek.length ? `<h3>Varázslatok</h3><div class="csiklista">${varElemek.map(y => elem(y.e, y.k, y.i)).join('')}</div>` : '';
+  const sec = k => c[k].some(e => !varazs(e)) ? `<h3>${SECTION_HU[k]}${k === 'legendary' && c.legendaryCount ? ` (${c.legendaryCount}/kör)` : ''}</h3>` +
+    `<div class="csiklista">${c[k].map((e, i) => varazs(e) ? '' : elem(e, k, i)).join('')}</div>` : '';
   return `<div class="sb">
     ${c.portrait ? `<img class="portrait" src="${esc(c.portrait)}" alt="" onerror="this.style.display='none'">` : ''}
     <h2>${esc(c.name)}</h2>
@@ -264,7 +269,7 @@ function statblock(c, x = null) {
     ${line('Damage Immunities', c.immune)}${line('Condition Immunities', c.condImmune)}${line('Senses', c.senses)}${line('Languages', c.languages)}
     ${c.cr ? `<p class="line"><b>${c.kind === 'pc' ? 'Szint' : 'CR'}</b> ${esc(String(c.cr).replace(/^Szint /, ''))}</p>` : ''}
     ${eroforrasBlokk(x)}
-    ${SECTIONS.map(sec).join('')}
+    ${x && c.kind !== 'pc' ? sec('actions') + sec('bonusActions') + varSec + sec('reactions') + sec('legendary') + sec('traits') : SECTIONS.map(sec).join('')}
     ${c.notes ? `<h3>Jegyzet</h3><p>${linkify(c.notes)}</p>` : ''}
   </div>`;
 }

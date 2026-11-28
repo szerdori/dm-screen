@@ -4,28 +4,32 @@
 // A kulcsok (a harcos used mezőjének kulcsai; a 2. lépésben a SZERZODES.md-be; minden kulcs kisbetűs): slot:N (N. szintű slot), slot:p (warlock-szerű közös slot), nap:<név> (X/day varázslat vagy képesség),
 // rech:<név> (Recharge), kov:<név> (a Követendő sora); a legendás akció a harcos leg mezője, itt csak kiírásra (kulcs: la).
 'use strict';
-modul('npc-eroforras', 1);
+modul('npc-eroforras', 2);
 
 const NPC_ABIL = {strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha'};
 // a varázslatnevek egy sorban: vesszővel, de a zárójelen belüli vessző nem választ el; a „*” (MM: előre megvan) és a zárójeles megjegyzés nem része a névnek
 function npcVarazslatNevek(s) {
+  // lezáratlan zárójelnél (pl. „Hold Person (2”) a zárójel nem véd vesszőt, és a nyitott maradék sem része a névnek
+  const str = String(s || ''), zart = (str.match(/\(/g) || []).length === (str.match(/\)/g) || []).length;
   const out = []; let d = 0, cur = '';
-  for (const ch of String(s || '')) {
-    if (ch === '(') d++; else if (ch === ')') d = Math.max(0, d - 1);
+  for (const ch of str) {
+    if (zart) { if (ch === '(') d++; else if (ch === ')') d = Math.max(0, d - 1); }
     if (ch === ',' && !d) { out.push(cur); cur = ''; } else cur += ch;
   }
   out.push(cur);
-  return out.map(x => x.replace(/\([^)]*\)/g, '').replace(/[*†]/g, '').replace(/\s+/g, ' ').trim().replace(/\.$/, '')).filter(Boolean);
+  return out.map(x => x.replace(/\([^)]*\)/g, '').replace(/\s*\([^)]*$/, '').replace(/[()]/g, '').replace(/[*†]/g, '').replace(/\s+/g, ' ').trim().replace(/\.$/, '')).filter(Boolean);
 }
 const npcSorszam = s => parseInt(s, 10) || 0;
 // egy szekcióelem varázslás-e (Spellcasting, Innate Spellcasting, Shared Spellcasting…)
-const npcVarazslasE = e => /spellcasting/i.test(e?.name || '');
+const npcVarazslasE = e => /spellcasting|varázslás/i.test(e?.name || '');
 // a varázslás egy elemből: DC, spell attack, varázslószint, képesség és a sorok
 // sor: {fajta: 'will' | 'cantrip' | 'slot' | 'nap', szint?, max?, kulcs?, each?, per?, varazslatok: [név]}
 function npcVarazslasElem(c, e, szakasz) {
   const tx = String(e.text || ''), egy = tx.replace(/\s+/g, ' ');
-  const dc = (egy.match(/\bDC\s*(\d+)/i) || [])[1], atk = (egy.match(/([+\-−]\s*\d+)\s*to hit with spell attacks/i) || [])[1];
-  const lvl = (egy.match(/\b(\d+)(?:st|nd|rd|th)[- ]level spellcaster/i) || [])[1];
+  const dc = (egy.match(/\bDC\s*(\d+)/i) || [])[1], atk = (egy.match(/([+\-−]\s*\d+)\s*to hit(?: with spell attacks)?/i) || [])[1];
+  // a varázslószint: „9th-level spellcaster”, ennek híján az osztály mellett álló szám („Spellcasting (Bard 8)”, a lény nevében is); a cantrip és a slotbecslés is ezt használja
+  const osz = npcOsztaly(c, e, egy);
+  const lvl = (egy.match(/\b(\d+)(?:st|nd|rd|th)[- ]level spellcaster/i) || [])[1] || osz.szint || '';
   const ab = (egy.match(/spellcasting ability is (\w+)/i) || [])[1];
   const sorok = [], fej = [];
   for (const nyers of tx.split(/\n|•/)) {
@@ -46,8 +50,57 @@ function npcVarazslasElem(c, e, szakasz) {
     }
     if (sorok.length === elotte && l) fej.push(l);  // a fel nem ismert sor a fejlécbe (a felület kiírja)
   }
+  // a saját, magyar forma (2026-11-28): „Slotok: 1. szint 4, 2. szint 3.” és „Fő varázslatai: 1. – Sleep, Healing Word; 2. – Hold Person”
+  if (!sorok.length && sorok.push(...npcMagyarSorok(egy))) {  // a fejlécben a felsorolás ne ismétlődjön
+    const vagott = fej.map(l => l.replace(/\s*slot(?:ok)?\s*:.*$/i, '').replace(/\s*(?:fő\s+)?varázslat(?:ai|ok)\s*:.*$/i, '').trim()).filter(Boolean);
+    fej.splice(0, fej.length, ...vagott);
+  }
+  // ha a szöveg nem adja meg a slotokat: az osztályból és a szintből (PHB-tábla), ennek híján a CR-ből (a felhasználó döntése, 2026-11-28); az Innate nem kap slotot
+  if (/^\s*spellcasting/i.test(e.name || '') && !sorok.some(s => s.fajta === 'slot') && sorok.some(s => s.fajta === 'will' && s.szint > 0)) npcSlotBecsles(c, e, egy, lvl, sorok);
   return {forras: e.name, szakasz, dc: dc ? +dc : null, atk: atk ? parseInt(atk.replace(/[−\s]/g, m => m === '−' ? '-' : ''), 10) : null,
     szint: lvl ? +lvl : Math.max(1, Math.min(20, Math.floor(npcCr(c)) || 1)), kepesseg: NPC_ABIL[String(ab || '').toLowerCase()] || '', fej: fej.join('\n'), sorok};
+}
+// a magyar forma sorai: a „Fő varázslatai:” (vagy „Varázslatai:”) után „N. – név, név; M. – …” (0. vagy Cantrip: cantrip), a slotok a „Slotok:” után „N. szint M”
+function npcMagyarSorok(egy) {
+  const lista = (egy.match(/varázslat(?:ai|ok)\s*:\s*(.+)$/i) || [])[1];
+  if (!lista) return [];
+  const slot = {}, slotResz = (egy.match(/slot(?:ok)?\s*:\s*(.*?)(?:varázslat|$)/i) || [])[1] || '';
+  for (const m of slotResz.matchAll(/(\d+)\.\s*szint\w*\s*:?\s*(\d+)/gi)) slot[npcSorszam(m[1])] = npcSorszam(m[2]);
+  const out = [];
+  for (const darab of lista.split(';')) {
+    const m = darab.trim().match(/^(?:(\d+)\.|(cantrips?))\s*(?:szint\w*)?\s*[–\-:]\s*(.+?)\.?\s*$/i);
+    if (!m) continue;
+    const sz = m[2] ? 0 : npcSorszam(m[1]), v = npcVarazslatNevek(m[3]);
+    if (!v.length) continue;
+    out.push(!sz ? {fajta: 'cantrip', szint: 0, varazslatok: v} : slot[sz] ? {fajta: 'slot', kulcs: 'slot:' + sz, szint: sz, max: slot[sz], varazslatok: v} : {fajta: 'will', szint: sz, varazslatok: v});
+  }
+  // a slot szintje, amelyhez nincs felsorolt varázslat, is követhető (magasabb szintű castoláshoz)
+  for (const [sz, max] of Object.entries(slot)) if (!out.some(s => s.szint === +sz)) out.push({fajta: 'slot', kulcs: 'slot:' + sz, szint: +sz, max, varazslatok: []});
+  return out.sort((a, b) => a.szint - b.szint);
+}
+// a kikövetkeztetett slotok: osztály („(Bard 8)”, „wizard spells”) és szint („9th-level spellcaster”, a név száma, ennek híján a CR) → Sheet.slotsFor;
+// ismeretlen osztálynál teljes varázsló; a felsorolt szintű sorok slotot kapnak (becsult: true), a slot nélküli szintek üres sorként; warlocknál egy közös (pact) keret
+const NPC_OSZTALY_RE = /\b(bard|cleric|druid|sorcerer|wizard|paladin|ranger|warlock|artificer)\b\s*(\d+)?/i;
+// az osztály és a szint: az elem nevéből, a szövegből, végül a lény nevéből („Dalnok (Bard 8)”); {osztaly: 'Bard' | '', szint: 8 | 0}
+function npcOsztaly(c, e, egy) {
+  const m = String(e?.name || '').match(NPC_OSZTALY_RE) || String(egy || '').match(NPC_OSZTALY_RE) || String(c?.name || '').match(NPC_OSZTALY_RE);
+  return m ? {osztaly: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), szint: Math.min(20, npcSorszam(m[2] || ''))} : {osztaly: '', szint: 0};
+}
+function npcSlotBecsles(c, e, egy, lvl, sorok) {
+  const osztaly = npcOsztaly(c, e, egy).osztaly || 'Wizard';
+  const szint = Math.max(1, Math.min(20, +lvl || Math.floor(npcCr(c)) || 1));
+  const t = Sheet.slotsFor([{name: osztaly, level: szint}]);
+  if (t.pact.max) {
+    const szintes = sorok.filter(s => s.fajta === 'will' && s.szint > 0 && s.szint <= t.pact.level);
+    sorok.splice(0, sorok.length, ...sorok.filter(s => !szintes.includes(s)),
+      {fajta: 'slot', kulcs: 'slot:p', szint: t.pact.level, tol: 1, max: t.pact.max, becsult: true, varazslatok: szintes.flatMap(s => s.varazslatok)});
+  } else t.slots.forEach((max, i) => {
+    if (!max) return;
+    const s = sorok.find(y => y.fajta === 'will' && y.szint === i + 1);
+    if (s) Object.assign(s, {fajta: 'slot', kulcs: 'slot:' + (i + 1), max, becsult: true});
+    else sorok.push({fajta: 'slot', kulcs: 'slot:' + (i + 1), szint: i + 1, max, becsult: true, varazslatok: []});
+  });
+  sorok.sort((a, b) => (a.szint || 0) - (b.szint || 0));
 }
 // a CR számként (1/2 → 0.5); a varázslószint tartaléka (ha a szöveg nem mondja meg, a cantrip a CR-en)
 function npcCr(c) { const s = String(c?.cr ?? ''); if (s.includes('/')) { const [a, b] = s.split('/'); return +a / +b || 0; } return parseFloat(s) || 0; }
@@ -88,7 +141,7 @@ function npcEroforrasok(c, varOut = null) {
   if (Array.isArray(varOut)) varOut.push(...vk);
   for (const v of vk) for (const s of v.sorok) {
     s.kulcsok = {};
-    if (s.fajta === 'slot') s.kulcs = add({kulcs: s.kulcs, nev: s.tol ? `${s.tol}–${s.szint}. szint` : `${s.szint}. szint`, fajta: 'slot', szint: s.szint, max: s.max, forras: v.forras});
+    if (s.fajta === 'slot') s.kulcs = add({kulcs: s.kulcs, nev: s.tol ? `${s.tol}–${s.szint}. szint` : `${s.szint}. szint`, fajta: 'slot', szint: s.szint, max: s.max, forras: v.forras, ...(s.becsult ? {becsult: true} : {})});
     else if (s.fajta === 'nap') {
       if (s.each) for (const n of s.varazslatok) s.kulcsok[n] = add({kulcs: 'nap:' + n.toLowerCase(), nev: n, fajta: 'nap', max: s.max, per: s.per, forras: v.forras});
       else { const k = add({kulcs: 'nap:' + s.varazslatok.map(n => n.toLowerCase()).join(' / '), nev: s.varazslatok.join(' / '), fajta: 'nap', max: s.max, per: s.per, forras: v.forras}); for (const n of s.varazslatok) s.kulcsok[n] = k; }

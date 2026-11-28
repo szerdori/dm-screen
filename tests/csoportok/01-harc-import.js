@@ -967,3 +967,39 @@ describe('NPC-erőforrások felismerése a statblokkból (npc-eroforras.js, TERV
     eq(W.npcEroforrasok({}), []);
   });
 });
+
+// ======================================================================
+describe('NPC-varázslás: magyar forma és kikövetkeztetett slotok (npc-eroforras.js, 2026-11-28)', () => {
+  test('magyar forma: „Slotok: N. szint M” és „Fő varázslatai: N. – …; M. – …” – slotos sorok, a slot nélküli szint üres sorként', () => {
+    const c = mk('Dalnok', {kind: 'npc', actions: [], traits: [{name: 'Spellcasting (Bard 6)', text: 'Spell save DC 15, +7 to hit with spell attacks. Slotok: 1. szint 4, 2. szint 3, 3. szint 3. Fő varázslatai: 0. – Mage Hand, Light; 1. – Sleep, Faerie Fire; 2. – Shatter.'}]});
+    const [v] = W.npcVarazslas(c);
+    eq(v.sorok.map(s => [s.fajta, s.szint, s.max ?? null, s.varazslatok]), [['cantrip', 0, null, ['Mage Hand', 'Light']], ['slot', 1, 4, ['Sleep', 'Faerie Fire']], ['slot', 2, 3, ['Shatter']], ['slot', 3, 3, []]]);
+    eq([v.dc, v.atk], [15, 7]);
+    eq(W.npcEroforrasok(c).map(x => [x.kulcs, x.max]), [['slot:1', 4], ['slot:2', 3], ['slot:3', 3]]);
+  });
+  test('a slot kikövetkeztetése: osztály és szint a névből (Bard 5 → 4/3/2), varázslószintből, CR-ből; warlocknál közös keret; az Innate nem kap', () => {
+    const sp = (name, text, extra = {}) => W.npcVarazslas(mk('X', {actions: [], traits: [{name, text}], ...extra}))[0].sorok.map(s => [s.fajta, s.szint, s.max ?? null, !!s.becsult]);
+    eq(sp('Spellcasting (Bard 5)', 'Cantrips: vicious mockery\n1st level: sleep\n2nd level: hold person'),
+      [['cantrip', 0, null, false], ['slot', 1, 4, true], ['slot', 2, 3, true], ['slot', 3, 2, true]]);
+    eq(sp('Spellcasting', 'It is a 3rd-level spellcaster.\n1st level: shield'), [['slot', 1, 4, true], ['slot', 2, 2, true]], 'varázslószint, ismeretlen osztály: teljes varázsló');
+    eq(sp('Spellcasting', '1st level: bless', {cr: '2'}), [['slot', 1, 3, true]], 'CR 2 → 2. szintű varázsló');
+    eq(sp('Spellcasting (Paladin 5)', '1st level: bless\n2nd level: aid'), [['slot', 1, 4, true], ['slot', 2, 2, true]], 'félvarázsló');
+    eq(sp('Spellcasting (Warlock 5)', '1st level: hex\n3rd level: fly'), [['slot', 3, 2, true]], 'warlock: egy közös keret (3. szint, 2 slot)');
+    eq(W.npcVarazslas(mk('X', {actions: [], traits: [{name: 'Spellcasting (Warlock 5)', text: '1st level: hex\n3rd level: fly'}]}))[0].sorok[0].varazslatok, ['hex', 'fly']);
+    eq(sp('Innate Spellcasting', '1st level: shield'), [['will', 1, null, false]], 'Innate: nincs kikövetkeztetett slot');
+    eq(sp('Spellcasting', '1st level (2 slots): shield'), [['slot', 1, 2, false]], 'a megadott slot marad');
+  });
+  test('lezáratlan zárójel: „Hold Person (2” → „Hold Person”, és a vessző tovább választ', () => {
+    eq(W.npcVarazslatNevek('Hold Person (2, Silence (2, Shatter'), ['Hold Person', 'Silence', 'Shatter']);
+    eq(W.npcVarazslatNevek('Sleep (1), Bless (self only, 2)'), ['Sleep', 'Bless']);
+  });
+});
+describe('NPC-varázslás: osztályszint, magyar fejléc (2026-11-28, az ellenőrzés után)', () => {
+  test('a varázslószint a névben álló osztályszintből (a cantrip is), a lény nevéből is; a magyar fejléc nem ismétli a felsorolást; „Varázslás” név is', () => {
+    eq(W.npcVarazslas(mk('X', {cr: '3', actions: [], traits: [{name: 'Spellcasting (Bard 8)', text: 'Cantrips: light\n1st level: sleep'}]}))[0].szint, 8);
+    const v = W.npcVarazslas(mk('Dalnok (Bard 5)', {cr: '1', actions: [], traits: [{name: 'Spellcasting', text: '1st level: sleep\n3rd level: fear'}]}))[0];
+    eq([v.szint, v.sorok.map(s => [s.szint, s.max])], [5, [[1, 4], [2, 3], [3, 2]]], 'a lény nevéből: Bard 5');
+    const h = W.npcVarazslas(mk('Y', {actions: [], traits: [{name: 'Varázslás', text: 'Spell save DC 16, +8 to hit. Slotok: 1. szint 2. Fő varázslatai: 1. – Sleep.'}]}))[0];
+    eq([h.fej, h.atk, h.sorok.map(s => [s.kulcs, s.max])], ['Spell save DC 16, +8 to hit.', 8, [['slot:1', 2]]]);
+  });
+});
