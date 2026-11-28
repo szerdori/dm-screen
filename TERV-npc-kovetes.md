@@ -1,6 +1,6 @@
 # Terv: fogyó erőforrások követése NPC-nél és szörnynél a DM Screen oldalpanelén
 
-**Állapot: folyamatban (2026-11-28): az 1. lépés (felismerés, `js/logika/npc-eroforras.js`) kész, nincs commitolva; két apró nyitott kérdés a végén.**
+**Állapot: kész (2026-11-28), a `main`-en, élesítve 2026-11-28; a „Mi lett belőle” rész az eltérésekkel. A felhasználó teendője: nincs (szabály- és szabálykönyv-változás nincs); élesben kipróbálni egy varázsló NPC-vel és egy sárkánnyal.**
 
 A felhasználó kérése (2026-11-28): a játékosoknál az oldalpanelen a beágyazott telefonos lap jól követi a fogyó dolgokat (spell slotok, erőforrások). NPC-nél is legyen ilyen, de úgy, hogy a **statok és a mentők elöl maradjanak** (NPC-nél ezekre van gyakran szükség, a játékosoktól a DM megkérdezi).
 
@@ -64,7 +64,14 @@ Sorrendben, felülről:
 ## Felhasználó teendője
 Várhatóan nincs (szabály- és szabálykönyv-változás nincs). Élesben kipróbálni egy varázsló NPC-vel és egy sárkánnyal.
 
-## Nyitott kérdések (a felhasználó dönt; a javasolt válasz elöl)
-Az első négy eldőlt (lásd Döntések 5–8.). Még:
-1. **A stat sor lap módban játékosnál is?** (a) csak NPC-nél – *javasolt* (a felhasználó szerint a játékosoktól megkérdezi); (b) mindenkinél.
-2. **A meglévő, „party” láthatóságú NPC-k lapja:** (a) marad, ahogy van (a lap rejtett, csak a nyilvános rész látszik) – *javasolt*; (b) a 📱 létrehozáskor a láthatóságot „dm”-re állítja.
+## Nyitott kérdések
+Nincs. Az utolsó kettőnél a javasolt válasz lett (a felhasználó a javaslatok után a lépések elvégzését kérte, 2026-11-28): a stat sor lap módban **csak NPC-nél**; a meglévő, „party” láthatóságú NPC-k **maradnak**, ahogy vannak (a lap rejtett, a nyilvános rész gazda nélkül látszik).
+
+## Mi lett belőle (2026-11-28)
+Kész, lépésenként külön commit a `main`-en; viselkedés: `docs/mukodes.md` „🧾 NPC-követés”, adat: `SZERZODES.md` (`used`, `kovetendo`). Eltérések és pontosítások a tervhez képest:
+- **Kulcsok:** minden kulcs kisbetűs (`slot:3`, `slot:p`, `nap:…`, `rech:…`, `kov:…`), azonos névnél `#2`; a felület a végleges kulcsot a logikától kapja (`npcEroforrasok(c, varOut)`), így két varázslás azonos szintű slotja külön keret, és a slotválasztó csak a saját varázslás slotjait kínálja.
+- **`kovetendo` üresen nem tárolódik** (a régi lények és az aranyminták nem változnak); a `used` csak a harcoson és a mentett encounterben számít, a könyvtári lényen átmegy, de nem számít.
+- **A szekciók nevei mellett** is ott a pötty / ✓ (az ⚡ blokkon és a csempén kívül), a Recharge-et a támadás / sebzés kattintása használja el (a sor maga nem kattintható).
+- **A fel nem ismert sor** a Spellcasting fejlécében marad (nem tűnik el); a ⬆ „erősebb”, ha a leírásban van At Higher Levels (mint a telefonos lapon); a sorban és a naplóban a szabálykönyv szerinti név.
+- **⬆ szintlépés-engedély NPC-nél nincs** (nincs játékosa; a `docs/mukodes.md` korábbi állítása szerint).
+- **Nem lett:** figyelmeztetés, ha a DM egy elhasznált Recharge-es akció támadására kattint (nem volt követelmény).
