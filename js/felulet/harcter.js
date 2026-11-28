@@ -187,11 +187,56 @@ function eroforrasBlokk(x) {
   };
   return `<div class="eroforras"><h3>⚡ Erőforrások <button class="small" data-act="npcVissza" title="Long rest: minden pötty és Recharge vissza">↺ Visszaállítás</button></h3>${lista.map(sor).join('')}</div>`;
 }
+// ---------- a statblokk varázslása varázslatsorokkal (TERV-npc-kovetes.md, 4. lépés; mint a telefonos lap Varázslat füle) ----------
+let npcCastNyitva = '';  // a nyitott slotválasztó: harcos-azonosító + '|' + a varázslat neve (amíg az oldal nyitva van)
+// egy varázslat sora: név (→ leírás), információ, spell attack, kocka, ✨ Cast
+function npcSpellSor(x, v, s, nev, allas) {
+  const rb = betoltottSzabalykonyv(), r = rb ? Sheet.byRef(rb.spells || [], '', nev) : null, tx = r?.tx || '';
+  const mento = tx && v.dc ? Sheet.spellSave(tx) : '', gyogy = Sheet.spellGyogyit(tx), atk = v.atk != null && (r?.atk || /\bspell attack\b/i.test(tx));
+  let kocka = (atkInfo(tx).dice.find(d => !d.nem) || {}).expr || '';
+  const szint = r?.l ?? s.szint ?? 0;
+  if (kocka && !szint) { const k = Sheet.cantripKocka(tx, v.szint); if (k) kocka = kocka.replace(/^\d*d\d+/i, k); }
+  const darab = kocka && !szint ? Sheet.cantripDarab(tx, v.szint) : 1;
+  const info = [r ? Sheet.spellLine(r) : '', mento ? `${mento.toUpperCase()} ${v.dc}` : '', gyogy ? 'gyógyítás' : ''].filter(Boolean).join(' · ');
+  // a keret: slotos sor → választó; X/day → a saját (vagy a közös) kulcs; at will / cantrip → nem fogy (Cast csak koncentrációnál)
+  const napKulcs = s.fajta === 'nap' ? s.kulcsok?.[nev] || '' : '', nevKi = r?.n || nev, up = /at higher levels|higher[- ]level/i.test(tx);
+  const nap = napKulcs && allas.find(a => a.kulcs === napKulcs), id = x.cid + '|' + nev, nyitva = npcCastNyitva === id;
+  const cast = s.fajta === 'slot' ? `<button class="small cast ${nyitva ? 'on' : ''}" data-act="npcCastNyit" data-n="${esc(nev)}">✨ Cast</button>`
+    : nap ? `<button class="small cast" data-act="npcCast" data-k="${esc(nap.kulcs)}" data-n="${esc(nev)}" ${nap.used >= nap.max ? 'disabled title="Elfogyott"' : ''}>✨ Cast${s.each ? ` <small>${esc(nap.max - nap.used)}/${esc(nap.max)}</small>` : ''}</button>`
+    : r?.k ? `<button class="small cast" data-act="npcCast" data-k="" data-n="${esc(nev)}">✨ Cast</button>` : '';
+  const valaszt = nyitva ? npcCastValasztas(x, Math.max(1, szint), v.forras) : [];
+  const pick = nyitva ? `<div class="row castpick">${valaszt.map(o => `<button class="small" data-act="npcCast" data-k="${esc(o.kulcs)}" data-n="${esc(nev)}" data-l="${esc(o.szint)}">${esc(o.szint)}. szint (${esc(o.szabad)} szabad)${o.szint > szint ? (up ? ' ⬆ erősebb' : ' ⬆') : ''}</button>`).join('')
+    || '<span class="hint">Nincs szabad slot ehhez a szinthez.</span>'}<button class="small" data-act="npcCastNyit" data-n="${esc(nev)}">Mégse</button></div>` : '';
+  return `<div class="vsor" data-label="${esc(nevKi)}" data-kind="${esc(tamadasFajta(nev, tx))}"><span class="nm">${r ? `<button type="button" class="linkbtn" data-act="npcSpellInfo" data-n="${esc(nev)}" title="Leírás">${esc(nevKi)}</button>` : `<b>${esc(nevKi)}</b>`}${darab > 1 ? ` <span class="hint">(×${esc(darab)})</span>` : ''}${info ? `<small>${esc(info)}</small>` : ''}</span>
+    ${atk ? `<span class="roll hit" data-hit="${esc(sgn(v.atk))}" title="${TIP_HIT}">${esc(sgn(v.atk))}</span>` : ''}${kocka ? `<span class="roll" data-roll="${esc(kocka)}" data-type="${gyogy ? '-' : esc(Sheet.dmgType(tx))}" title="${TIP_DMG}">${esc(kocka)}</span>` : ''}${r?.k ? '<span class="hint" title="koncentráció">🌀</span>' : ''}${cast}</div>${pick}`;
+}
+function npcVarazslasHtml(c, x, e, k, i) {
+  // a logika adja a végleges kulcsokat (azonos szintű slot két varázslásban: slot:1 és slot:1#2) és a fel nem ismert sorokat (fej)
+  const vk = []; npcEroforrasok(c, vk);
+  const v = vk.find(y => y.szakasz === k && y.idx === i) || npcVarazslasElem(c, e, k), allas = npcAllas(x), fej = v.fej || '';
+  const cim = s => {
+    if (s.fajta === 'cantrip') return 'Cantrips (at will)';
+    if (s.fajta === 'will') return s.szint ? `${s.szint}. szint` : 'At will';
+    if (s.fajta === 'slot') { const a = allas.find(y => y.kulcs === s.kulcs); return `${s.tol ? s.tol + '–' : ''}${s.szint}. szint${a ? ` · ${a.max - a.used} / ${a.max} slot` : ''}`; }
+    return `${s.max}${NPC_PER_HU[s.per] || ''}${s.each && s.varazslatok.length > 1 ? ' mindegyik' : ''}`;
+  };
+  return `<div class="npcvar" data-label="${esc(e.name)}"><p><b><i>${linkify(e.name)}.</i></b> ${linkify(fej)}</p>
+    ${v.sorok.map(s => `<div class="vcim">${esc(cim(s))}</div>${s.varazslatok.map(n => npcSpellSor(x, v, s, n, allas)).join('')}`).join('')}</div>`;
+}
+// a szekció elemének neve mellett a követett erőforrás: X/Day pöttyök, Recharge ✓ / ✗ (mint a ⚡ blokkban)
+function npcNevJel(e, allas) {
+  return allas.filter(r => r.forras === e.name && (r.fajta === 'nap' || r.fajta === 'rech')).map(r => r.fajta === 'rech'
+    ? `<span class="rechallas ${r.used ? 'ki' : 'be'}" data-act="npcRech" data-k="${esc(r.kulcs)}" title="${r.used ? 'Elhasználva' : 'Kész'} – kattints az átállításhoz">${r.used ? '✗' : '✓'}</span>`
+    : `<span class="pips">${Array.from({length: r.max}, (_, j) => `<span class="pip ${j < r.used ? 'used' : 'free'}" data-act="npcRes" data-k="${esc(r.kulcs)}" data-j="${j}" title="${esc(r.nev)} ${j + 1}"></span>`).join('')}</span>`).join('');
+}
 function statblock(c, x = null) {
   const line = (k, v) => v ? `<p class="line"><b>${k}</b> ${linkify(v)}</p>` : '';
   const saves = ABIL.filter(a => c.saves[a] != null).map(a => `${cap(a)} ${sgn(+c.saves[a])}`).join(', ');
+  const allas = x && c.kind !== 'pc' ? npcAllas(x) : [];
+  const elem = (e, k, i) => x && c.kind !== 'pc' && npcVarazslasE(e) ? npcVarazslasHtml(c, x, e, k, i)
+    : `<p data-label="${esc(e.name)}" data-kind="${esc(tamadasFajta(e.name, lenySablon(c, e)))}">${e.name ? `<b><i>${linkify(e.name)}.</i></b>${npcNevJel(e, allas)} ` : ''}${linkify(lenySablon(c, e))}</p>`;
   const sec = k => c[k].length ? `<h3>${SECTION_HU[k]}${k === 'legendary' && c.legendaryCount ? ` (${c.legendaryCount}/kör)` : ''}</h3>` +
-    c[k].map(e => `<p data-label="${esc(e.name)}" data-kind="${esc(tamadasFajta(e.name, lenySablon(c, e)))}">${e.name ? `<b><i>${linkify(e.name)}.</i></b> ` : ''}${linkify(lenySablon(c, e))}</p>`).join('') : '';
+    c[k].map((e, i) => elem(e, k, i)).join('') : '';
   return `<div class="sb">
     ${c.portrait ? `<img class="portrait" src="${esc(c.portrait)}" alt="" onerror="this.style.display='none'">` : ''}
     <h2>${esc(c.name)}</h2>

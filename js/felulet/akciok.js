@@ -68,6 +68,20 @@ const AKCIOK = {
   // ⚡ Erőforrások (TERV-npc-kovetes.md, 3. lépés): pötty, Recharge ✓ / ✗, ↺ long rest
   npcRes: el => harcMod(el, x => npcPotty(x, el.dataset.k, +el.dataset.j)),
   npcRech: el => harcMod(el, x => { const r = npcAllas(x).find(y => y.kulcs === el.dataset.k); if (r) npcPotty(x, r.kulcs, 0); }),
+  // ✨ Cast a statblokk varázslatsorából (TERV-npc-kovetes.md, 4. lépés): slotos varázslatnál előbb a választó, X/day-nél és koncentrációs at willnél rögtön
+  npcCastNyit: el => { const x = harcos(el), id = x ? x.cid + '|' + el.dataset.n : ''; npcCastNyitva = npcCastNyitva === id ? '' : id; render(); },
+  npcCast: el => {
+    const x = harcos(el), nev = el.dataset.n, rb = betoltottSzabalykonyv(), r = rb ? Sheet.byRef(rb.spells || [], '', nev) : null;
+    if (!x) return;
+    npcCastNyitva = '';
+    if (!npcCast(x, {kulcs: el.dataset.k || '', nev: r?.n || nev, szint: +el.dataset.l || 0, konc: !!r?.k})) alert('Nincs szabad keret ehhez a varázslathoz.');
+    save(); render();
+  },
+  npcSpellInfo: el => {
+    const rb = betoltottSzabalykonyv(), r = rb ? Sheet.byRef(rb.spells || [], '', el.dataset.n) : null;
+    if (r) openModal(`<h2>${esc(r.n)}</h2><p class="muted">${esc(Sheet.spellLine(r))}${r.k ? ' · koncentráció' : ''}</p><p class="condtx">${esc(r.tx)}</p>
+      <div class="row" style="justify-content:flex-end"><button data-act="condClose">Bezár</button></div>`);
+  },
   npcVissza: el => { const x = harcos(el); if (x && confirm(`${nameOf(x)}: minden erőforrás (slot, X/day, Recharge, legendás akció) visszatöltődik (long rest). Mehet?`)) { npcVisszaallit(x); save(); render(); } },
   addCond: el => {
     const name = $('#condSel').value || $('#condCustom').value.trim();

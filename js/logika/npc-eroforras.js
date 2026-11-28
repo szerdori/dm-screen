@@ -27,9 +27,9 @@ function npcVarazslasElem(c, e, szakasz) {
   const dc = (egy.match(/\bDC\s*(\d+)/i) || [])[1], atk = (egy.match(/([+\-−]\s*\d+)\s*to hit with spell attacks/i) || [])[1];
   const lvl = (egy.match(/\b(\d+)(?:st|nd|rd|th)[- ]level spellcaster/i) || [])[1];
   const ab = (egy.match(/spellcasting ability is (\w+)/i) || [])[1];
-  const sorok = [];
+  const sorok = [], fej = [];
   for (const nyers of tx.split(/\n|•/)) {
-    const l = nyers.trim();
+    const l = nyers.trim(), elotte = sorok.length;
     let m;
     if ((m = l.match(/^at will\s*:\s*(.+)$/i))) sorok.push({fajta: 'will', varazslatok: npcVarazslatNevek(m[1])});
     else if ((m = l.match(/^cantrips?(?:\s*\(at will\))?\s*:\s*(.+)$/i))) sorok.push({fajta: 'cantrip', szint: 0, varazslatok: npcVarazslatNevek(m[1])});
@@ -44,16 +44,17 @@ function npcVarazslasElem(c, e, szakasz) {
       const v = npcVarazslatNevek(m[4]);
       if (v.length) sorok.push({fajta: 'nap', max: npcSorszam(m[1]), per: m[2].toLowerCase(), each: !!m[3] || v.length === 1, varazslatok: v});
     }
+    if (sorok.length === elotte && l) fej.push(l);  // a fel nem ismert sor a fejlécbe (a felület kiírja)
   }
   return {forras: e.name, szakasz, dc: dc ? +dc : null, atk: atk ? parseInt(atk.replace(/[−\s]/g, m => m === '−' ? '-' : ''), 10) : null,
-    szint: lvl ? +lvl : Math.max(1, Math.min(20, Math.floor(npcCr(c)) || 1)), kepesseg: NPC_ABIL[String(ab || '').toLowerCase()] || '', sorok};
+    szint: lvl ? +lvl : Math.max(1, Math.min(20, Math.floor(npcCr(c)) || 1)), kepesseg: NPC_ABIL[String(ab || '').toLowerCase()] || '', fej: fej.join('\n'), sorok};
 }
 // a CR számként (1/2 → 0.5); a varázslószint tartaléka (ha a szöveg nem mondja meg, a cantrip a CR-en)
 function npcCr(c) { const s = String(c?.cr ?? ''); if (s.includes('/')) { const [a, b] = s.split('/'); return +a / +b || 0; } return parseFloat(s) || 0; }
-// a lény minden varázslása (a szekciók sorrendjében)
+// a lény minden varázslása (a szekciók sorrendjében; idx: az elem helye a szekcióban)
 function npcVarazslas(c) {
   const out = [];
-  for (const k of SECTIONS) for (const e of c?.[k] || []) if (npcVarazslasE(e)) out.push(npcVarazslasElem(c, e, k));
+  for (const k of SECTIONS) (c?.[k] || []).forEach((e, i) => { if (npcVarazslasE(e)) out.push({...npcVarazslasElem(c, e, k), idx: i}); });
   return out;
 }
 // a „Követendő” szabad szöveg sorai: „Név: 3”, „Név (2/day)”, „Név 3/rest”, „Név (3)”; szám nélkül emlékeztető
@@ -73,19 +74,24 @@ function npcKovetendo(tx) {
 }
 // minden követhető erőforrás, a statblokk sorrendjében: slotok és X/day varázslatok, X/Day képességek, Recharge, legendás akció, a Követendő sorai
 // elem: {kulcs, nev, fajta: 'slot' | 'nap' | 'rech' | 'la' | 'kov' | 'jegyzet', max, szint?, min? (Recharge: ennyi kell a d6-on; null = csak pihenővel), forras?}
-function npcEroforrasok(c) {
+// varOut: ha tömb, ide kerül a varázslás (npcVarazslas) a végleges kulcsokkal: slotsornál s.kulcs, X/day-nél s.kulcsok[név] (közös keretnél minden név ugyanazt kapja)
+function npcEroforrasok(c, varOut = null) {
   const out = [], vanKulcs = new Set();
   const add = x => {
-    if (!x.kulcs) { out.push(x); return; }
+    if (!x.kulcs) { out.push(x); return ''; }
     let k = x.kulcs, i = 2;
     while (vanKulcs.has(k)) k = x.kulcs + '#' + i++;
     vanKulcs.add(k); out.push({...x, kulcs: k});
+    return k;
   };
-  for (const v of npcVarazslas(c)) for (const s of v.sorok) {
-    if (s.fajta === 'slot') add({kulcs: s.kulcs, nev: s.tol ? `${s.tol}–${s.szint}. szint` : `${s.szint}. szint`, fajta: 'slot', szint: s.szint, max: s.max, forras: v.forras});
+  const vk = npcVarazslas(c);
+  if (Array.isArray(varOut)) varOut.push(...vk);
+  for (const v of vk) for (const s of v.sorok) {
+    s.kulcsok = {};
+    if (s.fajta === 'slot') s.kulcs = add({kulcs: s.kulcs, nev: s.tol ? `${s.tol}–${s.szint}. szint` : `${s.szint}. szint`, fajta: 'slot', szint: s.szint, max: s.max, forras: v.forras});
     else if (s.fajta === 'nap') {
-      if (s.each) for (const n of s.varazslatok) add({kulcs: 'nap:' + n.toLowerCase(), nev: n, fajta: 'nap', max: s.max, per: s.per, forras: v.forras});
-      else add({kulcs: 'nap:' + s.varazslatok.map(n => n.toLowerCase()).join(' / '), nev: s.varazslatok.join(' / '), fajta: 'nap', max: s.max, per: s.per, forras: v.forras});
+      if (s.each) for (const n of s.varazslatok) s.kulcsok[n] = add({kulcs: 'nap:' + n.toLowerCase(), nev: n, fajta: 'nap', max: s.max, per: s.per, forras: v.forras});
+      else { const k = add({kulcs: 'nap:' + s.varazslatok.map(n => n.toLowerCase()).join(' / '), nev: s.varazslatok.join(' / '), fajta: 'nap', max: s.max, per: s.per, forras: v.forras}); for (const n of s.varazslatok) s.kulcsok[n] = k; }
     }
   }
   for (const k of SECTIONS) for (const e of c?.[k] || []) {
@@ -140,4 +146,20 @@ function npcRechargeKorElejen(x) {
     if (ok) npcUsedIr(x, r.kulcs, 0);
     Ertesito.naplo(`<span class="who">${esc(nameOf(x))}</span> ⟳ ${esc(r.nev)}: d6 = <b>${d}</b> — ${ok ? 'feltöltődött ✓' : 'nem töltődött'}`, ok ? 'crit' : '');
   }
+}
+
+// ---------- ✨ Cast (TERV-npc-kovetes.md, 4. lépés): a telefonos laphoz hasonlóan ----------
+// a varázslat szintjén vagy fölötte szabad slotok (a warlock-szerű közös slot, ha a szintje elég): [{kulcs, szint, szabad}]
+function npcCastValasztas(x, szint, forras = null) {  // forras: csak ennek a varázslásnak (szekcióelem neve) a slotjai
+  return npcAllas(x).filter(r => r.fajta === 'slot' && (forras == null || r.forras === forras) && r.szint >= szint && r.used < r.max).map(r => ({kulcs: r.kulcs, szint: r.szint, szabad: r.max - r.used}));
+}
+// a varázslat elsütése: a kulcs keretéből egy darab (slot vagy X/day; '' = at will / cantrip, nem fogy); koncentrációnál a harcos koncentrál.
+// Hamis, ha nincs szabad. A napló: „✨ Mage: Fireball (3. szint)”.
+function npcCast(x, {kulcs = '', nev, szint = 0, konc = false} = {}) {
+  if (!x || !nev) return false;
+  if (kulcs && !npcElhasznal(x, kulcs)) return false;
+  const regi = konc && x.conc;
+  if (konc) x.conc = true;
+  Ertesito.naplo(`<span class="who">${esc(nameOf(x))}</span> ✨ ${esc(nev)}${szint ? ` (${esc(szint)}. szint)` : ''}${konc ? ' – koncentráció' + (regi ? ' (a korábbi megszakad)' : '') : ''}`);
+  return true;
 }

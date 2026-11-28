@@ -1085,3 +1085,98 @@ describe('⚡ Erőforrások a statblokkban és a csempén (TERV-npc-kovetes.md, 
     assertNoXss();
   });
 });
+
+// ======================================================================
+describe('✨ Varázslatsorok a statblokkban (TERV-npc-kovetes.md, 4. lépés)', () => {
+  const RB = {spells: [
+    {n: 'Ray of Frost', l: 0, sc: 'Evocation', tx: 'Make a ranged spell attack against the target. On a hit, it takes 1d8 cold damage. The spell\'s damage increases by 1d8 when you reach 5th level (2d8), 11th level (3d8), and 17th level (4d8).'},
+    {n: 'Lightning Bolt', l: 3, sc: 'Evocation', tx: 'Each creature in a line must make a Dexterity saving throw. A creature takes 8d6 lightning damage on a failed save.'},
+    {n: 'Hold Person', l: 2, sc: 'Enchantment', k: true, tx: 'The target must succeed on a Wisdom saving throw or be paralyzed.'},
+    {n: 'Blur', l: 2, sc: 'Illusion', k: true, tx: 'Your body becomes blurred.'}]};
+  const varazslo = () => mk('Varázsló', {kind: 'npc', cr: '6', actions: [],
+    traits: [{name: 'Spellcasting', text: 'The caster is a 9th-level spellcaster (spell save DC 15, +7 to hit with spell attacks).\nCantrips (at will): ray of frost, light\n2nd level (2 slots): hold person\n3rd level (1 slot): lightning bolt'},
+      {name: 'Innate Spellcasting', text: 'DC 13.\n1/day each: blur'}]});
+  const nyit = x => { W.render(); click(`#tiles [data-cid="${x.cid}"] .t-name`); };
+  const sor = n => $(`#detail .vsor[data-label="${n}"]`);
+  test('sorok: név → leírás, spell attack, cantrip a varázslószinten, mentő + DC, 🌀; a fejléc szövege marad', () => {
+    A(`rulebook = ${JSON.stringify({version: 't', counts: {}, rb: RB})}`);
+    try {
+      const [x] = add(varazslo()); nyit(x);
+      has($('#detail .npcvar').textContent, '9th-level spellcaster');
+      eq([...$('#detail .sb').querySelectorAll('.npcvar .vcim')].map(e => e.textContent), ['Cantrips (at will)', '2. szint · 2 / 2 slot', '3. szint · 1 / 1 slot', '1/nap']);
+      eq([sor('Ray of Frost').querySelector('.roll.hit')?.dataset.hit, sor('Ray of Frost').querySelector('[data-roll]')?.dataset.roll], ['+7', '2d8'], 'a 9. szinten 2d8');
+      has(sor('Lightning Bolt').textContent, 'DEX 15'); eq(sor('Lightning Bolt').querySelector('[data-roll]').dataset.type, 'lightning');
+      ok(sor('Hold Person').textContent.includes('🌀') && !sor('light').querySelector('.cast'), 'koncentráció jele; a light (nincs a szabálykönyvben, nem koncentrál) nem castolható');
+      click(sor('Lightning Bolt').querySelector('[data-act="npcSpellInfo"]')); has($('#modal').textContent, 'Dexterity saving throw'); click('[data-act="condClose"]');
+      // a dobás a varázslat nevével és a harcos nevével megy a naplóba
+      stubRnd(10); click(sor('Ray of Frost').querySelector('.roll.hit')); has($('#log').textContent, 'Varázsló Ray of Frost: 17');
+    } finally { A('rulebook = null'); }
+  });
+  test('✨ Cast: slotos → választó (a szinten és fölötte, ⬆), elhasznál, koncentrál; elfogyott → nincs választás; X/day rögtön, elfogy', () => {
+    A(`rulebook = ${JSON.stringify({version: 't', counts: {}, rb: RB})}`);
+    try {
+      const [x] = add(varazslo()); nyit(x);
+      click(sor('Hold Person').querySelector('[data-act="npcCastNyit"]'));
+      eq([...$('#detail .castpick').querySelectorAll('[data-act="npcCast"]')].map(b => b.textContent), ['2. szint (2 szabad)', '3. szint (1 szabad) ⬆']);
+      click($('#detail .castpick [data-l="3"]'));
+      eq([x.used, x.conc], [{'slot:3': 1}, true]); ok($('#log').textContent.includes('✨ Hold Person (3. szint) – koncentráció'), 'napló');
+      ok(!$('#detail .castpick'), 'a választó bezárul');
+      click(sor('Lightning Bolt').querySelector('[data-act="npcCastNyit"]'));
+      has($('#detail .castpick').textContent, 'Nincs szabad slot');
+      click($('#detail .castpick [data-act="npcCastNyit"]')); ok(!$('#detail .castpick'), 'Mégse');
+      click(sor('Blur').querySelector('[data-act="npcCast"]')); eq(x.used['nap:blur'], 1);
+      ok(sor('Blur').querySelector('[data-act="npcCast"]').disabled, 'elfogyott');
+      ok($('#detail .eroforras [data-k="nap:blur"].pip.used'), 'a ⚡ blokk is mutatja');
+    } finally { A('rulebook = null'); }
+  });
+  test('szabálykönyv nélkül is: a sorok és a Cast a keretből; a szekcióban a (N/Day) és a Recharge neve mellett pötty / ✓', () => {
+    const [x] = add(mk('Sámán', {traits: [{name: 'Spellcasting', text: '1st level (1 slot): sleep'}], actions: [{name: 'Howl (2/Day)', text: 'Loud.'}, {name: 'Fire Breath (Recharge 5–6)', text: 'DC 12, 3d6 fire damage.'}]}));
+    nyit(x);
+    ok(!sor('sleep').querySelector('.linkbtn'), 'leírás nélkül nincs link');
+    click(sor('sleep').querySelector('[data-act="npcCastNyit"]')); click($('#detail .castpick [data-l="1"]')); eq(x.used, {'slot:1': 1});
+    const howl = $('#detail p[data-label="Howl (2/Day)"]');
+    eq(howl.querySelectorAll('.pip').length, 2); click(howl.querySelector('.pip[data-j="0"]')); eq(x.used['nap:howl'], 1);
+    click($('#detail p[data-label="Fire Breath (Recharge 5–6)"] .rechallas')); eq(x.used['rech:fire breath'], 1);
+    eq(W.npcCast(x, {kulcs: 'slot:1', nev: 'sleep', szint: 1}), false, 'elfogyott slotra nem castol');
+  });
+  test('XSS: rossz varázslatnév a sorban, a választóban és a leírásban', () => {
+    const rossz = '<img src=x onerror="window.__xss=1">"\' onmouseover="window.__xss=1';
+    A(`rulebook = ${JSON.stringify({version: 't', counts: {}, rb: {spells: [{n: rossz, l: 1, tx: rossz + ' 1d6 fire damage'}]}})}`);
+    try {
+      const [x] = add(mk('X', {traits: [{name: 'Spellcasting', text: `1st level (1 slot): ${rossz.replace(/,/g, '')}`}]}));
+      nyit(x); const s = $('#detail .vsor');
+      click(s.querySelector('[data-act="npcCastNyit"]'));
+      click($('#detail .vsor [data-act="npcSpellInfo"]')); click('[data-act="condClose"]');
+      assertNoXss();
+    } finally { A('rulebook = null'); }
+  });
+});
+describe('✨ Varázslatsorok – különleges keretek (TERV-npc-kovetes.md, 4. lépés)', () => {
+  const nyit = x => { W.render(); click(`#tiles [data-cid="${x.cid}"] .t-name`); };
+  const sor = n => $(`#detail .vsor[data-label="${n}"]`);
+  test('warlock-szerű közös slot: csak a pact slot, alacsonyabb varázslatnál ⬆; közös X/day keret; koncentráció cseréje', () => {
+    A(`rulebook = ${JSON.stringify({version: 't', counts: {}, rb: {spells: [{n: 'Hex', l: 1, k: true, tx: 'At Higher Levels. Longer.'}, {n: 'Fly', l: 3, k: true, tx: 'Flies.'}]}})}`);
+    try {
+      const [x] = add(mk('Paktumos', {actions: [], traits: [{name: 'Spellcasting', text: 'DC 14.\n1st–3rd level (2 3rd-level slots): hex, fly\n2/day: darkness, fear\nA fel nem ismert, fontos sor.'}]}));
+      nyit(x);
+      has($('#detail .npcvar > p').textContent, 'A fel nem ismert, fontos sor.'); has($('#detail .npcvar > p').textContent, 'DC 14.');
+      eq([...$('#detail .npcvar').querySelectorAll('.vcim')].map(e => e.textContent), ['1–3. szint · 2 / 2 slot', '2/nap']);
+      click(sor('Hex').querySelector('[data-act="npcCastNyit"]'));
+      eq([...W.document.querySelectorAll('#detail .castpick [data-act="npcCast"]')].map(b => b.textContent), ['3. szint (2 szabad) ⬆ erősebb']);
+      click($('#detail .castpick [data-l="3"]')); eq([x.used, x.conc], [{'slot:p': 1}, true]);
+      click(sor('Fly').querySelector('[data-act="npcCastNyit"]')); click($('#detail .castpick [data-l="3"]'));
+      ok($('#log').textContent.includes('✨ Fly (3. szint) – koncentráció (a korábbi megszakad)'), 'a korábbi koncentráció megszakad');
+      // a közös 2/day keret: bármelyik varázslat ugyanabból fogy
+      click(sor('darkness').querySelector('[data-act="npcCast"]')); click(sor('fear').querySelector('[data-act="npcCast"]'));
+      eq(x.used['nap:darkness / fear'], 2); ok(sor('darkness').querySelector('[data-act="npcCast"]').disabled, 'elfogyott a közös keret');
+    } finally { A('rulebook = null'); }
+  });
+  test('két varázslás azonos szintű slottal: külön keret (slot:1 és slot:1#2), a választó a sajátját kínálja', () => {
+    const [x] = add(mk('Kettős', {actions: [], traits: [{name: 'Spellcasting', text: '1st level (2 slots): sleep'}, {name: 'Innate Spellcasting', text: '1st level (1 slot): shield'}]}));
+    nyit(x);
+    click(sor('shield').querySelector('[data-act="npcCastNyit"]'));
+    eq([...W.document.querySelectorAll('#detail .castpick [data-act="npcCast"]')].map(b => [b.dataset.k, b.textContent]), [['slot:1#2', '1. szint (1 szabad)']]);
+    click($('#detail .castpick [data-act="npcCast"]')); eq(x.used, {'slot:1#2': 1});
+    eq([...$('#detail .sb').querySelectorAll('.npcvar .vcim')].map(e => e.textContent), ['1. szint · 2 / 2 slot', '1. szint · 0 / 1 slot']);
+  });
+});
