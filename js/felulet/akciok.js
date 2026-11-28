@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 14);
+modul('akciok', 15);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -76,11 +76,6 @@ const AKCIOK = {
     npcCastNyitva = '';
     if (!npcCast(x, {kulcs: el.dataset.k || '', nev: r?.n || nev, szint: +el.dataset.l || 0, konc: !!r?.k})) alert('Nincs szabad keret ehhez a varázslathoz.');
     save(); render();
-  },
-  npcSpellInfo: el => {
-    const rb = betoltottSzabalykonyv(), r = rb ? Sheet.byRef(rb.spells || [], '', el.dataset.n) : null;
-    if (r) openModal(`<h2>${esc(r.n)}</h2><p class="muted">${esc(Sheet.spellLine(r))}${r.k ? ' · koncentráció' : ''}</p><p class="condtx">${esc(r.tx)}</p>
-      <div class="row" style="justify-content:flex-end"><button data-act="condClose">Bezár</button></div>`);
   },
   npcVissza: el => { const x = harcos(el); if (x && confirm(`${nameOf(x)}: minden erőforrás (slot, X/day, Recharge, legendás akció) visszatöltődik (long rest). Mehet?`)) { npcVisszaallit(x); save(); render(); } },
   addCond: el => {
@@ -366,8 +361,15 @@ const KATTINTASOK = [
 // ---------- események ----------
 // a gombok és mezők eseményei (document szinten, data-act / data-* alapján); induláskor kapcsoljuk fel.
 function akciokEsemenyek() {
+  // a statblokk csíkjai (harcter.js, csik): a csík gombja / dobása nem nyitja-csukja a csíkot; a nyitott csík a rajzolás után is nyitva marad
+  document.addEventListener('toggle', e => {
+    const d = e.target; if (!d.matches?.('details[data-nyit]')) return;
+    if (d.open) csikNyitva.add(d.dataset.nyit); else csikNyitva.delete(d.dataset.nyit);
+  }, true);
   document.addEventListener('click', async e => {
     const t = e.target;
+    const sum = t.closest('summary');
+    if (sum && t !== sum && t.closest('button, .roll, .pip, .rechallas, input, select') && sum.contains(t.closest('button, .roll, .pip, .rechallas, input, select'))) e.preventDefault();
     for (const [valaszto, fn] of KATTINTASOK) {
       const el = t.closest(valaszto);
       if (el) { fn(el, e); return; }

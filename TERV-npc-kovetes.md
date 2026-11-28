@@ -75,3 +75,8 @@ Kész, lépésenként külön commit a `main`-en; viselkedés: `docs/mukodes.md`
 - **A fel nem ismert sor** a Spellcasting fejlécében marad (nem tűnik el); a ⬆ „erősebb”, ha a leírásban van At Higher Levels (mint a telefonos lapon); a sorban és a naplóban a szabálykönyv szerinti név.
 - **⬆ szintlépés-engedély NPC-nél nincs** (nincs játékosa; a `docs/mukodes.md` korábbi állítása szerint).
 - **Nem lett:** figyelmeztetés, ha a DM egy elhasznált Recharge-es akció támadására kattint (nem volt követelmény).
+
+## 7. lépés: csíkok, mint a telefonos lapon (a felhasználó kérése és döntései, 2026-11-28, az élesítés után)
+- **Kérés:** a Bardic Inspiration az Erőforrásoknál és a szövegben is pöttyös volt – egy helyen legyen; a varázslatok ugyanolyan csíkok legyenek Cast gombbal, mint a karakterlapon; a leírás csak kattintásra látszódjon; a fegyvertámadás csíkján támadó- és sebzésgomb.
+- **Döntések:** a pötty „úgy, mint a karakterlapokon” – csak az ⚡ Erőforrások blokkban (a sorban nincs); **minden** statblokk-elem csík (Traits, Actions, Bonus actions, Reactions, Legendary), a játékos 📜 statblokkjában is.
+- **Megoldás:** `js/felulet/harcter.js` `csik()` (details / summary), `elemCsik`, `npcSpellSor`; a nyitott csík a rajzolás után is nyitva marad (`csikNyitva`, a details `toggle` eseménye); a summary-n belüli gomb nem nyit-csuk (`akciok.js`). A varázslat leírása a csík törzsében (a korábbi felugró ablak megszűnt). Élesben (feltöltve 2026-11-28).

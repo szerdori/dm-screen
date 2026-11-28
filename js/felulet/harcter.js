@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 6);
+modul('harcter', 7);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -187,9 +187,30 @@ function eroforrasBlokk(x) {
   };
   return `<div class="eroforras"><h3>⚡ Erőforrások <button class="small" data-act="npcVissza" title="Long rest: minden pötty és Recharge vissza">↺ Visszaállítás</button></h3>${lista.map(sor).join('')}</div>`;
 }
-// ---------- a statblokk varázslása varázslatsorokkal (TERV-npc-kovetes.md, 4. lépés; mint a telefonos lap Varázslat füle) ----------
-let npcCastNyitva = '';  // a nyitott slotválasztó: harcos-azonosító + '|' + a varázslat neve (amíg az oldal nyitva van)
-// egy varázslat sora: név (→ leírás), információ, spell attack, kocka, ✨ Cast
+// ---------- a statblokk elemei csíkként, mint a telefonos lapon (TERV-npc-kovetes.md, 7. lépés): a név és a gombok egy sorban, a leírás csak kattintásra nyílik ----------
+// A nyitott csíkok rajzolás után is nyitva maradnak (harcos + szekció + név; amíg az oldal nyitva van; a details „toggle” eseménye írja, akciok.js).
+let npcCastNyitva = '';  // a nyitott slotválasztó: harcos-azonosító + '|' + a varázslat neve
+const csikNyitva = new Set();
+const csikKulcs = (x, mi) => (x ? x.cid : 'konyvtar') + '|' + mi;
+// egy csík: details, az összefoglalóban a név (+ kis szöveg) és a gombok; a törzsben a leírás
+function csik(x, mi, {label = '', kind = '', nev, kicsi = '', gombok = '', tx = ''}) {
+  const k = csikKulcs(x, mi);
+  return `<details class="csik" data-nyit="${esc(k)}" data-label="${esc(label)}" data-kind="${esc(kind)}" ${csikNyitva.has(k) ? 'open' : ''}><summary><span class="nm"><b>${nev}</b>${kicsi ? `<small>${kicsi}</small>` : ''}</span>${gombok}</summary>${tx ? `<div class="tx">${tx}</div>` : ''}</details>`;
+}
+const csikHit = b => `<span class="roll hit rb" data-hit="${esc(b)}" title="${TIP_HIT}">${esc(b)}</span>`;
+const csikDmg = (expr, type) => `<span class="roll rb" data-roll="${esc(expr)}" data-type="${esc(type)}" title="${TIP_DMG}">${esc(expr)}</span>`;
+// a statblokk egy (nem varázslás) eleme: támadásnál támadó- és sebzésgomb; a „(Recharge 5–6)”, „(3/Day)” a kis szövegbe (a pöttyük az ⚡ Erőforrások blokkban)
+function elemCsik(c, x, e, k, i) {
+  const tx = lenySablon(c, e), inf = atkInfo(e.name + ' ' + tx), zarojel = (e.name.match(/\(([^)]*)\)/g) || []).map(z => z.slice(1, -1));
+  const kocka = inf.dice.filter(d => !d.nem).slice(0, 3), tipusok = [...new Set(kocka.map(d => d.type).filter(Boolean))];
+  // játékosnál nincs ⚡ Erőforrások blokk: ott a Recharge kézi ⟳ dobása a csíkban marad
+  const rech = c.kind === 'pc' ? (e.name.match(/\(Recharge\s+(\d)/i) || [])[1] : '';
+  const gombok = (rech ? `<span class="roll rb" data-rech="${esc(rech)}" title="${TIP_RECH}">⟳${esc(rech)}</span>` : '') + (inf.hit ? csikHit(inf.hit) : '') + kocka.map(d => csikDmg(d.expr, Sheet.dmgType(d.type))).join('');
+  const nev = e.name.replace(/\s*\([^)]*\)/g, '').trim() || e.name || String(tx).slice(0, 40) + (String(tx).length > 40 ? '…' : '');  // név nélküli elemnél a szöveg eleje
+  return csik(x, k + ':' + i, {label: e.name, kind: tamadasFajta(e.name, tx), nev: esc(nev),
+    kicsi: esc([...zarojel, tipusok.join(', ')].filter(Boolean).join(' · ')), gombok, tx: linkify(tx)});
+}
+// egy varázslat csíkja: név (×N), információ, spell attack, kocka, 🌀, ✨ Cast; a törzsben a szabálykönyv leírása
 function npcSpellSor(x, v, s, nev, allas) {
   const rb = betoltottSzabalykonyv(), r = rb ? Sheet.byRef(rb.spells || [], '', nev) : null, tx = r?.tx || '';
   const mento = tx && v.dc ? Sheet.spellSave(tx) : '', gyogy = Sheet.spellGyogyit(tx), atk = v.atk != null && (r?.atk || /\bspell attack\b/i.test(tx));
@@ -207,8 +228,9 @@ function npcSpellSor(x, v, s, nev, allas) {
   const valaszt = nyitva ? npcCastValasztas(x, Math.max(1, szint), v.forras) : [];
   const pick = nyitva ? `<div class="row castpick">${valaszt.map(o => `<button class="small" data-act="npcCast" data-k="${esc(o.kulcs)}" data-n="${esc(nev)}" data-l="${esc(o.szint)}">${esc(o.szint)}. szint (${esc(o.szabad)} szabad)${o.szint > szint ? (up ? ' ⬆ erősebb' : ' ⬆') : ''}</button>`).join('')
     || '<span class="hint">Nincs szabad slot ehhez a szinthez.</span>'}<button class="small" data-act="npcCastNyit" data-n="${esc(nev)}">Mégse</button></div>` : '';
-  return `<div class="vsor" data-label="${esc(nevKi)}" data-kind="${esc(tamadasFajta(nev, tx))}"><span class="nm">${r ? `<button type="button" class="linkbtn" data-act="npcSpellInfo" data-n="${esc(nev)}" title="Leírás">${esc(nevKi)}</button>` : `<b>${esc(nevKi)}</b>`}${darab > 1 ? ` <span class="hint">(×${esc(darab)})</span>` : ''}${info ? `<small>${esc(info)}</small>` : ''}</span>
-    ${atk ? `<span class="roll hit" data-hit="${esc(sgn(v.atk))}" title="${TIP_HIT}">${esc(sgn(v.atk))}</span>` : ''}${kocka ? `<span class="roll" data-roll="${esc(kocka)}" data-type="${gyogy ? '-' : esc(Sheet.dmgType(tx))}" title="${TIP_DMG}">${esc(kocka)}</span>` : ''}${r?.k ? '<span class="hint" title="koncentráció">🌀</span>' : ''}${cast}</div>${pick}`;
+  const gombok = (atk ? csikHit(sgn(v.atk)) : '') + (kocka ? csikDmg(kocka, gyogy ? '-' : Sheet.dmgType(tx)) : '') + (r?.k ? '<span class="hint" title="koncentráció">🌀</span>' : '') + cast;
+  return csik(x, 'sp:' + v.forras + ':' + nev, {label: nevKi, kind: tamadasFajta(nev, tx), nev: esc(nevKi) + (darab > 1 ? ` <span class="hint">(×${esc(darab)})</span>` : ''), kicsi: esc(info), gombok,
+    tx: r ? esc(r.tx).replace(/\n/g, '<br>') : '<span class="hint">Nincs leírás a szabálykönyvben.</span>'}) + pick;
 }
 function npcVarazslasHtml(c, x, e, k, i) {
   // a logika adja a végleges kulcsokat (azonos szintű slot két varázslásban: slot:1 és slot:1#2) és a fel nem ismert sorokat (fej)
@@ -220,23 +242,16 @@ function npcVarazslasHtml(c, x, e, k, i) {
     if (s.fajta === 'slot') { const a = allas.find(y => y.kulcs === s.kulcs); return `${s.tol ? s.tol + '–' : ''}${s.szint}. szint${a ? ` · ${a.max - a.used} / ${a.max} slot` : ''}`; }
     return `${s.max}${NPC_PER_HU[s.per] || ''}${s.each && s.varazslatok.length > 1 ? ' mindegyik' : ''}`;
   };
-  return `<div class="npcvar" data-label="${esc(e.name)}"><p><b><i>${linkify(e.name)}.</i></b> ${linkify(fej)}</p>
+  const osszeg = [v.dc ? 'DC ' + v.dc : '', v.atk != null ? sgn(v.atk) + ' támadás' : '', v.kepesseg ? v.kepesseg.toUpperCase() : ''].filter(Boolean).join(' · ');
+  return `<div class="npcvar" data-label="${esc(e.name)}">${csik(x, k + ':' + i, {label: e.name, nev: esc(e.name), kicsi: esc(osszeg), tx: linkify(fej)})}
     ${v.sorok.map(s => `<div class="vcim">${esc(cim(s))}</div>${s.varazslatok.map(n => npcSpellSor(x, v, s, n, allas)).join('')}`).join('')}</div>`;
-}
-// a szekció elemének neve mellett a követett erőforrás: X/Day pöttyök, Recharge ✓ / ✗ (mint a ⚡ blokkban)
-function npcNevJel(e, allas) {
-  return allas.filter(r => r.forras === e.name && (r.fajta === 'nap' || r.fajta === 'rech')).map(r => r.fajta === 'rech'
-    ? `<span class="rechallas ${r.used ? 'ki' : 'be'}" data-act="npcRech" data-k="${esc(r.kulcs)}" title="${r.used ? 'Elhasználva' : 'Kész'} – kattints az átállításhoz">${r.used ? '✗' : '✓'}</span>`
-    : `<span class="pips">${Array.from({length: r.max}, (_, j) => `<span class="pip ${j < r.used ? 'used' : 'free'}" data-act="npcRes" data-k="${esc(r.kulcs)}" data-j="${j}" title="${esc(r.nev)} ${j + 1}"></span>`).join('')}</span>`).join('');
 }
 function statblock(c, x = null) {
   const line = (k, v) => v ? `<p class="line"><b>${k}</b> ${linkify(v)}</p>` : '';
   const saves = ABIL.filter(a => c.saves[a] != null).map(a => `${cap(a)} ${sgn(+c.saves[a])}`).join(', ');
-  const allas = x && c.kind !== 'pc' ? npcAllas(x) : [];
-  const elem = (e, k, i) => x && c.kind !== 'pc' && npcVarazslasE(e) ? npcVarazslasHtml(c, x, e, k, i)
-    : `<p data-label="${esc(e.name)}" data-kind="${esc(tamadasFajta(e.name, lenySablon(c, e)))}">${e.name ? `<b><i>${linkify(e.name)}.</i></b>${npcNevJel(e, allas)} ` : ''}${linkify(lenySablon(c, e))}</p>`;
+  const elem = (e, k, i) => x && c.kind !== 'pc' && npcVarazslasE(e) ? npcVarazslasHtml(c, x, e, k, i) : elemCsik(c, x, e, k, i);
   const sec = k => c[k].length ? `<h3>${SECTION_HU[k]}${k === 'legendary' && c.legendaryCount ? ` (${c.legendaryCount}/kör)` : ''}</h3>` +
-    c[k].map((e, i) => elem(e, k, i)).join('') : '';
+    `<div class="csiklista">${c[k].map((e, i) => elem(e, k, i)).join('')}</div>` : '';
   return `<div class="sb">
     ${c.portrait ? `<img class="portrait" src="${esc(c.portrait)}" alt="" onerror="this.style.display='none'">` : ''}
     <h2>${esc(c.name)}</h2>

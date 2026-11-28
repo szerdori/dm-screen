@@ -110,8 +110,8 @@ describe('Flavour text a sebzésdobásokhoz (leiras.js, TERV-flavour.md)', () =>
     has(W.linkify('and it regains 1d4 hit points'), 'data-type="-"'); has(W.linkify('stunned for 1d4 rounds'), 'data-type="-"');
     const [x] = add(mk());
     A(`selected = ${JSON.stringify(x.cid)}`); W.render();
-    ok($('#detail .sb p[data-kind="mw"] .roll[data-type="slashing"]'), 'Scimitar'); ok($('#detail .sb p[data-kind="sv"] .roll[data-type="fire"]'), 'Fire Breath');
-    stubRnd(6); click('#detail .sb p[data-kind="mw"] .roll[data-type="slashing"]');
+    ok($('#detail .sb [data-kind="mw"] .roll[data-type="slashing"]'), 'Scimitar'); ok($('#detail .sb [data-kind="sv"] .roll[data-type="fire"]'), 'Fire Breath');
+    stubRnd(6); click('#detail .sb [data-kind="mw"] .roll[data-type="slashing"]');
     has(lastLog(), 'data-flv="slashing|mw|sulyos"');
   });
   test('telefonos sebzésdobás (dt / dk): a DM naplójában leírással; a krit a címkéből; a régi, jelölés nélküli dobás és a d20 nélküle', () => {

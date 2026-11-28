@@ -1097,8 +1097,8 @@ describe('✨ Varázslatsorok a statblokkban (TERV-npc-kovetes.md, 4. lépés)',
     traits: [{name: 'Spellcasting', text: 'The caster is a 9th-level spellcaster (spell save DC 15, +7 to hit with spell attacks).\nCantrips (at will): ray of frost, light\n2nd level (2 slots): hold person\n3rd level (1 slot): lightning bolt'},
       {name: 'Innate Spellcasting', text: 'DC 13.\n1/day each: blur'}]});
   const nyit = x => { W.render(); click(`#tiles [data-cid="${x.cid}"] .t-name`); };
-  const sor = n => $(`#detail .vsor[data-label="${n}"]`);
-  test('sorok: név → leírás, spell attack, cantrip a varázslószinten, mentő + DC, 🌀; a fejléc szövege marad', () => {
+  const sor = n => $(`#detail .csik[data-label="${n}"]`);
+  test('sorok: név → leírás, spell attack, cantrip a varázslószinten, mentő + DC, 🌀; a fejléc szövege marad', async () => {
     A(`rulebook = ${JSON.stringify({version: 't', counts: {}, rb: RB})}`);
     try {
       const [x] = add(varazslo()); nyit(x);
@@ -1107,7 +1107,12 @@ describe('✨ Varázslatsorok a statblokkban (TERV-npc-kovetes.md, 4. lépés)',
       eq([sor('Ray of Frost').querySelector('.roll.hit')?.dataset.hit, sor('Ray of Frost').querySelector('[data-roll]')?.dataset.roll], ['+7', '2d8'], 'a 9. szinten 2d8');
       has(sor('Lightning Bolt').textContent, 'DEX 15'); eq(sor('Lightning Bolt').querySelector('[data-roll]').dataset.type, 'lightning');
       ok(sor('Hold Person').textContent.includes('🌀') && !sor('light').querySelector('.cast'), 'koncentráció jele; a light (nincs a szabálykönyvben, nem koncentrál) nem castolható');
-      click(sor('Lightning Bolt').querySelector('[data-act="npcSpellInfo"]')); has($('#modal').textContent, 'Dexterity saving throw'); click('[data-act="condClose"]');
+      // a leírás csukva; a névre kattintva nyílik, és rajzolás után is nyitva marad; a gombok nem nyitják
+      ok(!sor('Lightning Bolt').open, 'csukva'); has(sor('Lightning Bolt').querySelector('.tx').textContent, 'Dexterity saving throw');
+      stubRnd(3); click(sor('Lightning Bolt').querySelector('summary .roll[data-roll]'), {cancelable: true}); ok(!sor('Lightning Bolt').open, 'a dobás nem nyitja');
+      click(sor('Lightning Bolt').querySelector('summary .nm')); ok(sor('Lightning Bolt').open, 'a név nyitja');
+      await until(() => A('csikNyitva.size') > 0); W.render(); ok(sor('Lightning Bolt').open, 'rajzolás után is nyitva');
+      click(sor('Lightning Bolt').querySelector('summary .nm')); await until(() => A('csikNyitva.size') === 0);
       // a dobás a varázslat nevével és a harcos nevével megy a naplóba
       stubRnd(10); click(sor('Ray of Frost').querySelector('.roll.hit')); has($('#log').textContent, 'Varázsló Ray of Frost: 17');
     } finally { A('rulebook = null'); }
@@ -1129,14 +1134,17 @@ describe('✨ Varázslatsorok a statblokkban (TERV-npc-kovetes.md, 4. lépés)',
       ok($('#detail .eroforras [data-k="nap:blur"].pip.used'), 'a ⚡ blokk is mutatja');
     } finally { A('rulebook = null'); }
   });
-  test('szabálykönyv nélkül is: a sorok és a Cast a keretből; a szekcióban a (N/Day) és a Recharge neve mellett pötty / ✓', () => {
+  test('szabálykönyv nélkül is: a sorok és a Cast a keretből; a (N/Day) és a Recharge pöttye / ✓-ja csak az ⚡ Erőforrásokban (egy helyen, mint a lapon)', () => {
     const [x] = add(mk('Sámán', {traits: [{name: 'Spellcasting', text: '1st level (1 slot): sleep'}], actions: [{name: 'Howl (2/Day)', text: 'Loud.'}, {name: 'Fire Breath (Recharge 5–6)', text: 'DC 12, 3d6 fire damage.'}]}));
     nyit(x);
-    ok(!sor('sleep').querySelector('.linkbtn'), 'leírás nélkül nincs link');
+    has(sor('sleep').querySelector('.tx').textContent, 'Nincs leírás a szabálykönyvben');
     click(sor('sleep').querySelector('[data-act="npcCastNyit"]')); click($('#detail .castpick [data-l="1"]')); eq(x.used, {'slot:1': 1});
-    const howl = $('#detail p[data-label="Howl (2/Day)"]');
-    eq(howl.querySelectorAll('.pip').length, 2); click(howl.querySelector('.pip[data-j="0"]')); eq(x.used['nap:howl'], 1);
-    click($('#detail p[data-label="Fire Breath (Recharge 5–6)"] .rechallas')); eq(x.used['rech:fire breath'], 1);
+    const howl = sor('Howl (2/Day)');
+    eq([howl.querySelectorAll('.pip').length, howl.querySelector('summary b').textContent, howl.querySelector('summary small').textContent], [0, 'Howl', '2/Day'], 'a sorban nincs pötty');
+    eq(W.document.querySelectorAll('#detail [data-k="nap:howl"].pip').length, 2, 'a pötty egyszer, az Erőforrásokban');
+    click('#detail .eroforras [data-k="nap:howl"][data-j="0"]'); eq(x.used['nap:howl'], 1);
+    ok(!sor('Fire Breath (Recharge 5–6)').querySelector('.rechallas'), 'a Recharge ✓ sem a sorban');
+    click('#detail .eroforras [data-act="npcRech"]'); eq(x.used['rech:fire breath'], 1);
     eq(W.npcCast(x, {kulcs: 'slot:1', nev: 'sleep', szint: 1}), false, 'elfogyott slotra nem castol');
   });
   test('XSS: rossz varázslatnév a sorban, a választóban és a leírásban', () => {
@@ -1144,22 +1152,22 @@ describe('✨ Varázslatsorok a statblokkban (TERV-npc-kovetes.md, 4. lépés)',
     A(`rulebook = ${JSON.stringify({version: 't', counts: {}, rb: {spells: [{n: rossz, l: 1, tx: rossz + ' 1d6 fire damage'}]}})}`);
     try {
       const [x] = add(mk('X', {traits: [{name: 'Spellcasting', text: `1st level (1 slot): ${rossz.replace(/,/g, '')}`}]}));
-      nyit(x); const s = $('#detail .vsor');
+      nyit(x); const s = W.document.querySelectorAll('#detail .npcvar details')[1];
       click(s.querySelector('[data-act="npcCastNyit"]'));
-      click($('#detail .vsor [data-act="npcSpellInfo"]')); click('[data-act="condClose"]');
+      click(W.document.querySelectorAll('#detail .npcvar details')[1].querySelector('summary .nm'));
       assertNoXss();
     } finally { A('rulebook = null'); }
   });
 });
 describe('✨ Varázslatsorok – különleges keretek (TERV-npc-kovetes.md, 4. lépés)', () => {
   const nyit = x => { W.render(); click(`#tiles [data-cid="${x.cid}"] .t-name`); };
-  const sor = n => $(`#detail .vsor[data-label="${n}"]`);
+  const sor = n => $(`#detail .csik[data-label="${n}"]`);
   test('warlock-szerű közös slot: csak a pact slot, alacsonyabb varázslatnál ⬆; közös X/day keret; koncentráció cseréje', () => {
     A(`rulebook = ${JSON.stringify({version: 't', counts: {}, rb: {spells: [{n: 'Hex', l: 1, k: true, tx: 'At Higher Levels. Longer.'}, {n: 'Fly', l: 3, k: true, tx: 'Flies.'}]}})}`);
     try {
       const [x] = add(mk('Paktumos', {actions: [], traits: [{name: 'Spellcasting', text: 'DC 14.\n1st–3rd level (2 3rd-level slots): hex, fly\n2/day: darkness, fear\nA fel nem ismert, fontos sor.'}]}));
       nyit(x);
-      has($('#detail .npcvar > p').textContent, 'A fel nem ismert, fontos sor.'); has($('#detail .npcvar > p').textContent, 'DC 14.');
+      has($('#detail .npcvar > details .tx').textContent, 'A fel nem ismert, fontos sor.'); has($('#detail .npcvar > details .tx').textContent, 'DC 14.'); eq($('#detail .npcvar > details summary small').textContent, 'DC 14');
       eq([...$('#detail .npcvar').querySelectorAll('.vcim')].map(e => e.textContent), ['1–3. szint · 2 / 2 slot', '2/nap']);
       click(sor('Hex').querySelector('[data-act="npcCastNyit"]'));
       eq([...W.document.querySelectorAll('#detail .castpick [data-act="npcCast"]')].map(b => b.textContent), ['3. szint (2 szabad) ⬆ erősebb']);
@@ -1178,5 +1186,24 @@ describe('✨ Varázslatsorok – különleges keretek (TERV-npc-kovetes.md, 4. 
     eq([...W.document.querySelectorAll('#detail .castpick [data-act="npcCast"]')].map(b => [b.dataset.k, b.textContent]), [['slot:1#2', '1. szint (1 szabad)']]);
     click($('#detail .castpick [data-act="npcCast"]')); eq(x.used, {'slot:1#2': 1});
     eq([...$('#detail .sb').querySelectorAll('.npcvar .vcim')].map(e => e.textContent), ['1. szint · 2 / 2 slot', '1. szint · 0 / 1 slot']);
+  });
+});
+describe('Statblokk csíkok: fegyvertámadás és leírás (TERV-npc-kovetes.md, 7. lépés)', () => {
+  const nyit = x => { W.render(); click(`#tiles [data-cid="${x.cid}"] .t-name`); };
+  test('támadás: egy sor a névvel, támadó- és sebzésgombbal; a leírás csukva; a Multiattack is csík, gomb nélkül', () => {
+    const [x] = add(mk('Bandita', {actions: [{name: 'Multiattack', text: 'The bandit makes two attacks.'}, {name: 'Scimitar', text: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.'}]}));
+    nyit(x);
+    const sc = $('#detail .csik[data-label="Scimitar"]'), ma = $('#detail .csik[data-label="Multiattack"]');
+    eq([sc.querySelector('summary b').textContent, sc.querySelector('summary small').textContent, sc.querySelector('summary .roll.hit').dataset.hit, sc.querySelector('summary .roll[data-roll]').dataset.roll], ['Scimitar', 'slashing', '+4', '1d6+2']);
+    ok(!sc.open && !ma.open && !ma.querySelector('summary .roll'), 'csukva; a Multiattacknek nincs gombja');
+    stubRnd(15); click(sc.querySelector('summary .roll.hit'), {cancelable: true}); has(lastLog(), 'Scimitar: <b>19</b>'); ok(!sc.open, 'a gomb nem nyitja');
+    stubRnd(4); click(sc.querySelector('summary .roll[data-roll]')); has(lastLog(), 'Scimitar: <b>6</b>');
+    has(sc.querySelector('.tx').textContent, 'Melee Weapon Attack');
+  });
+  test('játékos 📜 statblokkjában a Recharge kézi ⟳ dobása a csíkban marad (ott nincs ⚡ blokk); név nélküli elem a szöveg elejét kapja', () => {
+    const [p] = add(pc('Sárkányszülött', 3, {actions: [{name: 'Breath Weapon (Recharge 5–6)', text: 'DC 13, 2d6 fire damage.'}, {name: '', text: 'Árva szöveg, név nélkül.'}]}));
+    nyit(p);
+    ok(!$('#detail .eroforras') && $('#detail .csik[data-label="Breath Weapon (Recharge 5–6)"] summary .roll[data-rech="5"]'), '⟳ a csíkban');
+    has(W.document.querySelectorAll('#detail .csiklista')[0].lastElementChild.querySelector('summary b').textContent, 'Árva szöveg');
   });
 });
