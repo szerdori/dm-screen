@@ -297,6 +297,7 @@ function renderDetail() {
         <label>AC</label><input type="number" data-f="ac" value="${esc(c.ac)}" style="width:46px">
         <span class="grow"></span>${selected && selected !== S.enc.active ? '<button class="small" data-act="deselect" title="Vissza az aktuális harcoshoz">↩</button>' : ''}${kapcsolo}<button class="small ${tovabbiakNyitva ? 'on' : ''}" data-act="tovabbiak" title="Oldal, max HP, temp, állapot hozzáadása, nyilvános név, jegyzet, szerkesztés">${tovabbiakNyitva ? '▴' : '▾'} Továbbiak</button></div>
       ${condChips(x)}
+      ${c.kind === 'npc' ? lapStatSor(SHEETS[lapId]) : ''}
       ${tovabbiakNyitva ? `${fejSor}<div class="row"><label>Max HP</label><input type="number" data-f="max" value="${esc(c.hp.max)}" style="width:60px"><label>Temp</label><input type="number" data-f="temp" value="${esc(x.temp)}" style="width:52px"></div>
       ${condSor(x)}${nyilvanosSor(x)}` : ''}
     </div>
@@ -317,6 +318,12 @@ function renderDetail() {
     </div>
     ${statblock(c, x)}
   </div>`;
+}
+// lap módban NPC-nél a hat képesség és a mentők a lapból (TERV-npc-kovetes.md, 5. lépés: a játékostól a DM megkérdezi, az NPC-nél kell); kattintásra próba / mentő
+function lapStatSor(s) {
+  if (!s) return '';
+  return `<div class="abil lapstat">${ABIL.map(a => `<div><span class="roll hit" data-hit="${esc(sgn(mod(s.abilities[a])))}" data-label="${ABIL_FULL[a]} próba" title="${ABIL_FULL[a]} próba"><small>${a.toUpperCase()}</small>${esc(s.abilities[a])} (${esc(sgn(mod(s.abilities[a])))})</span>
+    <span class="sv roll hit" data-hit="${esc(sgn(Sheet.saveBonus(s, a)))}" data-label="${ABIL_FULL[a]} mentő" title="${ABIL_FULL[a]} mentő">mentő ${esc(sgn(Sheet.saveBonus(s, a)))}${s.saveProf.includes(a) ? ' ●' : ''}</span></div>`).join('')}</div>`;
 }
 // az oldalpanel részei (a renderDetail rakja össze; a kompakt és a teljes nézet is ezeket használja)
 let tovabbiakNyitva = false;  // lap módban a ▾ Továbbiak nyitva (amíg az oldal nyitva van)

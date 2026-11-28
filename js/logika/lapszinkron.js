@@ -1,7 +1,7 @@
 // Telefonos karakterlapok szinkronja (logika, DOM nélkül): lap ↔ könyvtári lény és harcbeli példány, shadow-összevetéssel (SZERZODES.md).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('lapszinkron', N) és az index.html-ben a lapszinkron.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lapszinkron', 18);
+modul('lapszinkron', 19);
 
 // ---------- telefonos karakterlapok (sheets/{könyvtár-id}, formátum: sheet.js) ----------
 // A lap a játékosé: a telefonján írja, a DM Screen élőben figyeli, és a könyvtári lényt + a harcban lévő példányát frissíti belőle.
@@ -236,7 +236,8 @@ async function lapKonyvtarbol(lib) {
 }
 function createSheet(id, s) {
   const lib = S.library.find(c => c.id === id);
-  SHEETS[id] = Sheet.norm({...s, owner: lib?.owner || s.owner, deleted: null, rolls: SHEETS[id]?.rolls || [], rollReq: SHEETS[id]?.rollReq ?? null, rollSkip: SHEETS[id]?.rollSkip || ''});  // importált lap dobásai és dobáskérése nem kerülnek át
+  // nem játékos (NPC) lapja gazda nélküli: a játékosok nem látják (TERV-npc-kovetes.md, 5. lépés; firestore.rules: sheets/ csak a gazdának és a DM-nek)
+  SHEETS[id] = Sheet.norm({...s, owner: lib && lib.kind !== 'pc' ? '' : lib?.owner || s.owner, deleted: null, rolls: SHEETS[id]?.rolls || [], rollReq: SHEETS[id]?.rollReq ?? null, rollSkip: SHEETS[id]?.rollSkip || ''});  // importált lap dobásai és dobáskérése nem kerülnek át
   sheetOps.set.add(id); sheetOps.del.delete(id);
   applySheet(id); save();
 }

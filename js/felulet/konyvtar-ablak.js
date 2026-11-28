@@ -1,7 +1,7 @@
 // Könyvtár ablak (felület): a fülek (könyvtár, 5e.tools, D&D Beyond, tárgyak, JSON, mentett encounterek) és a fájlbetöltés.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('konyvtar-ablak', N) és az index.html-ben a konyvtar-ablak.js?v=N és a VART_MODULOK.
 'use strict';
-modul('konyvtar-ablak', 9);
+modul('konyvtar-ablak', 10);
 
 let libTab = 'lib';
 // a keresések találatai (felületi állapot: a sorok sorszáma a data-five / data-item; az akciok.js innen veszi a kiválasztottat)
@@ -46,9 +46,9 @@ function filterLib() {
       <span class="nm"><b>${esc(c.name)}</b><small>${KIND_HU[c.kind]} · ${esc(crLabel(c))} · AC ${esc(c.ac)} · HP ${esc(c.hp.max)} · ${esc(c.source || '')}${c.share ? ` · <span title="Játékos app">📱 ${c.share.vis === 'party' ? 'csapat látja' : 'csak DM'}${c.owner ? ' · ' + esc(c.owner) : ''}</span>` : ''}${c.kind === 'pc' ? ' · ' + lapJelveny(c.id) : ''}</small></span>
       <input type="number" min="1" value="1" class="cnt" title="Darabszám">
       <button class="primary" data-act="libAdd">＋ Encounterbe</button>
-      ${c.kind === 'pc' ? `<button class="small ${SHEETS[c.id] ? 'on' : ''}" data-act="libSheet" title="${SHEETS[c.id] ? 'Van telefonos karakterlapja – kattints a megnyitáshoz' : 'Telefonos karakterlap létrehozása a könyvtári adatokból'}">📱</button>` : ''}
+      ${c.kind !== 'monster' ? `<button class="small ${SHEETS[c.id] ? 'on' : ''}" data-act="libSheet" title="${SHEETS[c.id] ? 'Van telefonos karakterlapja – kattints a megnyitáshoz' : c.kind === 'npc' ? 'Karakterlap létrehozása ennek az NPC-nek (gazda nélkül: a játékosok nem látják; TERV-npc-kovetes.md)' : 'Telefonos karakterlap létrehozása a könyvtári adatokból'}">📱</button>` : ''}
       ${c.kind === 'pc' && c.fromNpc ? '<button class="small" data-act="libFelsz" title="Szinthez illő felszerelés (DMG 38. o.): arany, mágikus tárgyak, kezdő felszerelés – előnézettel">🎁</button>' : ''}
-      ${szintlepesGomb(c.id, 'lib')}
+      ${c.kind === 'pc' ? szintlepesGomb(c.id, 'lib') : ''}
       ${lapTorolt(c.id) ? '<button class="small" data-act="libVisszahoz" title="A játékos újra látja a karaktert">↩ Visszahozás</button>' : ''}
       <button class="small ${party.has(c.id) ? 'on' : ''}" data-act="libParty" title="${party.has(c.id) ? 'A csapatban van – kattints a kivételhez' : 'Betétel a csapatba (👥 Csapat nézet)'}">👥</button>
       <button class="small" data-act="libEdit" title="Szerkesztés">✎</button>

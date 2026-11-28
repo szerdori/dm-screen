@@ -100,6 +100,7 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
 .npcvar .vsor .nm{flex:1;min-width:0}.npcvar .vsor small{display:block;color:var(--muted);font-size:11px}
 .linkbtn{background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:bold;cursor:pointer;text-align:left;text-decoration:underline dotted}
 .npcvar .castpick{display:flex;flex-wrap:wrap;gap:4px;padding:4px 0 4px 16px}
+.lapstat{margin:4px 0}.lapstat .roll{display:block;padding:0;background:none}.lapstat .sv.roll{font-size:11px;color:#7fc4ff}
 
 .roll{color:var(--accent);border-bottom:1px dotted var(--accent);cursor:pointer;white-space:nowrap;font-weight:600}
 .roll:hover{background:#3a2f15}
@@ -219,7 +220,7 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
 // a közös fájlok várt változata (= a lenti <script src> ?v= száma); a verzióőr (regiFajl) ezzel veti össze a betöltött fájlokat:
 // régi, gyorsítótárazott példánynál a lapokra nem írunk (syncSheets). A fájlok előtt áll, hogy induláskor már meglegyen.
 // Új fájl vagy verzióemelés: a fájlban modul('név', N), itt és a <script src>-ben ugyanaz az N (teszt nézi).
-const VART_MODULOK = {kozos: 4, 'sheet-adat': 2, sheet: 30, szerzodes: 11, tar: 5, alap: 2, leiras: 2, harc: 6, nehezseg: 2, loot: 1, csapat: 2, 'import-5etools': 2, 'import-ddb': 2, 'import-json': 2, szabalykonyv: 7, lapszinkron: 18, dobaskeres: 1, mentes: 4, konyvtar: 1, felszereles: 2, 'veletlen-build': 1, 'npc-eroforras': 1, harcter: 6, 'jatekos-kepernyo': 2, modal: 2, 'konyvtar-ablak': 9, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 7, ablakok: 7, akciok: 14, indulas: 5};
+const VART_MODULOK = {kozos: 4, 'sheet-adat': 2, sheet: 30, szerzodes: 11, tar: 5, alap: 2, leiras: 2, harc: 6, nehezseg: 2, loot: 1, csapat: 2, 'import-5etools': 2, 'import-ddb': 2, 'import-json': 2, szabalykonyv: 7, lapszinkron: 19, dobaskeres: 1, mentes: 4, konyvtar: 1, felszereles: 2, 'veletlen-build': 1, 'npc-eroforras': 1, harcter: 6, 'jatekos-kepernyo': 2, modal: 2, 'konyvtar-ablak': 10, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 7, ablakok: 7, akciok: 14, indulas: 5};
 </script>
 <script src="kozos.js?v=4"></script>
 <script src="sheet-adat.js?v=2"></script>
@@ -236,7 +237,7 @@ const VART_MODULOK = {kozos: 4, 'sheet-adat': 2, sheet: 30, szerzodes: 11, tar: 
 <script src="js/logika/import-ddb.js?v=2"></script>
 <script src="js/logika/import-json.js?v=2"></script>
 <script src="js/logika/szabalykonyv.js?v=7"></script>
-<script src="js/logika/lapszinkron.js?v=18"></script>
+<script src="js/logika/lapszinkron.js?v=19"></script>
 <script src="js/logika/dobaskeres.js?v=1"></script>
 <script src="js/logika/mentes.js?v=4"></script>
 <script src="js/logika/konyvtar.js?v=1"></script>
@@ -246,7 +247,7 @@ const VART_MODULOK = {kozos: 4, 'sheet-adat': 2, sheet: 30, szerzodes: 11, tar: 
 <script src="js/felulet/harcter.js?v=6"></script>
 <script src="js/felulet/jatekos-kepernyo.js?v=2"></script>
 <script src="js/felulet/modal.js?v=2"></script>
-<script src="js/felulet/konyvtar-ablak.js?v=9"></script>
+<script src="js/felulet/konyvtar-ablak.js?v=10"></script>
 <script src="js/felulet/felszereles-ablak.js?v=2"></script>
 <script src="js/felulet/veletlen-ablak.js?v=1"></script>
 <script src="js/felulet/szerkeszto.js?v=7"></script>

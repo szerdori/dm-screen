@@ -226,7 +226,9 @@ const AKCIOK = {
   libSheet: el => {
     const lib = konyvtari(el);
     if (SHEETS[lib.id]) window.open('karakter.html#lap/' + lib.id, '_blank');
-    else if (confirm(`Telefonos karakterlapot hozol létre ${lib.name} számára a könyvtári adatokból?\nEzután a lap a játékosé: amit a telefonján átír, az ide is átjön. Az osztályt, spell slotokat érdemes a lapon ellenőrizni.`)) {
+    else if (confirm(lib.kind === 'npc'
+      ? `Karakterlapot hozol létre ${lib.name} (NPC) számára a könyvtári adatokból?\nA lap gazda nélküli: a játékosok nem látják, csak te, a DM Screen oldalpanelén (📱 Lap). Az osztályt, spell slotokat érdemes a lapon ellenőrizni.`
+      : `Telefonos karakterlapot hozol létre ${lib.name} számára a könyvtári adatokból?\nEzután a lap a játékosé: amit a telefonján átír, az ide is átjön. Az osztályt, spell slotokat érdemes a lapon ellenőrizni.`)) {
       lapKonyvtarbol(lib).then(auto => { if (auto == null) return; filterLib(); log(`📱 ${esc(lib.name)}: karakterlap létrehozva${auto === true ? ', szabálymotorosan (⚙ átállítva; a kézi változat backupként az Előzményekben)' : auto === 'hiba' ? ' kézi lapként (✋): az átállítás hibát dobott – a lapon az Alapadatok fülön próbálható újra' : ' kézi lapként (✋): a szabálykönyv nem ismeri minden osztályát, vagy nincs feltöltve – a lapon az Alapadatok fülön állítható át'}`); });
     }
   },

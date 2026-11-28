@@ -387,6 +387,29 @@ describe('Karakterlap a DM Screenben (szinkron, import, mentés)', () => {
     try { click('[data-act="libSheet"]'); } finally { W.open = o; }
     eq(calls, [['karakter.html#lap/p9', '_blank']], 'meglévő lapnál megnyitja');
   });
+  test('📱 NPC-nek is (TERV-npc-kovetes.md, 5. lépés): gazda nélküli lap, a nyilvános rész nem jön létre; lap módban a képességek + mentők sora (játékosnál nincs)', async () => {
+    const npc = W.normCreature(mk('Kapitány', {id: 'n7', kind: 'npc', owner: 'volt@x.hu', type: 'Human — Fighter 5', abilities: {str: 18, dex: 12, con: 14, int: 10, wis: 10, cha: 8}, saves: {str: 7, con: 5}}));
+    A(`S.library = [normCreature(${JSON.stringify(npc)})]`); W.openLib('lib');
+    let kerdes = ''; W.confirm = m => { kerdes = m; return true; };
+    click('[data-act="libSheet"]'); await until(() => A('SHEETS.n7'), 2000, 'a lap létrejön');
+    has(kerdes, 'a játékosok nem látják');
+    eq([A('SHEETS.n7.owner'), A('S.library[0].owner')], ['', 'volt@x.hu'], 'a lap gazda nélküli; a könyvtár őrzi a régi e-mailt');
+    eq(W.publicChars().filter(p => p.id === 'n7'), [], 'csak DM láthatóságnál nincs nyilvános rész');
+    W.openLib('lib'); ok($('[data-act="libSheet"].on') && !$('[data-act="libSzintAd"]'), 'NPC-nél nincs ⬆ szintlépés-engedély (nincs játékosa)');
+    // „party” NPC: a nyilvános rész megvan, de gazda nélkül; a lap akkor sem a játékosé
+    A('S.library[0].share.vis = "party"'); eq(W.publicChars().filter(p => p.id === 'n7').map(p => [p.owner, p.visibility]), [['', 'party']]); A('S.library[0].share.vis = "dm"');
+    W.closeModal();
+    const [x] = W.addToEncounter(A('S.library[0]'), 1); W.eval(`selected = ${JSON.stringify(x.cid)}`); W.render();
+    ok(!$('#lapNezet').hidden, 'lap mód');
+    const sor = $('#detail .lapstat');
+    ok(sor, 'a stat sor látszik');
+    eq([...sor.querySelectorAll('.sv')].map(e => e.dataset.hit), W.Sheet.ABIL.map(a => W.sgn(W.Sheet.saveBonus(A('SHEETS.n7'), a))));
+    stubRnd(10); click(sor.querySelector('.sv')); has(lastLog(), 'Strength mentő');
+    const [p] = W.addToEncounter(W.upsertLibrary(W.normCreature(pc('Játékos', 3, {id: 'pp1'}))), 1);
+    A(`SHEETS.pp1 = Sheet.norm(${JSON.stringify(sheetDoc({name: 'Játékos'}))})`);
+    W.eval(`selected = ${JSON.stringify(p.cid)}`); W.render();
+    ok(!$('#lapNezet').hidden && !$('#detail .lapstat'), 'játékosnál nincs stat sor');
+  });
   test('📱 a szabálykönyvvel: ha ismeri az osztályokat, a lap rögtön szabálymotoros (mint az Átállítás); ismeretlen osztálynál és osztály nélkül kézi', async () => {
     A(`rulebook = ${JSON.stringify({version: 't', counts: {}, rb: rb3()})}`);
     try {
