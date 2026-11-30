@@ -618,3 +618,35 @@ describe('Szabálymotor: aranyminta (a Sheet.calc teljes kimenete)', () => {
     for (const f of H.CALC_LEPESEK) ok(f.toString().split('\n').length <= 60, f.name + ' legfeljebb 60 sor');
   });
 });
+
+describe('Testhelyek: egy köpeny, egy fejfedő… (a felhasználó kérése, 2026-11-30)', () => {
+  const H = () => W.Sheet;
+  test('targyHely: páncél / pajzs / gyűrű a típuskódból, a wondrous item a nevéből; fegyvernek és ismeretlennek nincs helye', () => {
+    const rb = {...rb3(), baseItems: [...rb3().baseItems, {n: 'Ring Mail', s: 'PHB', tc: 'HA', ac: 14}], items: [...rb3().items, {n: 'Ring of Protection', s: 'DMG', tc: 'RG'}, {n: 'Amulet', s: 'PHB', tc: 'SCF'}]};
+    const k = name => H().helyOf({name, ref: ''}, rb)?.k || null;
+    eq(['Chain Mail', 'Ring Mail', 'Shield', 'Ring of Protection', 'Cloak of Protection', 'Gauntlets of Ogre Power', 'Longsword', '+1 Longsword', 'Kötél', 'Amulet'].map(k),
+      ['pancel', 'pancel', 'pajzs', 'gyuru', 'kopeny', 'kez', null, null, null, null], 'a holy symbol (Amulet, SCF) nem nyakék');
+    // szabálykönyv nélkül a név dönt (a sorrend: a Ring Mail páncél, nem gyűrű)
+    eq(['Ring Mail', 'Ring of Warmth', 'Hat of Disguise', 'Helm of Telepathy', 'Boots of Elvenkind', 'Bracers of Defense', 'Amulet of Health', 'Belt of Dwarvenkind', 'Cape of the Mountebank', 'Eyes of the Eagle', 'Bag of Holding']
+      .map(n => H().targyHely({name: n})?.nev || ''), ['páncél', 'gyűrű', 'fejfedő', 'fejfedő', 'lábbeli', 'karvédő', 'nyakék', 'öv', 'köpeny', '', '']);
+  });
+  test('helyUtkozes és helyTultelt: egy köpeny, két gyűrű; csak a felszerelt tárgy számít', () => {
+    const s = H().norm({inventory: [{name: 'Cloak of Protection', equipped: true}, {name: 'Cloak of Elvenkind'}, {name: 'Ring of Warmth', equipped: true}, {name: 'Ring of Swimming', equipped: true}, {name: 'Ring of Jumping'}, {name: 'Cape of the Mountebank'}]});
+    eq([H().helyUtkozes(s, null, 1).hely.k, H().helyUtkozes(s, null, 1).utk], ['kopeny', [0]]);
+    eq(H().helyUtkozes(s, null, 4).utk, [2, 3], 'harmadik gyűrű');
+    eq(H().helyUtkozes(s, null, 0).utk, [], 'saját maga nem ütközik');
+    eq(H().helyTultelt(s, null), []);
+    const s2 = H().norm({...s, inventory: s.inventory.map((it, i) => ({...it, equipped: true}))});
+    eq(H().helyTultelt(s2, null).map(x => [x.hely.k, x.targyak]), [['kopeny', ['Cloak of Protection', 'Cloak of Elvenkind', 'Cape of the Mountebank']], ['gyuru', ['Ring of Warmth', 'Ring of Swimming', 'Ring of Jumping']]]);
+    has(H().helyTulteltSzoveg(s2, null), '3 köpeny (Cloak of Protection, Cloak of Elvenkind, Cape of the Mountebank; legfeljebb 1)');
+  });
+  test('kétes hely: a több helyre utaló név jelöltjei, a választás (hely) dönt, „-” = nincs helye; a Ring Mail nem kétes', () => {
+    const S = H();
+    eq(S.helyJeloltek({name: 'Shield Guardian Amulet'}).map(h => h.k), ['pajzs', 'nyak']);
+    eq([S.helyKetes({name: 'Shield Guardian Amulet'}), S.helyKetes({name: 'Ring Mail'}), S.helyKetes({name: 'Cloak of Protection'})], [true, false, false]);
+    eq([S.targyHely({name: 'Shield Guardian Amulet'}).k, S.targyHely({name: 'Shield Guardian Amulet', hely: 'nyak'}).k, S.targyHely({name: 'Cloak of Protection', hely: '-'})], ['pajzs', 'nyak', null]);
+    ok(!S.helyKetes({name: 'Shield Guardian Amulet', hely: 'nyak'}), 'választás után nem kétes');
+    const s = S.norm({inventory: [{name: 'Shield Guardian Amulet', equipped: true, hely: 'nyak'}, {name: 'Shield', equipped: true}]});
+    eq(S.helyTultelt(s, null), [], 'a nyakéknak választott nem ütközik a pajzzsal');
+  });
+});

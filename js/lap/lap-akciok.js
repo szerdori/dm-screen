@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-akciok, a karakter.html része): a gombok nyilvántartása (LAP_AKCIOK: data-act → kezelő), módosítás, gépelés, billentyűk
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-akciok', N) és a karakter.html-ben a lap-akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-akciok', 7);
+modul('lap-akciok', 8);
 
 // ---------- nyilvántartás: data-act="nev" → LAP_AKCIOK.nev(el, s, i, act) ----------
 // Új gomb = új bejegyzés (s = a nyitott lap, i = a gomb data-i értéke). A kezelő maga ír és rajzol, ha kell.
@@ -9,6 +9,18 @@ modul('lap-akciok', 7);
 const LAP_NELKUL = new Set(['signIn', 'signOut', 'reload', 'infoClose', 'fiok', 'megj', 'keresDob', 'keresElvet']);
 // a visszakapható spell slot választója a Harc fülön (Harness Divine Power után): {id: lap, i: erőforrás, max: legmagasabb slotszint} | null
 let slotValaszt = null;
+let helyValaszt = null;  // gyűrűcsere: {id, i, targy, k, nev, utk, utkNev} – melyik felszerelt tárgyat cserélje (lap-rajz.js helyCsereSor)
+// a nyitott választó még érvényes-e: ugyanazok a tárgyak ugyanott (törlés vagy távoli lapfrissítés után az indexek eltolódhatnak) – különben null
+function helyValasztEl(s) {
+  const v = helyValaszt, it = v && s?.inventory[v.i];
+  if (!v || v.id !== view.id || it?.name !== v.targy) return null;
+  return v.utk.every((k, j) => s.inventory[k]?.name === v.utkNev[j] && s.inventory[k].equipped && H.helyOf(s.inventory[k], RB())?.k === v.k) ? v : null;
+}
+// csere egy testhelyen: az i. tárgy felkerül, a le listában lévők lekerülnek
+function helyCsereIr(s, i, le) {
+  const inventory = s.inventory.map((it, k) => k === i ? {...it, equipped: true} : le.includes(k) ? {...it, equipped: false} : it);
+  patch(invPatch(s, inventory, inventory[i]));
+}
 // a varázslatok kerete (TERV-oldalpanel-bekeszites.md, 2. lépés): ha a változás után több lenne bekészítve / ismert / cantrip, mint amennyi jár, rákérdez (nem tilt)
 const KERET_HU = {prep: 'bekészítve', known: 'ismert varázslat', cantrip: 'cantrip'};
 function keretRendben(s, ujSpells, mit) {
@@ -95,6 +107,10 @@ const LAP_AKCIOK = {
     else render(true);
   },
   slotMostNem() { slotValaszt = null; render(true); },
+  // gyűrűcsere (helyCsereSor): a választott tárgy lekerül, az új felkerül; mind viselem = a DM engedélyével; Mégse = nem változik
+  helyCsere(el, s, i) { const k = +el.dataset.k, v = helyValasztEl(s); helyValaszt = null; if (v && v.i === i && v.utk.includes(k)) helyCsereIr(s, i, [k]); else render(true); },
+  helyMindketto(el, s, i) { const v = helyValasztEl(s); helyValaszt = null; if (!v || v.i !== i) return render(true); const inventory = s.inventory.map((it, k) => k === i ? {...it, equipped: true} : it); patch(invPatch(s, inventory, inventory[i])); },
+  helyMegse() { helyValaszt = null; render(true); },
   slot(el, s) { const l = +el.dataset.l, used = [...s.spellcasting.used]; used[l] = pipToggle(used[l], +el.dataset.j); patch({spellcasting: {...s.spellcasting, used}}); },
   pact(el, s) { patch({spellcasting: {...s.spellcasting, pact: {...s.spellcasting.pact, used: pipToggle(s.spellcasting.pact.used, +el.dataset.j)}}}); },
   condRm(el, s, i) {
@@ -115,7 +131,7 @@ const LAP_AKCIOK = {
     if (keretRendben(s, uj, l ? 'prep' : 'cantrip') && keretRendben(s, uj, 'known')) patch({spells: uj});
   },
   qty(el, s, i) { patch({inventory: s.inventory.map((it, k) => k === i ? {...it, qty: Math.max(0, it.qty + +el.dataset.d)} : it)}); },
-  itemRm(el, s, i) { if (confirm(`Eltávolítod: ${s.inventory[i].name}?`)) patch(invPatch(s, s.inventory.filter((_, k) => k !== i), s.inventory[i])); },
+  itemRm(el, s, i) { helyValaszt = null; if (confirm(`Eltávolítod: ${s.inventory[i].name}?`)) patch(invPatch(s, s.inventory.filter((_, k) => k !== i), s.inventory[i])); },
   castOpen(el, s, i) { castOpen = castOpen === i ? null : i; render(true); },
   cast(el, s, i) {
     const sp = s.spells[i], how = el.dataset.how, sc = s.spellcasting;
@@ -257,7 +273,19 @@ function akciokEsemenyek() {
     else if (t.id === 'exh') patch({exhaustion: +t.value});
     else if (t.id === 'spellMine') { searchQ.all = !t.checked; spellResults(s); }
     else if (act === 'prep') { const uj = s.spells.map((sp, k) => k === i ? {...sp, prepared: t.checked} : sp); if (t.checked && !keretRendben(s, uj, 'prep')) { t.checked = false; return; } patch({spells: uj}); }
-    else if (act === 'equip') setItem({equipped: t.checked});
+    else if (act === 'equip') {
+      const {hely, utk} = t.checked ? H.helyUtkozes(s, RB(), i) : {utk: []};
+      helyValaszt = null;
+      if (!utk.length) { setItem({equipped: t.checked}); return; }
+      // egy helyen több tárgy (DMG: egy köpeny, egy fejfedő…): csere, vagy a DM engedélyével mindkettő
+      t.checked = false;
+      // több helyes tárgynál (gyűrű): a tárgy alatt választ, melyiket cseréli (helyCsere / helyMindketto / helyMegse)
+      if (hely.max > 1) { helyValaszt = {id: view.id, i, targy: s.inventory[i].name, k: hely.k, nev: hely.nev, utk, utkNev: utk.map(x => s.inventory[x].name)}; render(true); return; }
+      const nevek = utk.map(x => s.inventory[x].name).join(', ');
+      if (confirm(`Már van rajtad ${hely.nev}: ${nevek}. Lecseréled erre: ${s.inventory[i].name}?\n\nOK = csere (${nevek} lekerül) · Mégse = további lehetőség`)) helyCsereIr(s, i, utk);
+      else if (confirm(`Mégis mindkettőt viseled? Ez a szabály szerint nem jár, csak a DM engedélyével.\n\nOK = mindkettő felszerelve · Mégse = nem változik`)) setItem({equipped: true});
+    }
+    else if (act === 'itemHely') { const {hely, ...it} = s.inventory[i], uj = t.value ? {...it, hely: t.value} : it; patch(invPatch(s, s.inventory.map((x, k) => k === i ? uj : x), uj)); }
     else if (act === 'attune') {
       if (t.checked && H.attuned(s) >= 3 && !confirm('Már 3 tárgyra vagy hangolva (ez a maximum). Mégis bejelölöd?')) { t.checked = false; return; }
       setItem({attuned: t.checked});

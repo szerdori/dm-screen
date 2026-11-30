@@ -522,3 +522,69 @@ describe('Telefonos karakterlap (karakter.html)', () => {
     eq(seen.size, 6);
   });
 });
+
+describe('Telefonos lap: testhelyek (egy köpeny, egy fejfedő…; 2026-11-30)', () => {
+  const cloaks = () => ({inventory: [{name: 'Cloak of Protection', qty: 1, equipped: true}, {name: 'Cloak of Elvenkind', qty: 1}, {name: 'Ring of Warmth', qty: 1, equipped: true}, {name: 'Ring of Swimming', qty: 1, equipped: true}, {name: 'Ring of Jumping', qty: 1}]});
+  const box = i => kq(`[data-act="equip"][data-i="${i}"]`), worn = () => lastUpdate().inventory.map(i => i.equipped);
+  ktest('második köpeny: OK = csere (a régi lekerül), a hely a sorban látszik', () => {
+    openSheet(cloaks()); kclick('[data-tab="fel"]');
+    let kerdes = ''; K.confirm = q => { kerdes = q; return true; };
+    kset(box(1), true);
+    has(kerdes, 'Már van rajtad köpeny: Cloak of Protection'); has(kerdes, 'Lecseréled erre: Cloak of Elvenkind');
+    eq(worn(), [false, true, true, true, false]);
+    has(ktext(), 'felszerelve (köpeny)'); ok(!kq('.helywarn'), 'nincs ütközés');
+  });
+  ktest('Mégse, majd OK = mindkettő (a DM engedélyével), és ⚠ sor; Mégse, Mégse = nem változik', () => {
+    openSheet(cloaks()); kclick('[data-tab="fel"]');
+    const valasz = [false, false]; K.confirm = () => valasz.shift();
+    kset(box(1), true); ok(!box(1).checked, 'nem változott'); ok(!klog.some(l => l[0] === 'update'), 'nem írt');
+    valasz.push(false, true); kset(box(1), true);
+    eq(worn(), [true, true, true, true, false]);
+    has(kq('.helywarn').textContent, 'Egyszerre 2 köpeny van felszerelve (Cloak of Protection, Cloak of Elvenkind), legfeljebb 1 jár');
+  });
+  ktest('a tárgynév a ⚠ sorban és a „felszerelve (köpeny)” sorban sem fecskendez HTML-t', () => {
+    openSheet({inventory: ['Cloak <img src="x" onerror="1">', 'Cloak " onmouseover="x'].map(name => ({name, qty: 1, equipped: true}))});
+    kclick('[data-tab="fel"]');
+    has(kq('.helywarn').textContent, 'Cloak <img src="x" onerror="1">'); has(ktext(), 'felszerelve (köpeny)');
+    eq([kqa('img[src="x"]').length, kqa('[onmouseover]').length], [0, 0]);
+  });
+  ktest('gyűrű: kettő rendben, a harmadiknál a tárgy alatt választ, melyiket cseréli (Mégse = nem változik); levétel kérdés nélkül', () => {
+    openSheet(cloaks()); kclick('[data-tab="fel"]');
+    K.confirm = () => { throw new Error('gyűrűnél nem confirm'); };
+    kset(box(4), true); ok(!klog.some(l => l[0] === 'update'), 'még nem írt'); ok(!box(4).checked, 'a pipa vár');
+    has(kq('#helyCsere').textContent, 'Már van rajtad 2 gyűrű. Melyiket cseréled erre?');
+    eq(kqa('#helyCsere [data-act="helyCsere"]').map(b => b.textContent), ['Ring of Warmth helyett', 'Ring of Swimming helyett']);
+    kclick('#helyCsere [data-act="helyMegse"]'); ok(!kq('#helyCsere'), 'Mégse: bezárul'); ok(!klog.some(l => l[0] === 'update'), 'Mégse: nem írt');
+    kset(box(4), true); kclick('#helyCsere [data-act="helyCsere"][data-k="3"]');
+    eq(worn(), [true, false, true, false, true], 'a választott (Ring of Swimming) került le'); ok(!kq('#helyCsere'));
+    kset(box(3), false);  // már nincs felszerelve: kérdés nélkül
+    kset(box(3), true); kclick('#helyCsere [data-act="helyMindketto"]');
+    eq(worn(), [true, false, true, true, true], 'mind a 3 (a DM engedélyével)'); has(kq('.helywarn').textContent, '3 gyűrű');
+    kset(box(2), false); eq(worn(), [true, false, false, true, true], 'levétel kérdés nélkül');
+  });
+  ktest('gyűrűválasztó: ha közben eltolódnak a tárgyak (törlés, távoli frissítés), a sor eltűnik, és nem ír rossz tárgyra', () => {
+    openSheet(cloaks()); kclick('[data-tab="fel"]');
+    kset(box(4), true); ok(kq('#helyCsere'), 'nyitva');
+    const n = klog.length;
+    // a DM közben törli az első tárgyat (a köpenyt): minden index eggyel feljebb csúszik
+    K.KApp.setSheets([{...sheetDoc(), id: 'p1', inventory: cloaks().inventory.slice(1)}]);
+    ok(!kq('#helyCsere'), 'a sor eltűnt');
+    K.eval('helyValaszt = {...helyValaszt}');  // a régi (most már hibás) állapottal egy késve érkező koppintás
+    K.eval('LAP_AKCIOK').helyCsere({dataset: {k: '3'}}, K.eval('sheets.get("p1")'), 4);
+    eq(klog.length, n, 'nem írt');
+    ok(!K.eval('helyValaszt'), 'eldobva');
+  });
+  ktest('❗ kétes hely: a több helyre utaló névnél jel és választó; a választás a tárgyon (hely), a jel eltűnik; „– válassz –” visszaállít', () => {
+    openSheet({inventory: [{name: 'Shield Guardian Amulet', qty: 1, equipped: true}, {name: 'Periapt of Health', qty: 1}]});
+    kclick('[data-tab="fel"]');
+    ok(kq('.helyketes'), '❗ jel'); has(kq('.helyketes').textContent, '❗ hely?');
+    const sel = kq('[data-act="itemHely"][data-i="0"]');
+    eq([...sel.options].map(o => o.value), ['', 'pajzs', 'nyak', '-']); eq(sel.value, ''); ok(!kq('[data-act="itemHely"][data-i="1"]'), 'egyértelműnél nincs választó');
+    kset(sel, 'nyak'); eq(lastUpdate().inventory[0].hely, 'nyak'); ok(!kq('.helyketes'), 'a jel eltűnt'); has(ktext(), 'felszerelve (nyakék)');
+    K.confirm = () => true; kset(box(1), true);
+    eq(worn(), [false, true], 'a nyakék helyén ütközött, csere');
+    kset(kq('[data-act="itemHely"][data-i="0"]'), '-'); kset(box(0), true); eq(worn(), [true, true], 'nincs helye: nem ütközik');
+    has(kq('[data-act="itemHely"][data-i="0"] option[value=""]').textContent, 'automatikus'); kset(kq('[data-act="itemHely"][data-i="0"]'), '');
+    ok(!('hely' in lastUpdate().inventory[0]), 'visszaállítva: nincs mező'); ok(kq('.helyketes'), 'a jel visszajött');
+  });
+});

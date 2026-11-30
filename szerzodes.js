@@ -67,7 +67,8 @@ window.Szerzodes = (() => {
   function normInventory(list) {
     return (Array.isArray(list) ? list : []).slice(0, 1000).filter(isObj).map(i => ({
       name: str(i.name), qty: Math.max(0, Math.floor(num(i.qty, 1))), equipped: !!i.equipped, attuned: !!i.attuned,
-      magic: !!i.magic, rarity: str(i.rarity), container: str(i.container), note: str(i.note), ref: str(i.ref)
+      magic: !!i.magic, rarity: str(i.rarity), container: str(i.container), note: str(i.note), ref: str(i.ref),
+      ...(typeof i.hely === 'string' && /^[a-z-]{1,12}$/.test(i.hely) ? {hely: i.hely} : {})
     })).filter(i => i.name);
   }
   function normCreature(c) {
@@ -223,7 +224,7 @@ window.Szerzodes = (() => {
     return 'label';
   }
 
-  if (typeof modul === 'function') modul('szerzodes', 12);
+  if (typeof modul === 'function') modul('szerzodes', 13);
   return {UT, HELYI, MEGJELENITES, CSATORNA, SECTIONS, TEMPLATE, KINDS, SIDES, VIS, ALLAPOTOK, ALAP_BEALLITASOK, str, safeId, blankCreature, splitEntry, normUsed,
     normInventory, normCreature, normCombatant, sanitizeState, normPublicChar, HP_MODOK, hpLathato};
 })();

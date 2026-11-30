@@ -138,7 +138,7 @@ describe('Szerződés (szerzodes.js)', () => {
     eq(kulcsok.filter(k => !nevek.has(k)), [], 'gazdátlan bejegyzés');
     // a mezők (jelölőnégyzet, legördülő, szövegmező) a change-figyelőben, act === '…' alapján
     const valtozas = [...nevek].filter(n => !kulcsok.includes(n)).sort();
-    eq(valtozas, ['attune', 'bBase', 'bBg', 'bRace', 'coin', 'csakBek', 'equip', 'itemCont', 'itemNote', 'lvHp', 'ncEqCat', 'prep', 'todoDone']);
+    eq(valtozas, ['attune', 'bBase', 'bBg', 'bRace', 'coin', 'csakBek', 'equip', 'itemCont', 'itemHely', 'itemNote', 'lvHp', 'ncEqCat', 'prep', 'todoDone']);
     const akciok = await szoveg('js/lap/lap-akciok.js');
     for (const n of valtozas) ok(akciok.includes(`act === '${n}'`), n + ': a change-figyelő kezeli');
     ok(K.eval('LAP_NELKUL').size && [...K.eval('LAP_NELKUL')].every(k => kulcsok.includes(k)), 'a lap nélküli gombok is a táblázatban');
@@ -372,6 +372,14 @@ describe('Szerződés (szerzodes.js)', () => {
     ok(K.eval('normChar') === K.Szerzodes.normPublicChar, 'karakter.html: normChar');
     for (const n of ['normCreature', 'normCombatant', 'sanitizeState', 'normInventory', 'blankCreature', 'splitEntry', 'safeId', 'str', 'TEMPLATE', 'SECTIONS'])
       ok(A(n) === W.Szerzodes[n], 'index.html: ' + n);
+  });
+  test('tárgy testhelye (inventory[].hely, 2026-11-30): a lap a HELYEK kulcsait és a „-”-t tartja meg, a könyvtár a formát; üresen / rosszul nincs mező', () => {
+    const lap = W.Sheet.norm({inventory: [{name: 'A', hely: 'nyak'}, {name: 'B', hely: '-'}, {name: 'C', hely: 'zseb'}, {name: 'D', hely: '<img>'}, {name: 'E', hely: ''}, {name: 'F', hely: {}}]}).inventory;
+    eq(lap.map(i => i.hely ?? null), ['nyak', '-', null, null, null, null]);
+    ok(!('hely' in lap[2]), 'nincs üres mező');
+    const kt = W.Szerzodes.normInventory([{name: 'A', hely: 'kopeny'}, {name: 'B', hely: '<img>'}, {name: 'C', hely: 'x'.repeat(13)}, {name: 'D'}]);
+    eq(kt.map(i => i.hely ?? null), ['kopeny', null, null, null]);
+    eq(W.Sheet.normInventory(W.Szerzodes.normInventory([{name: 'A', hely: 'fej'}]))[0].hely, 'fej', 'a könyvtár ↔ lap útján megmarad');
   });
 });
 

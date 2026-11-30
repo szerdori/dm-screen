@@ -8,7 +8,7 @@ window.Sheet = (() => {
   const ADAT = window.SheetAdat || {};
   const FORMAT = 'dmscreen-karakter';
   // a sheet.js változata: az oldalak ezzel ellenőrzik, hogy nem a böngésző régi, gyorsítótárazott példányát kapták (kozos.js: modul, elteroModulok)
-  const VERSION = 30;
+  const VERSION = 32;
   const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const ABIL_FULL = {str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma'};
   const SKILLS = {acrobatics: 'dex', 'animal-handling': 'wis', arcana: 'int', athletics: 'str', deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha', investigation: 'int', medicine: 'wis', nature: 'int', perception: 'wis', performance: 'cha', persuasion: 'cha', religion: 'int', 'sleight-of-hand': 'dex', stealth: 'dex', survival: 'wis'};
@@ -45,10 +45,13 @@ window.Sheet = (() => {
   const findClass = name => Object.keys(CLASSES).find(k => k.toLowerCase() === String(name || '').trim().toLowerCase());
 
   // ---------- tisztítás: minden bejövő lap (felhő, import, telefon) ezen megy át ----------
+  // a tárgy választott testhelye (inventory[].hely): a HELYEK kulcsai (lent) vagy '-' = nincs helye
+  const HELY_KULCS = ['pancel', 'pajzs', 'gyuru', 'kopeny', 'fej', 'lab', 'kez', 'kar', 'nyak', 'ov', '-'];
   function normInventory(list) {
     return arr(list, 1000).filter(isObj).map(i => ({
       name: str(i.name, 200).trim(), qty: int(i.qty, 1, 0, 99999), equipped: !!i.equipped, attuned: !!i.attuned,
-      magic: !!i.magic, rarity: str(i.rarity, 40), container: str(i.container, 200), note: str(i.note, 2000), ref: str(i.ref, 200)
+      magic: !!i.magic, rarity: str(i.rarity, 40), container: str(i.container, 200), note: str(i.note, 2000), ref: str(i.ref, 200),
+      ...(HELY_KULCS.includes(i.hely) ? {hely: i.hely} : {})
     })).filter(i => i.name);
   }
   const named = (list, max, f) => arr(list, max).filter(isObj).map(f).filter(x => x.name);
@@ -359,6 +362,56 @@ window.Sheet = (() => {
     return Object.entries(out).map(([die, max]) => ({die: +die, max, used: Math.min(max, s.hitDiceUsed[die] || 0)})).sort((a, b) => b.die - a.die);
   }
   const attuned = s => s.inventory.filter(i => i.attuned).length;
+  // testhelyek: a DMG 2014 „Wearing and Wielding Items” része (páncél, fejfedő, köpeny, lábbeli, kesztyű, karvédő: egyszerre egy) + pajzs;
+  // a nyakék, az öv (1) és a gyűrű (2) a felhasználó döntése (2026-11-30), nem a DMG-é.
+  // Páncél / pajzs / gyűrű a szabálykönyvi típuskódból, a többi (wondrous item) a nevéből; amit nem ismer fel, arra nincs korlát.
+  // A telefonos lap és a DM Screen is ezt kérdezi, hogy a kettő ugyanazt mutassa.
+  const HELYEK = [
+    {k: 'pancel', nev: 'páncél', max: 1, tc: ['LA', 'MA', 'HA'], re: /\b(armor|mail|plate|breastplate|hide)\b/i},
+    {k: 'pajzs', nev: 'pajzs', max: 1, tc: ['S'], re: /\bshield\b/i},
+    {k: 'gyuru', nev: 'gyűrű', max: 2, tc: ['RG'], re: /\bring\b/i},
+    {k: 'kopeny', nev: 'köpeny', max: 1, re: /\b(cloak|cape|mantle)\b/i},
+    {k: 'fej', nev: 'fejfedő', max: 1, re: /\b(helm|helmet|hat|circlet|headband|crown|diadem|cap)\b/i},
+    {k: 'lab', nev: 'lábbeli', max: 1, re: /\b(boots|slippers|sandals|shoes)\b/i},
+    {k: 'kez', nev: 'kesztyű', max: 1, re: /\b(gloves|gauntlets)\b/i},
+    {k: 'kar', nev: 'karvédő', max: 1, re: /\bbracers\b/i},
+    {k: 'nyak', nev: 'nyakék', max: 1, re: /\b(amulet|necklace|periapt|medallion)\b/i},
+    {k: 'ov', nev: 'öv', max: 1, re: /\b(belt|girdle)\b/i}
+  ];
+  // SCF: arcane focus / holy symbol (Amulet, Emblem) – nem nyakék
+  const NINCS_HELY_TC = ['M', 'R', 'A', 'AF', 'P', 'SC', 'SCF', 'WD', 'RD', 'G', 'AT', 'INS', 'GS', 'T', 'TAH', 'TG', 'MNT', 'VEH', 'SHP', 'FD', 'TB', '$'];
+  // a szóba jöhető helyek: a típuskódból egy (vagy semmi), különben a névből akár több (pl. „Shield … Amulet”)
+  function helyJeloltek(it, r = null) {
+    const tc = r?.tc || '';
+    const h = tc && HELYEK.find(x => x.tc?.includes(tc));
+    if (h) return [h];
+    if (NINCS_HELY_TC.includes(tc)) return [];  // fegyver, lőszer, ital, tekercs, pálca…; más (vagy hiányzó) kódnál a név dönt
+    const n = String(r?.n || it?.name || ''), m = HELYEK.filter(x => x.re.test(n));
+    return m[0]?.k === 'pancel' ? [m[0]] : m;  // a Ring Mail / Plate páncél, nem kétes
+  }
+  // a tárgy helye: {k, nev, max} vagy null; a játékos választása (it.hely) dönt, különben az első jelölt.
+  // r = a szabálykönyvi tárgy (ha van): a típuskódja előbb dönt, mint a név
+  function targyHely(it, r = null) {
+    if (it?.hely) return it.hely === '-' ? null : HELYEK.find(x => x.k === it.hely) || null;
+    return helyJeloltek(it, r)[0] || null;
+  }
+  // ❗ a lapon: a neve több helyre utal, és a játékos még nem választott
+  const helyKetes = (it, r = null) => !it?.hely && helyJeloltek(it, r).length > 1;
+  const helyOf = (it, rb) => targyHely(it, rb ? byRef(allItems(rb), it.ref, it.name) : null);
+  // ha az i. tárgyat felszereli: a vele egy helyen viselt többi tárgy indexe, ha a hely így túltelne (különben üres)
+  function helyUtkozes(s, rb, i) {
+    const h = helyOf(s.inventory[i], rb);
+    if (!h) return {hely: null, utk: []};
+    const tobbi = s.inventory.map((it, k) => [it, k]).filter(([it, k]) => k !== i && it.equipped && helyOf(it, rb)?.k === h.k).map(([, k]) => k);
+    return {hely: h, utk: tobbi.length >= h.max ? tobbi : []};
+  }
+  // a túltelt helyek a mostani állapotban: [{hely, targyak: [név]}] – a ⚠ sorhoz (lap) és a DM kártyájához
+  function helyTultelt(s, rb) {
+    const by = {};
+    for (const it of s.inventory) if (it.equipped) { const h = helyOf(it, rb); if (h) (by[h.k] = by[h.k] || {hely: h, targyak: []}).targyak.push(it.name); }
+    return Object.values(by).filter(x => x.targyak.length > x.hely.max);
+  }
+  const helyTulteltSzoveg = (s, rb) => helyTultelt(s, rb).map(x => `${x.targyak.length} ${x.hely.nev} (${x.targyak.join(', ')}; legfeljebb ${x.hely.max})`).join(' · ');
   const hpStatus = (cur, max) => cur <= 0 ? 'down' : cur <= max / 2 ? 'bloodied' : cur < max ? 'hurt' : 'healthy';
 
   // PHB 2014 spell slot tábla (full caster / multiclass caster level szerint) és Warlock Pact Magic
@@ -2004,7 +2057,7 @@ window.Sheet = (() => {
 
   return {FORMAT, VERSION, ABIL, ABIL_FULL, SKILLS, skillLabel, SKILL_INFO, CONDITIONS, COINS, RESETS, CLASSES, EMAIL_RE, TEMPLATE, ORD,
     num, str, isObj, mod, sgn, safeUrl, propOf, norm, normHist, normInventory, findClass, level, pb, saveBonus, skillProfOf, skillBonus, passive, initiative,
-    spellAbility, spellDc, spellAtk, spellCasts, varazslatKeret, spellSave, spellCastOf, cantripKocka, cantripDarab, spellDmgBonus, spellBonuszok, spellGyogyit, condLeiras, COND_INFO, resLeiras, resKapcsolt, attacksPerAction, classLabel, hitDice, attuned, hpStatus, slotsFor, shortRest, longRest, damage, heal,
+    spellAbility, spellDc, spellAtk, spellCasts, varazslatKeret, spellSave, spellCastOf, cantripKocka, cantripDarab, spellDmgBonus, spellBonuszok, spellGyogyit, condLeiras, COND_INFO, resLeiras, resKapcsolt, attacksPerAction, classLabel, hitDice, attuned, HELYEK, helyJeloltek, targyHely, helyKetes, helyOf, helyUtkozes, helyTultelt, helyTulteltSzoveg, hpStatus, slotsFor, shortRest, longRest, damage, heal,
     FEATURE_FX, TCE_FX, TCE_CSERE, TCE_LISTA, tceKey, tceIgen, spellOnList, classInfo, calc, CALC_LEPESEK, featOk, mcCheck, materialize, ovEdits, refName, maxSpellLevel, adoptSpells, spellKept, SPELL_KINDS, stableJson, levelUpBuild, levelUpPlan, levelUpApply, restorePatch, HIST_MAX, ROLLS_MAX, normRoll, DMG_TYPES, DMG_KINDS, dmgType, termeszetesFegyver, tavolsagiFegyver, fegyverFajta, REQ_TTL_MS, normRollReq, reqAktiv, reqRoll, backupPatch, backupAllowed, exportLap, exportNev, torlesPatch, todoInfo, freeInfo, MEZO_INFO,
     NC_METHODS, NC_ARRAY, NC_BUY_POINTS, NC_BUY_COST, ncBlank, ncRoll, ncPool, ncBaseFromPick, ncBuyLeft, ncAbilityProblem, ncSetClass, ncPlan, SE_CAT_HU, normSeEq, seCatItems, seRows, seJartas, seHiany, seCsomag, seLeltar, seErmek, seMod, seAr, seBolt, seAranyDob, seKosar, seEredmeny,
     abBonusOf, raceAb, swapRaceAb, addAb, EFFECTS, INCAP, effectOf, effects, rollFx, dropConc,

@@ -80,7 +80,12 @@ function lapJelveny(id) {
   const k = lapAllapot(id), [cim, tip] = LAP_JELVENY[k], gazda = SHEETS[id]?.deleted?.owner;
   // ⚠ ha több varázslat van bekészítve / ismert / cantrip, mint amennyi jár (TERV-oldalpanel-bekeszites.md, 2. lépés)
   const s = SHEETS[id], tul = s && !s.deleted ? Sheet.varazslatKeret(s).flatMap(x => x.tul.map(t => `${x.cls}: ${VARAZS_TUL_HU[t.mit]} ${t.n} / ${t.max}`)) : [];
-  return `<span class="lapjel" data-lapjel="${k}" title="${esc(tip)}">${esc(cim)}${gazda ? ` (${esc(gazda)})` : ''}</span>${tul.length ? ` <span class="lapjel" data-varazstul="1" title="${esc('Több varázslat, mint amennyi jár – ' + tul.join('; '))}">⚠ varázslatok</span>` : ''}`;
+  return `<span class="lapjel" data-lapjel="${k}" title="${esc(tip)}">${esc(cim)}${gazda ? ` (${esc(gazda)})` : ''}</span>${tul.length ? ` <span class="lapjel" data-varazstul="1" title="${esc('Több varázslat, mint amennyi jár – ' + tul.join('; '))}">⚠ varázslatok</span>` : ''}${s && !s.deleted ? helyJelveny(s) : ''}`;
+}
+// ⚠ ha egy testhelyen több tárgy van felszerelve, mint amennyi jár: ugyanabból a lapból és függvényből, mint a telefonos lap ⚠ sora
+function helyJelveny(s) {
+  const sz = Sheet.helyTulteltSzoveg(s, betoltottSzabalykonyv());
+  return sz ? ` <span class="lapjel" data-helytul="1" title="${esc('Egy helyen több felszerelt tárgy, mint amennyi jár – ' + sz)}">⚠ felszerelés</span>` : '';
 }
 const VARAZS_TUL_HU = {prep: 'bekészítve', known: 'ismert', cantrip: 'cantrip'};
 // szintlépés-engedély egy lappal rendelkező játékosnak: ⬆ = +1 szint, ✕ = visszavonás; a felirat mutatja, hányadik szintre vár
@@ -137,7 +142,8 @@ function partyHtml() {
   const skills = `<table class="ptable"><tr><th class="sortable" data-sort="s" data-col="skill">Skill${sortArrow('s', 'skill')}</th>${head}<th>${ss.col ? '<button class="small" data-act="partySortReset" title="Vissza a képességek szerinti sorrendhez">alap sorrend</button>' : ''}</th></tr>${rows}</table>
     <p class="hint">● jártas · ◆ expertise · ½ fél jártasság (Jack of All Trades) · aranyszínű = a csapat legjobbja · a fejlécre kattintva rendezhető (▼ csökkenő, ▲ növekvő) · a skill nevére kattintva a leírása</p>`;
   // karakterkártyák
-  const item = i => `<li data-item="${esc((i.name + ' ' + i.note + ' ' + i.container).toLowerCase())}"><span class="${i.magic ? 'mag' : ''}" title="${esc(i.rarity)}">${i.qty !== 1 ? esc(i.qty) + '× ' : ''}${esc(i.name)}</span>${i.attuned ? '<span class="flag">✦ hangolva</span>' : i.equipped ? '<span class="flag">viselve</span>' : ''}${i.note ? `<br><span class="note">${esc(i.note)}</span>` : ''}</li>`;
+  const hely = i => { const h = i.equipped && Sheet.helyOf(i, betoltottSzabalykonyv()); return h ? ` (${h.nev})` : ''; };
+  const item = i => `<li data-item="${esc((i.name + ' ' + i.note + ' ' + i.container).toLowerCase())}"><span class="${i.magic ? 'mag' : ''}" title="${esc(i.rarity)}">${i.qty !== 1 ? esc(i.qty) + '× ' : ''}${esc(i.name)}</span>${i.attuned ? '<span class="flag">✦ hangolva</span>' : i.equipped ? `<span class="flag">viselve${esc(hely(i))}</span>` : ''}${i.note ? `<br><span class="note">${esc(i.note)}</span>` : ''}</li>`;
   const card = c => {
     const main = c.inventory.filter(i => !i.container).sort((a, b) => (b.attuned - a.attuned) || (b.equipped - a.equipped) || (b.magic - a.magic));
     const groups = [...new Set(c.inventory.filter(i => i.container).map(i => i.container))];

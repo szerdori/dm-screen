@@ -202,6 +202,35 @@ describe('Karakterlap a DM Screenben (szinkron, import, mentés)', () => {
     W.eval(`SHEETS.p1 = Sheet.norm({...SHEETS.p1, spells: [{name: 'Bless', level: 1, prepared: true}]})`);
     ok(!W.lapJelveny('p1').includes('⚠ varázslatok'), 'kereten belül nincs');
   });
+  test('testhelyek a DM Screenben: a lap felszerelése a könyvtárba és a Csapat kártyájára megy, a ⚠ felszerelés ugyanabból a függvényből, mint a telefon ⚠ sora', async () => {
+    const inventory = [{name: 'Cloak of Protection', qty: 1, equipped: true}, {name: 'Cloak of Elvenkind', qty: 1, equipped: true}, {name: 'Hat of Disguise', qty: 1, equipped: true}];
+    await loadWith({'sheets/p1': sheetDoc({inventory})});
+    eq(lib().inventory.map(i => [i.name, i.equipped]), inventory.map(i => [i.name, true]), 'a lap felszerelése a könyvtárban');
+    const j = W.lapJelveny('p1');
+    has(j, '⚠ felszerelés'); has(j, W.Sheet.helyTulteltSzoveg(W.eval('SHEETS.p1'), null)); has(j, '2 köpeny (Cloak of Protection, Cloak of Elvenkind; legfeljebb 1)');
+    W.openParty();
+    const kartya = $('[data-pcard="p1"]').textContent;
+    has(kartya, 'Cloak of Elvenkindviselve (köpeny)'); has(kartya, 'Hat of Disguiseviselve (fejfedő)'); has(kartya, '⚠ felszerelés');
+    W.closeModal?.();
+    W.eval(`SHEETS.p1 = Sheet.norm({...SHEETS.p1, inventory: SHEETS.p1.inventory.map((it, i) => ({...it, equipped: i !== 1}))})`);
+    ok(!W.lapJelveny('p1').includes('⚠ felszerelés'), 'egy köpennyel nincs');
+  });
+  test('testhelyek: a lapon választott hely (hely) a könyvtárba megy, a DM kártyája is aszerint írja; a DM szerkesztője megtartja', async () => {
+    const inventory = [{name: 'Shield Guardian Amulet', qty: 1, equipped: true, hely: 'nyak'}, {name: 'Shield', qty: 1, equipped: true}];
+    await loadWith({'sheets/p1': sheetDoc({inventory})});
+    eq(lib().inventory[0].hely, 'nyak', 'a könyvtárban');
+    ok(!W.lapJelveny('p1').includes('⚠ felszerelés'), 'a nyakék nem ütközik a pajzzsal');
+    W.openParty(); has($('[data-pcard="p1"]').textContent, 'Shield Guardian Amuletviselve (nyakék)'); W.closeModal?.();
+    eq(W.textToInventory('Shield Guardian Amulet\nShield', lib().inventory)[0].hely, 'nyak', 'a szöveges szerkesztő nem veszíti el');
+  });
+  test('testhelyek: a tárgynév a ⚠ felszerelés jelvényben és a „viselve (köpeny)” sorban sem fecskendez HTML-t', async () => {
+    const rossz = ['Cloak <img src="x" onerror="1">', 'Cloak " onmouseover="x'];
+    await loadWith({'sheets/p1': sheetDoc({inventory: rossz.map(name => ({name, qty: 1, equipped: true}))})});
+    has(W.lapJelveny('p1'), '⚠ felszerelés');
+    W.openParty(); has($('[data-pcard="p1"]').textContent, 'viselve (köpeny)');
+    assertNoXss();
+    W.closeModal?.();
+  });
   test('＋ Inspiration a Csapat nézetben (TERV-fejlesztesek-2026-11-21.md, 7. lépés): elhasználtat visszaad, hiányzót felvesz, megvan: csak jelzi; a lapra ír', async () => {
     const f = await loadWith({'sheets/p1': sheetDoc({resources: [{name: 'Inspiration', max: 1, used: 1, reset: 'level'}, {name: 'Ki', max: 2, used: 1, reset: 'short'}]})});
     W.setPartyMember('p1', true); W.openParty();

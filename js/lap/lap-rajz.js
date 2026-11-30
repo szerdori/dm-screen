@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-rajz, a karakter.html része): a szabálykönyv segédei és a lap rajzolása (fülek)
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-rajz', N) és a karakter.html-ben a lap-rajz.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-rajz', 9);
+modul('lap-rajz', 10);
 
 // ---------- szabálykönyv ----------
 const RB = () => rbInfo?.rb || null;
@@ -235,24 +235,37 @@ function spellResults(s) {
     ${s.spells.some(x => x.name === sp.n) ? '<span class="hint">✓ megvan</span>' : `<button class="small" data-act="spellAdd" data-ref="${esc(H.refOf(sp))}">＋</button>`}</div>`).join('')
     || (q.trim() ? `<p class="hint">Nincs találat${mine && cls.length ? ' az osztályaid listáján (vedd ki a pipát a teljes listához)' : ''}.</p>` : '');
 }
+// egy testhelyen több felszerelt tárgy, mint amennyi jár (Sheet.helyTultelt; a DM kártyája ugyanezt mutatja)
+const helyFigyelmeztetes = s => H.helyTultelt(s, RB()).map(x => `<p class="warn helywarn">⚠ Egyszerre ${esc(x.targyak.length)} ${esc(x.hely.nev)} van felszerelve (${esc(x.targyak.join(', '))}), legfeljebb ${esc(x.hely.max)} jár – a DM engedélyével rendben, különben vegyél le egyet.</p>`).join('');
+// több helyes tárgynál (gyűrű, 2): melyiket cserélje – a felszerelve pipa után nyílik (LAP_AKCIOK.helyCsere / helyMindketto / helyMegse)
+function helyCsereSor(s, v) {
+  return `<div class="row castpick" id="helyCsere"><span class="hint">Már van rajtad ${esc(v.utk.length)} ${esc(v.nev)}. Melyiket cseréled erre?</span>
+    ${v.utk.map(k => `<button class="small" data-act="helyCsere" data-i="${v.i}" data-k="${k}">${esc(s.inventory[k]?.name || '')} helyett</button>`).join('')}
+    <button class="small" data-act="helyMindketto" data-i="${v.i}" title="A szabály szerint nem jár, csak a DM engedélyével">Mind viselem (DM engedélyével)</button><button class="small" data-act="helyMegse">Mégse</button></div>`;
+}
 function tabFel(s, ed) {
   const dis = ed ? '' : 'disabled';
   const groups = {};
   s.inventory.forEach((it, i) => (groups[it.container] = groups[it.container] || []).push([it, i]));
   const row = ([it, i]) => {
-    const r = rbItem(it);
-    const sum = `<span class="nm"><b>${it.qty !== 1 ? esc(it.qty) + '× ' : ''}${esc(it.name)}</b><small>${esc([it.equipped ? 'felszerelve' : '', it.attuned ? 'hangolva' : '', it.rarity, it.note].filter(Boolean).join(' · '))}</small></span>
+    const r = rbItem(it), hely = it.equipped && H.targyHely(it, r || null), jeloltek = H.helyJeloltek(it, r || null), ketes = H.helyKetes(it, r || null);
+    const sum = `<span class="nm"><b>${it.qty !== 1 ? esc(it.qty) + '× ' : ''}${esc(it.name)}</b>${ketes ? ` <span class="helyketes" title="${esc('A neve több helyre is utalhat (' + jeloltek.map(h => h.nev).join(' / ') + ') – a tárgy alatt válaszd ki, hová kerül')}">❗ hely?</span>` : ''}<small>${esc([it.equipped ? 'felszerelve' + (hely ? ' (' + hely.nev + ')' : '') : '', it.attuned ? 'hangolva' : '', it.rarity, it.note].filter(Boolean).join(' · '))}</small></span>
       ${r?.dmg && diceOf(r.dmg) ? dmgBtn(diceOf(r.dmg), it.name, '', H.dmgType(r.dmg) ? {dt: H.dmgType(r.dmg), dk: /ranged/i.test(r.ty || '') ? 'rw' : 'mw'} : {}) : ''}`;
     return det('it:' + i + ':' + it.name, sum, `${r ? `<div class="hint" style="margin-top:6px">${esc(H.itemLine(r))}</div>${r.tx ? `<div class="tx">${esc(r.tx)}</div>` : ''}` : ''}
       ${ed ? `<div class="row" style="margin-top:8px"><button class="small" data-act="qty" data-i="${i}" data-d="-1">−</button><b>${esc(it.qty)}</b><button class="small" data-act="qty" data-i="${i}" data-d="1">＋</button>
         <label class="hint"><input type="checkbox" data-act="equip" data-i="${i}" ${it.equipped ? 'checked' : ''}> felszerelve</label>
         <label class="hint"><input type="checkbox" data-act="attune" data-i="${i}" ${it.attuned ? 'checked' : ''}> hangolva</label>
         <span class="grow"></span><button class="small" data-act="itemRm" data-i="${i}">🗑</button></div>
+        ${helyValasztEl(s)?.i === i ? helyCsereSor(s, helyValaszt) : ''}
+        ${jeloltek.length > 1 || it.hely ? `<div class="row" style="margin-top:6px"><label class="hint">${ketes ? '❗ ' : ''}Hová kerül?</label><select data-act="itemHely" data-i="${i}">
+          <option value="" ${it.hely ? '' : 'selected'}>${ketes ? '– válassz –' : 'automatikus (a név alapján)'}</option>${[...new Set([...jeloltek.map(h => h.k), ...(it.hely && it.hely !== '-' ? [it.hely] : [])])].map(k => H.HELYEK.find(h => h.k === k)).filter(Boolean).map(h => `<option value="${h.k}" ${it.hely === h.k ? 'selected' : ''}>${esc(h.nev)}</option>`).join('')}
+          <option value="-" ${it.hely === '-' ? 'selected' : ''}>nincs helye (nem korlátozott)</option></select></div>` : ''}
         <div class="row" style="margin-top:6px"><input class="grow" data-act="itemNote" data-i="${i}" value="${esc(it.note)}" placeholder="Jegyzet"><input data-act="itemCont" data-i="${i}" value="${esc(it.container)}" placeholder="Tároló (pl. Backpack)" style="width:40%"></div>` : ''}`);
   };
   const keys = Object.keys(groups).sort((a, b) => (a ? 1 : 0) - (b ? 1 : 0) || a.localeCompare(b));
   return `<h3>Pénz</h3><div class="row">${H.COINS.map(k => `<label class="hint" style="display:flex;flex-direction:column;align-items:center;flex:1">${k}<input type="number" min="0" inputmode="numeric" data-act="coin" data-coin="${k}" value="${esc(s.currency[k])}" ${dis} style="width:100%;text-align:center"></label>`).join('')}</div>
     <h3>Felszerelés <span class="hint">(hangolva: ${H.attuned(s)} / 3)</span></h3>
+    ${helyFigyelmeztetes(s)}
     ${keys.map(k => `${k ? `<h3 class="sub2">${esc(k)}</h3>` : ''}<div class="list">${groups[k].map(row).join('')}</div>`).join('') || '<p class="hint">Üres.</p>'}
     ${ed ? `<h3>＋ Tárgy hozzáadása</h3>${rbNote()}
       ${RB() ? '<input id="itemQ" style="width:100%" placeholder="Keresés: pl. rope, potion of healing, +1 longsword…" autocomplete="off"><div class="list" id="itemRes" style="margin-top:6px"></div>' : ''}
