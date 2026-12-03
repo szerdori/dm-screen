@@ -1,7 +1,7 @@
 // Mentés és betöltés (logika, DOM nélkül): változott dokumentumok írása a Tar-on át, helyi másolat, mentésfájl, napi felhős mentések, mentett encounterek.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('mentes', N) és az index.html-ben a mentes.js?v=N és a VART_MODULOK.
 'use strict';
-modul('mentes', 4);
+modul('mentes', 5);
 
 // ---------- mentés: Firebase (Firestore), plusz másolat a böngészőben ----------
 // A felhőbe a Tar (js/adat/tar.js) ír: állapot (encounter + beállítások), könyvtár, mentett encounterek, és a játékos appnak
@@ -64,10 +64,24 @@ async function doSave() {
   }
 }
 function applyLoaded(d) { S = sanitizeState({...S, ...d}, S.settings); }
+// ---------- a csapat közös készlete a mentésekben (TERV-kozos-keszlet.md): a lapokkal együtt, hogy visszaállításkor egyezzenek ----------
+// a mentésbe: a készlet (üresen is); undefined, ha nincs felhő vagy nem olvasható (pl. a konzolban még a régi szabályok) – a mentés ettől még elkészül
+async function keszletMentesbe() {
+  if (!Tar.kapcsolva()) return undefined;
+  try { return Sheet.normStash(await Tar.keszlet.olvas()); }
+  catch (e) { Ertesito.naplo(`⚠ A közös készlet kimaradt a mentésből (${esc(e.code || e.message)}).`, 'warn'); return undefined; }
+}
+// visszaállítás: készlet nélküli (régebbi) mentés a mostani készlethez nem nyúl
+async function keszletVissza(stash) {
+  if (!isObj(stash) || !Tar.kapcsolva()) return;
+  try { await Tar.keszlet.ir({...Sheet.normStash(stash), updatedAt: new Date().toISOString()}); }
+  catch (e) { Ertesito.naplo(`⚠ A közös készlet visszaállítása nem sikerült (${esc(e.code || e.message)}).`, 'warn'); }
+}
 // teljes mentésfájl visszatöltése (Menü → Importálás)
 function importBackup(obj) {
   if (!isObj(obj) || !Array.isArray(obj.library) || !isObj(obj.enc)) throw new Error('Ez nem teljes DM Screen mentés');
   applyLoaded(obj); restoreSheets(obj.sheets); selected = null;
+  keszletVissza(obj.stash);
   save();
 }
 function loadLocal() {
@@ -111,9 +125,12 @@ let backupWarn = '';
 const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const hasData = () => S.library.length || S.enc.list.length || S.saved.length;
 async function backupIndex() { const d = await Tar.mentesek.tartalom(); return Array.isArray(d?.items) ? d.items : []; }
+let keszletKimaradt = false;  // a legutóbbi felhős mentésbe nem került be a készlet (nem volt olvasható)
 async function addBackup(id, note, idx) {
   idx = idx || await backupIndex();
-  const data = JSON.stringify({library: S.library, saved: S.saved, enc: S.enc, settings: S.settings, sheets: sheetList()});
+  const stash = await keszletMentesbe();
+  keszletKimaradt = !stash;
+  const data = JSON.stringify({library: S.library, saved: S.saved, enc: S.enc, settings: S.settings, sheets: sheetList(), stash});
   if (data.length > BACKUP_MAX) { backupWarn = 'A felhős biztonsági mentés kimaradt, mert túl nagy az adat (valószínűleg sok feltöltött portré). Mentsd fájlba rendszeresen!'; return false; }
   await Tar.mentesek.ir(id, data);
   idx = [{id, note, createdAt: new Date().toISOString(), library: S.library.length, saved: S.saved.length}, ...idx.filter(b => b.id !== id)]
@@ -137,5 +154,8 @@ async function restoreBackup(id) {
   const parsed = JSON.parse(doc.data);
   await addBackup(timeStamp() + '-elotte', 'visszaállítás előtt');  // a mostani állapotot is megőrizzük
   applyLoaded(parsed); restoreSheets(parsed.sheets); selected = null;
-  save();
+  save();  // előbb a lapok és a könyvtár: a készlet írása a szerver nyugtázásáig vár
+  // a mostani készletről nem készült másolat: nem írjuk felül
+  if (keszletKimaradt && isObj(parsed.stash)) Ertesito.naplo('⚠ A közös készlet a mostani maradt: a visszaállítás előtt nem lehetett elmenteni.', 'warn');
+  else await keszletVissza(parsed.stash);
 }

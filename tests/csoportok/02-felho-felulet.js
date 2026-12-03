@@ -667,6 +667,56 @@ describe('Biztonsági mentések', () => {
     has(allLog(), 'visszaállítva');
     ok(!$$('.tile').some(t => t.textContent.includes('Utána')), 'a visszaállítás után a csempék frissülnek');
   });
+  test('közös készlet: a felhős mentés viszi, a visszaállítás visszaírja; mentéskor üres készlet visszaállítva üres lesz; régi (készlet nélküli) mentés nem nyúl hozzá', async () => {
+    const f = makeFakeDb({...withData(), 'party/stash': {items: [{name: 'Rope', qty: 2}], currency: {gp: 7}, log: []}});
+    await W.DMApp.setAuth({status: 'signedIn', email: 't', db: f.db}); await mentve();
+    const ma = A('localDate()'), adat = id => JSON.parse(f.store['dmscreen_backup/' + id].data);
+    eq([adat(ma).stash.items.map(i => [i.name, i.qty]), adat(ma).stash.currency.gp], [[['Rope', 2]], 7]);
+    f.store['party/stash'] = {items: [], currency: {gp: 99}, log: []};
+    await W.restoreBackup(ma); await mentve();
+    eq([f.store['party/stash'].items.map(i => i.name), f.store['party/stash'].currency.gp], [['Rope'], 7]);
+    f.store['dmscreen_backup/2020-01-01'] = {data: JSON.stringify({library: [], saved: [], enc: {list: [], round: 1, active: null}, settings: {}})};
+    f.log.length = 0;
+    await W.restoreBackup('2020-01-01'); await mentve();
+    eq(f.log.filter(l => l.includes('party')), [], 'a régi mentés nem nyúl a készlethez');
+    delete f.store['party/stash'];
+    await W.addBackup('2020-02-02', 'teszt');
+    eq(adat('2020-02-02').stash.items, [], 'a még üres készlet is bekerül');
+    f.store['party/stash'] = {items: [{name: 'Gem', qty: 1}]};
+    await W.restoreBackup('2020-02-02'); await mentve();
+    eq(f.store['party/stash'].items, []);
+  });
+  test('közös készlet: a fájlba mentés viszi, az importálás visszaírja; ha a készlet nem olvasható, a mentés nélküle elkészül', async () => {
+    const f = makeFakeDb({...withData(), 'party/stash': {items: [{name: 'Rope', qty: 2}]}});
+    await W.DMApp.setAuth({status: 'signedIn', email: 't', db: f.db}); await mentve();
+    let fajl = null; W.download = (n, o) => fajl = o;
+    A('AKCIOK').exportAll(); await until(() => fajl, 2000, 'letöltés'); await mentve();
+    eq(fajl.stash.items.map(i => i.name), ['Rope']);
+    f.store['party/stash'] = {items: []};
+    W.importBackup(JSON.parse(JSON.stringify(fajl)));
+    await until(() => f.store['party/stash'].items.length === 1, 2000, 'visszaírva'); await mentve();
+    const get = f.db.get;
+    f.db.get = async p => { if (p === 'party/stash') throw Object.assign(new Error('nem'), {code: 'permission-denied'}); return get(p); };
+    fajl = null; A('AKCIOK').exportAll(); await until(() => fajl, 2000, 'letöltés'); await mentve();
+    eq(['stash' in fajl, fajl.library.length], [false, 1]);
+    await W.addBackup('2020-03-03', 'teszt');
+    ok(!('stash' in JSON.parse(f.store['dmscreen_backup/2020-03-03'].data)), 'a felhős mentés is elkészül nélküle');
+    has(allLog(), 'kimaradt a mentésből');
+  });
+  test('közös készlet: ha a visszaállítás előtt nem olvasható, nem íródik felül; a visszaírás hibája a naplóba kerül, a többi visszaáll', async () => {
+    const regi = {library: [{id: 'a', name: 'Régi'}], saved: [], enc: {list: [], round: 3, active: null}, settings: {}, stash: {items: [{name: 'Rope', qty: 1}]}};
+    const f = makeFakeDb({...withData(), 'dmscreen_backup/2020-01-01': {data: JSON.stringify(regi)}, 'party/stash': {items: [{name: 'Gem', qty: 1}]}});
+    await W.DMApp.setAuth({status: 'signedIn', email: 't', db: f.db}); await mentve();
+    const {get, set} = f.db;
+    f.db.get = async p => { if (p === 'party/stash') throw Object.assign(new Error('x'), {code: 'unavailable'}); return get(p); };
+    await W.restoreBackup('2020-01-01'); await mentve();
+    eq([f.store['party/stash'].items[0].name, A('S.enc.round')], ['Gem', 3]);
+    has(allLog(), 'a mostani maradt');
+    f.db.get = get;
+    f.db.set = async (p, d) => { if (p === 'party/stash') throw Object.assign(new Error('x'), {code: 'permission-denied'}); return set(p, d); };
+    await W.restoreBackup('2020-01-01'); await mentve();
+    has(allLog(), 'visszaállítása nem sikerült'); eq(A('S.library')[0].name, 'Régi');
+  });
   test('emlékeztető a fájlba mentésre: üresen nincs, 7 nap után van, mentés után eltűnik', () => {
     W.render(); ok($('#backupNag').hidden, 'üres adatnál is megjelent');
     add(mk()); has($('#backupNag').textContent, 'még sosem'); ok(!$('#backupNag').hidden);

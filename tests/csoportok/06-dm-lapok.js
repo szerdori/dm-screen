@@ -506,6 +506,7 @@ describe('Karakterlap a DM Screenben (szinkron, import, mentés)', () => {
     const f = await loadWith();
     let file; W.download = (n, o) => { file = o; };
     W.openMenu(); click('[data-act="exportAll"]');
+    await until(() => file, 2000, 'letöltés (felhőben a közös készlet beolvasása után)');
     eq([file.sheets.length, file.sheets[0].id, file.sheets[0].name], [1, 'p1', 'Minta Tolvaj']);
     f.log.splice(0);
     W.prompt = () => 'Delete';

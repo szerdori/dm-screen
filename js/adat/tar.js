@@ -26,7 +26,7 @@ window.Tar = (() => {
     });
   }
 
-  if (typeof modul === 'function') modul('tar', 5);
+  if (typeof modul === 'function') modul('tar', 6);
   return {
     kapcsol: port => { db = port || null; },
     kapcsolva: () => !!db,
@@ -48,6 +48,8 @@ window.Tar = (() => {
       elozmenyIr: (id, h, doc) => db.set(UT.elozmeny(id, h), doc),
       elozmenyTorol: (id, h) => db.del(UT.elozmeny(id, h)),
     },
+    // a csapat közös készlete (party/stash, Sheet.normStash): a telefon írja; a DM Screen csak a mentéshez olvassa, visszaállításkor írja
+    keszlet: {olvas: () => db.get(UT.keszlet), ir: d => db.set(UT.keszlet, d)},
     // napi felhős mentések: tartalomjegyzék (dmscreen/backups) + pillanatképek (dmscreen_backup/{nap})
     mentesek: {
       tartalom: () => db.get(UT.mentesek),
