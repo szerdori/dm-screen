@@ -1,6 +1,6 @@
 # Terv: a csapat közös készlete (tárgyak és pénz) a telefonos karakterlapon
 
-**Állapot: jóváhagyva (2026-12-03), megvalósítás alatt. Ág: `kozos-keszlet`.**
+**Állapot: kész (2026-12-03), a `main`-en. A felhasználó teendője: a `firestore.rules` publikálása a konzolban.**
 
 A felhasználó kérése (2026-12-03): a partynak legyen egy közös konténere a karakterlap appban. Az ebben lévő tárgyakat minden partytag látja, de egyiknél sincsenek fizikailag (nem lehet ráhangolódni, nem lehet használni). Bármikor lehet a saját inventoryból betenni (rögtön látszik a közösben, a többieknek is), és ki is lehet venni.
 
@@ -40,3 +40,8 @@ Minden lépés után `.\teszt.ps1` (fejlesztés közben szűrve), új teszt, `el
 
 ## A felhasználó teendője a végén
 Az új `firestore.rules` bemásolása a Firebase konzolba (kattintásonként leírva a lezáráskor), **még a feltöltés előtt vagy vele egy időben**. Szabálykönyv-újratöltés nem kell.
+
+## Mi lett belőle (eltérések)
+- Amíg egy mozgatás tart (lassú net), a felszerelés és a pénz nem írható: különben egy közben tett módosítás a régi listát írná vissza (dupla vagy elveszett tárgy).
+- A DM fájlos mentése felhő mellett a készlet beolvasása után indul (egy pillanattal később).
+- A backup-visszaállítás figyelmeztetése a napló megmaradt 200 bejegyzéséből dolgozik; ennél régebbi mozgatásról nem tud.
