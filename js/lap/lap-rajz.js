@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-rajz, a karakter.html része): a szabálykönyv segédei és a lap rajzolása (fülek)
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-rajz', N) és a karakter.html-ben a lap-rajz.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-rajz', 10);
+modul('lap-rajz', 11);
 
 // ---------- szabálykönyv ----------
 const RB = () => rbInfo?.rb || null;
@@ -256,6 +256,7 @@ function tabFel(s, ed) {
         <label class="hint"><input type="checkbox" data-act="equip" data-i="${i}" ${it.equipped ? 'checked' : ''}> felszerelve</label>
         <label class="hint"><input type="checkbox" data-act="attune" data-i="${i}" ${it.attuned ? 'checked' : ''}> hangolva</label>
         <span class="grow"></span><button class="small" data-act="itemRm" data-i="${i}">🗑</button></div>
+        ${keszletBeSor(s, it, i)}
         ${helyValasztEl(s)?.i === i ? helyCsereSor(s, helyValaszt) : ''}
         ${jeloltek.length > 1 || it.hely ? `<div class="row" style="margin-top:6px"><label class="hint">${ketes ? '❗ ' : ''}Hová kerül?</label><select data-act="itemHely" data-i="${i}">
           <option value="" ${it.hely ? '' : 'selected'}>${ketes ? '– válassz –' : 'automatikus (a név alapján)'}</option>${[...new Set([...jeloltek.map(h => h.k), ...(it.hely && it.hely !== '-' ? [it.hely] : [])])].map(k => H.HELYEK.find(h => h.k === k)).filter(Boolean).map(h => `<option value="${h.k}" ${it.hely === h.k ? 'selected' : ''}>${esc(h.nev)}</option>`).join('')}
@@ -269,7 +270,8 @@ function tabFel(s, ed) {
     ${keys.map(k => `${k ? `<h3 class="sub2">${esc(k)}</h3>` : ''}<div class="list">${groups[k].map(row).join('')}</div>`).join('') || '<p class="hint">Üres.</p>'}
     ${ed ? `<h3>＋ Tárgy hozzáadása</h3>${rbNote()}
       ${RB() ? '<input id="itemQ" style="width:100%" placeholder="Keresés: pl. rope, potion of healing, +1 longsword…" autocomplete="off"><div class="list" id="itemRes" style="margin-top:6px"></div>' : ''}
-      <div class="row" style="margin-top:8px"><input id="itemNew" class="grow" placeholder="Saját tárgy neve">${iGomb(H.MEZO_INFO.item)}<input id="itemNewQ" type="number" min="1" value="1" style="width:70px"><button data-act="itemCustom">＋</button></div>` : ''}`;
+      <div class="row" style="margin-top:8px"><input id="itemNew" class="grow" placeholder="Saját tárgy neve">${iGomb(H.MEZO_INFO.item)}<input id="itemNewQ" type="number" min="1" value="1" style="width:70px"><button data-act="itemCustom">＋</button></div>` : ''}
+    ${keszletResz(s, ed)}`;
 }
 function itemResults() {
   const q = $('#itemQ')?.value || '';

@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-iras, a karakter.html része): újraszámolás és írás (helyben és a felhőbe), koncentráció, sebzés
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-iras', N) és a karakter.html-ben a lap-iras.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-iras', 2);
+modul('lap-iras', 3);
 
 // ---------- szabálymotor (auto lap): a számolt értékek a lap mezőibe (Sheet.calc + Sheet.materialize) ----------
 // Újraszámolás, ha a felépítés, a felülírás, a felszerelés vagy a szabálykönyv-verzió változott (betöltéskor is: a kiírt értékek ellenőrzése).
@@ -21,6 +21,8 @@ function write(id, p) {
   const s = sheets.get(id);
   if (!s || !canEdit(s)) return false;
   if (sheetStale) { alert('Az oldal egy része régi változatból töltődött be, ezért nem mentettem.\nFrissítsd az oldalt (Ctrl + F5).'); return false; }
+  // amíg egy közös készletes mozgatás tart, a felszerelés és a pénz nem írható: ez a régi listát írná vissza (dupla vagy elveszett tárgy)
+  if (keszletFut && ('inventory' in p || 'currency' in p)) { toast('Várj egy pillanatot: a közös készlet mozgatása még tart. Ezt a módosítást nem mentettem.', true); render(true); return false; }
   let next = H.norm({...s, ...p, owner: s.owner});
   const keys = new Set(Object.keys(p));
   if (concBroken(next)) {

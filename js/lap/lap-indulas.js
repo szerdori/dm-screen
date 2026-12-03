@@ -1,13 +1,14 @@
 // Telefonos karakterlap (lap-indulas, a karakter.html része): a Firebase-modul kapuja (KApp), a figyelők felkapcsolása és az első rajzolás (az utolsó betöltött fájl)
 // Csak ez a fájl futtat kódot betöltéskor (a többi js/lap/ fájl csak deklarál). Ha változik, amire más fájl támaszkodik: modul('lap-indulas', N) és a karakter.html-ben a lap-indulas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-indulas', 2);
+modul('lap-indulas', 3);
 
 // a Firebase-modul (lent) hívja; a tesztek közvetlenül is
 window.KApp = {
   setAuth(a) {
     me = a.status === 'signedIn' ? String(a.email || '').toLowerCase() : '';
     isDM = a.status === 'signedIn' && !!a.dm;
+    if (a.status === 'signedOut' || a.status === 'denied') { keszlet = null; keszletHiba = ''; }
     if (a.status === 'signedOut') {
       chars = []; sheets = new Map(); render(true);
       gate(`<b class="logo">⚔</b><div>Lépj be a Google-fiókoddal, hogy lásd a karakteredet.</div>
@@ -20,6 +21,8 @@ window.KApp = {
     else if (a.status === 'unconfigured') { render(true); gate(null); }
     else { render(true); gate(a.status === 'signedIn' ? null : '<div class="muted">Betöltés…</div>'); }
   },
+  // a csapat közös készlete (party/stash); err: miért nem olvasható
+  setStash(doc, err = '') { keszletHiba = err; keszlet = err ? null : H.normStash(doc); render(); },
   setChars(list) { chars = (Array.isArray(list) ? list : []).map(normChar); render(); },
   setSheets(list, err = '') {
     sheetErr = err;

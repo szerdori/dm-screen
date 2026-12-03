@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-elozmenyek, a karakter.html része): backup, előzmények, visszaállítás, törlés
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-elozmenyek', N) és a karakter.html-ben a lap-elozmenyek.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-elozmenyek', 2);
+modul('lap-elozmenyek', 3);
 
 // ---------- backup és előzmények: kézi mentés, teljes visszaállítás, letöltés; a legfrissebb szintlépés külön visszavonható ----------
 const histCache = new Map();  // lap-id → lista (legfrissebb elöl) | 'hiba'
@@ -69,7 +69,7 @@ async function histMent(s) {
 // teljes visszaállítás egy előzményből; előtte a mostani állapotról is pillanatkép készül
 async function histFull(s, h) {
   const lv = h.sheet.build?.levels?.length || H.level(h.sheet), id = view.id;
-  if (!confirm(`Visszaállítod a teljes lapot erre az állapotra (${lv}. szint, ${h.at ? new Date(h.at).toLocaleString('hu-HU') : ''})?\nA felszerelés, a pénz, a jegyzet és a HP is visszajön. Előtte a mostani állapotról backup készül.`)) return;
+  if (!confirm(`Visszaállítod a teljes lapot erre az állapotra (${lv}. szint, ${h.at ? new Date(h.at).toLocaleString('hu-HU') : ''})?\nA felszerelés, a pénz, a jegyzet és a HP is visszajön. Előtte a mostani állapotról backup készül.${keszletFigyelmeztetes(id, h.at)}`)) return;
   const at = new Date().toISOString();
   let p;
   try { p = {...H.backupPatch(s, h, RB(), {by: me, at}), updatedAt: at, updatedBy: me}; }

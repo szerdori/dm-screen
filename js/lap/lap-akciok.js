@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-akciok, a karakter.html része): a gombok nyilvántartása (LAP_AKCIOK: data-act → kezelő), módosítás, gépelés, billentyűk
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-akciok', N) és a karakter.html-ben a lap-akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-akciok', 8);
+modul('lap-akciok', 9);
 
 // ---------- nyilvántartás: data-act="nev" → LAP_AKCIOK.nev(el, s, i, act) ----------
 // Új gomb = új bejegyzés (s = a nyitott lap, i = a gomb data-i értéke). A kezelő maga ír és rajzol, ha kell.
@@ -32,6 +32,7 @@ function keretRendben(s, ujSpells, mit) {
 const ncGomb = (el, s, i, act) => { if (s.newChar && canEdit(s)) ncAct(act, el, s); };
 const luGomb = (el, s, i, act) => { if (lu) luAct(act, el, s); };
 function histGomb(el, s, i, act) {
+  if (keszletFut && act !== 'histDl') { toast('Várj, amíg a közös készlet mozgatása lefut.', true); return; }
   const h = histCache.get(view.id)?.find?.(x => x.id === el.dataset.h); if (!h || !canEdit(s)) return;
   if (act === 'histDl') download(H.exportNev(h.sheet.name, h.at), H.exportLap(h.sheet));
   else if (act === 'histFull') histFull(s, h); else histRestore(s, h);
@@ -132,6 +133,11 @@ const LAP_AKCIOK = {
   },
   qty(el, s, i) { patch({inventory: s.inventory.map((it, k) => k === i ? {...it, qty: Math.max(0, it.qty + +el.dataset.d)} : it)}); },
   itemRm(el, s, i) { helyValaszt = null; if (confirm(`Eltávolítod: ${s.inventory[i].name}?`)) patch(invPatch(s, s.inventory.filter((_, k) => k !== i), s.inventory[i])); },
+  // a közös készlet (lap-keszlet.js): tárgy a lapról be, a készletből ki, pénz mindkét irányba
+  stBe(el, s) { keszletTargy(el, 'in', s.inventory); },
+  stKi(el) { keszletTargy(el, 'out', keszlet?.items); },
+  stPenzBe() { keszletPenz('in'); },
+  stPenzKi() { keszletPenz('out'); },
   castOpen(el, s, i) { castOpen = castOpen === i ? null : i; render(true); },
   cast(el, s, i) {
     const sp = s.spells[i], how = el.dataset.how, sc = s.spellcasting;

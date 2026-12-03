@@ -588,3 +588,180 @@ describe('Telefonos lap: testhelyek (egy köpeny, egy fejfedő…; 2026-11-30)',
     ok(!('hely' in lastUpdate().inventory[0]), 'visszaállítva: nincs mező'); ok(kq('.helyketes'), 'a jel visszajött');
   });
 });
+
+// ---------- a csapat közös készlete (TERV-kozos-keszlet.md, 2. lépés) ----------
+describe('Telefonos karakterlap: közös készlet', () => {
+  // ál-tranzakció: mint a karakter.html KDB.stashTx, a nyitott lap másolatából és a megadott készletből
+  const alKeszlet = (kezdo = null) => {
+    const t = {doc: kezdo, hiba: null, uzenet: []};
+    K.alert = m => t.uzenet.push(m);
+    K.KDB.stashTx = async (id, szamol) => {
+      if (t.hiba) throw t.hiba;
+      const r = szamol(JSON.parse(JSON.stringify(K.eval(`sheets.get(${JSON.stringify(id)})`))), t.doc);
+      if (!r.error) { t.doc = JSON.parse(JSON.stringify(r.stash)); klog.push(['stash', id, JSON.parse(JSON.stringify(r.lap))]); }
+      return r;
+    };
+    K.KApp.setStash(kezdo);
+    return t;
+  };
+  const lap = () => K.eval('sheets.get("p1")');
+  const inv = () => lap().inventory.map(i => [i.name, i.qty]);
+  const gomb = (act, nev) => kqa(`[data-act="${act}"]`).find(b => b.dataset.n === nev);
+  const mozgott = () => until(() => !K.eval('keszletFut'), 2000, 'a mozgatás lefutott');
+  const targyak = [{name: 'Arrow', qty: 20}, {name: 'Cloak of Protection', qty: 1, equipped: true, attuned: true}];
+
+  ktest('betétel: darabszámmal, a készletben nincs felszerelve / hangolva jelölő és dobás; a napló írja, ki tette be; a lapról lekerül', async () => {
+    openSheet({inventory: targyak});
+    const t = alKeszlet();
+    kclick('[data-tab="fel"]');
+    has(ktext(), '🎒 Közös készlet'); has(ktext(), 'Nincs benne tárgy.'); has(kq('#stLog').textContent, 'még üres');
+    const b = gomb('stBe', 'Arrow'); b.closest('.row').querySelector('.stq').value = '5'; kclick(b);
+    await mozgott();
+    eq(inv(), [['Arrow', 15], ['Cloak of Protection', 1]]);
+    has(kq('#stList').textContent, '5× Arrow'); has(kq('#stLog').textContent, `${lap().name} betette: 5× Arrow`); hasNot(kq('#stLog').textContent, '(DM)');
+    kclick(gomb('stBe', 'Cloak of Protection'));
+    await mozgott();
+    eq(inv(), [['Arrow', 15]]);
+    eq(t.doc.items.map(i => [i.name, i.qty, i.equipped, i.attuned]), [['Arrow', 5, false, false], ['Cloak of Protection', 1, false, false]]);
+    eq(kq('#stList').querySelectorAll('input[type=checkbox], [data-act="dmg"], [data-act="equip"], [data-act="attune"]').length, 0, 'a készletben nem használható');
+    has(ktext(), 'hangolva: 0 / 3');
+    const iras = klog.filter(l => l[0] === 'stash').at(-1)[2];
+    eq([Object.keys(iras).sort(), iras.updatedBy], [['inventory', 'updatedAt', 'updatedBy'], 'a@x.hu'], 'csak a felszerelés íródik a lapra');
+  });
+  ktest('kivétel és pénz mindkét irányba; ami nincs meg, azt nem engedi; DM más lapján (DM) jelzés', async () => {
+    openSheet({inventory: [], currency: {gp: 10}}, 'dm@x.hu', true);
+    const t = alKeszlet({items: [{name: 'Rope', qty: 3}], currency: {sp: 8}});
+    kclick('[data-tab="fel"]');
+    has(kq('#stPenz').textContent, '8 sp');
+    const b = gomb('stKi', 'Rope'); b.closest('.row').querySelector('.stq').value = '2'; kclick(b);
+    await mozgott();
+    eq(inv(), [['Rope', 2]]); has(kq('#stList').textContent, 'Rope'); eq(t.doc.items[0].qty, 1);
+    has(kq('#stLog').textContent, '(DM) kivette: 2× Rope');
+    kq('[data-stcoin="gp"]').value = '4'; kclick('[data-act="stPenzBe"]');
+    await mozgott();
+    eq([lap().currency.gp, t.doc.currency.gp], [6, 4]); has(kq('#stPenz').textContent, '4 gp, 8 sp'); eq(kq('[data-coin="gp"]').value, '6');
+    kq('[data-stcoin="sp"]').value = '8'; kclick('[data-act="stPenzKi"]');
+    await mozgott();
+    eq([lap().currency.sp, t.doc.currency.sp], [8, 0]);
+    const n = klog.length;
+    kq('[data-stcoin="gp"]').value = '99'; kclick('[data-act="stPenzBe"]');
+    await mozgott();
+    eq(klog.length, n, 'nem írt'); has(t.uzenet.at(-1), 'nálad 6 gp');
+  });
+  ktest('offline, jogosultság-hiba és közben megváltozott lista: üzenet, nem változik semmi', async () => {
+    openSheet({inventory: targyak});
+    const t = alKeszlet();
+    kclick('[data-tab="fel"]');
+    Object.defineProperty(K.navigator, 'onLine', {configurable: true, get: () => false});
+    kclick(gomb('stBe', 'Arrow'));
+    await mozgott();
+    has(t.uzenet.at(-1), 'Nincs internet'); eq(t.doc, null);
+    delete K.navigator.onLine;
+    t.hiba = Object.assign(new Error('x'), {code: 'permission-denied'});
+    kclick(gomb('stBe', 'Arrow'));
+    await mozgott();
+    has(t.uzenet.at(-1), 'jogosultsági szabályokat'); eq(inv(), [['Arrow', 20], ['Cloak of Protection', 1]]);
+    t.hiba = null;
+    const b = gomb('stBe', 'Arrow'); b.dataset.n = 'Más tárgy'; kclick(b);
+    await mozgott();
+    eq(t.doc, null, 'a sor neve nem egyezik: nem mozgat');
+    K.KApp.setStash(null, 'a DM-nek frissítenie kell a jogosultsági szabályokat');
+    has(ktext(), 'A közös készlet most nem érhető el'); ok(!kq('#stList'));
+  });
+  ktest('törölt és idegen lapon nincs mozgató gomb; a rosszindulatú készlet nem fut le', () => {
+    const rossz = {items: [{name: XSS, qty: 2, rarity: XSS, note: XQ}], currency: {gp: XSS}, log: [{at: XSS, id: XQ, by: XSS, what: XSS, dir: XQ}]};
+    openSheet({inventory: targyak});
+    K.__xss = undefined;
+    K.KApp.setStash(rossz);
+    kclick('[data-tab="fel"]');
+    eq([kqa('main img[src="x"]').length, kqa('main [onmouseover]').length, K.__xss], [0, 0, undefined]);
+    ok(kq('[data-act="stKi"]') && kq('[data-act="stBe"]'));
+    openSheet({inventory: targyak, owner: 'b@x.hu'}, 'a@x.hu');
+    kclick('[data-tab="fel"]');
+    eq(kqa('[data-act^="st"]').length, 0, 'idegen lapon');
+    openSheet({inventory: targyak, owner: '', deleted: {at: 'x', by: 'a@x.hu', owner: 'a@x.hu', vis: 'dm'}}, 'dm@x.hu', true);
+    kclick('[data-tab="fel"]');
+    eq(kqa('[data-act^="st"]').length, 0, 'törölt lapon');
+  });
+  ktest('kézi lapon a felszerelt fegyver betétele a támadást is leveszi', async () => {
+    openSheet({auto: false, inventory: [], attacks: []});
+    K.KApp.setRulebook({version: 'v', rb: rbArany()});
+    const fegyver = rbArany().baseItems.find(i => /longsword/i.test(i.n)) || {n: 'Longsword', s: 'PHB'};
+    const s = lap(), felszerelt = K.Sheet.equipPatch(K.Sheet.norm({...s, inventory: [{name: fegyver.n, qty: 1, equipped: true}]}), K.eval('RB()'), false);
+    ok(felszerelt.attacks.some(a => a.auto), 'a felszerelt fegyver támadás lett');
+    openSheet({auto: false, inventory: [{name: fegyver.n, qty: 1, equipped: true}], attacks: felszerelt.attacks});
+    const t = alKeszlet();
+    kclick('[data-tab="fel"]');
+    kclick(gomb('stBe', fegyver.n));
+    await mozgott();
+    eq([inv(), lap().attacks.filter(a => a.auto).length, t.doc.items.length], [[], 0, 1]);
+  });
+  ktest('teljes backup-visszaállítás előtt figyelmeztet, ha a backup óta a karakter mozgatott', async () => {
+    openSheet();
+    const kerdes = []; K.confirm = m => { kerdes.push(m); return false; };
+    K.KApp.setStash({log: [{at: '2026-12-03T10:00:00.000Z', id: 'p1', by: 'x', dir: 'in', what: '1× Rope'}]});
+    const hist = at => K.histFull(lap(), {at, sheet: lap()});
+    await hist('2026-12-01T00:00:00.000Z');
+    has(kerdes.at(-1), 'mozgatott a közös készletbe');
+    await hist('2026-12-05T00:00:00.000Z');
+    hasNot(kerdes.at(-1), 'közös készlet', 'a backup óta nem mozgatott');
+  });
+});
+
+describe('Telefonos karakterlap: közös készlet – folyamatban lévő mozgatás, motoros lap', () => {
+  const kesz = () => until(() => !K.eval('keszletFut'), 2000, 'a mozgatás lefutott');
+  const gomb = (act, nev) => kqa(`[data-act="${act}"]`).find(b => b.dataset.n === nev);
+  // ál-tranzakció, ami csak a teszt jelzésére fejeződik be
+  const lassu = (stash = null) => {
+    const t = {doc: stash, uzenet: [], tovabb: null};
+    K.alert = m => t.uzenet.push(m);
+    K.KDB.stashTx = async (id, szamol) => {
+      await new Promise(r => t.tovabb = r);
+      const r = szamol(JSON.parse(JSON.stringify(K.eval('sheets.get("p1")'))), t.doc);
+      if (!r.error) { t.doc = JSON.parse(JSON.stringify(r.stash)); klog.push(['stash', id, JSON.parse(JSON.stringify(r.lap))]); }
+      return r;
+    };
+    K.KApp.setStash(stash);
+    return t;
+  };
+
+  ktest('amíg a mozgatás tart, a felszerelés és a pénz nem írható (nem duplázódhat), második mozgatás sem indul', async () => {
+    openSheet({inventory: [{name: 'Rope', qty: 2}], currency: {gp: 10}});
+    const t = lassu();
+    kclick('[data-tab="fel"]');
+    kclick(gomb('stBe', 'Rope'));
+    const n = klog.filter(l => l[0] === 'update').length;
+    kclick('[data-act="qty"][data-d="1"]');
+    kset('[data-coin="gp"]', '99');
+    kclick(gomb('stBe', 'Rope'));
+    eq(klog.filter(l => l[0] === 'update').length, n, 'nem írt');
+    eq([K.eval('sheets.get("p1")').inventory[0].qty, K.eval('sheets.get("p1")').currency.gp, kq('[data-coin="gp"]').value], [2, 10, '10']);
+    has(kq('#toast').textContent, 'mozgatás');
+    t.tovabb(); await kesz();
+    eq(t.doc.items.map(i => [i.name, i.qty]), [['Rope', 1]], 'egyszer mozgott');
+    kclick('[data-act="qty"][data-d="1"]');
+    eq(K.eval('sheets.get("p1")').inventory[0].qty, 2, 'utána újra írható');
+  });
+  ktest('a közösből közben elfogyott tárgy: üzenet, a lap nem változik', async () => {
+    openSheet({inventory: []});
+    const t = lassu({items: [{name: 'Rope', qty: 1}]});
+    kclick('[data-tab="fel"]');
+    kclick(gomb('stKi', 'Rope'));
+    t.doc = {items: []};  // más már elvitte
+    t.tovabb(); await kesz();
+    has(t.uzenet.at(-1), 'elfogyott'); eq(K.eval('sheets.get("p1")').inventory, []);
+  });
+  ktest('motoros lapon a viselt páncél betétele után a motor újraszámol (AC)', async () => {
+    K.KApp.setRulebook({version: 'v', rb: rbArany()});
+    openSheet(rogue3({levelUp: null, inventory: [{name: 'Studded Leather', qty: 1, equipped: true}]}));
+    const elotte = K.eval('sheets.get("p1")').ac;
+    const t = lassu();
+    kclick('[data-tab="fel"]');
+    klog.length = 0;
+    kclick(gomb('stBe', 'Studded Leather'));
+    t.tovabb(); await kesz();
+    const utana = K.eval('sheets.get("p1")').ac;
+    ok(utana < elotte, `az AC csökkent: ${elotte} → ${utana}`);
+    eq(lastUpdate().ac, utana, 'a számolt AC a felhőbe is kiment');
+  });
+});
