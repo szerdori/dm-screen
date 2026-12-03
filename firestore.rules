@@ -88,6 +88,13 @@ service cloud.firestore {
       allow write: if isDM();
     }
 
+    // a csapat közös készlete (party/stash: tárgyak, pénz, napló): a DM és a játékosok olvassák és írják, törölni csak a DM
+    match /party/{id} {
+      allow read: if isDM() || isPlayer();
+      allow create, update: if (isDM() || isPlayer()) && id == 'stash';
+      allow delete: if isDM();
+    }
+
     // minden más: tilos (nincs szabály = nincs hozzáférés)
   }
 }

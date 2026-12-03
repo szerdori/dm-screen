@@ -232,7 +232,7 @@ describe('Szerződés (szerzodes.js)', () => {
   test('minden felhős útvonal gyűjteményére van szabály a firestore.rules-ban', async () => {
     const rules = await (await fetch('../firestore.rules', {cache: 'no-store'})).text(), UT = W.Szerzodes.UT;
     const utak = Object.values(UT).map(u => typeof u === 'function' ? u('x') : u);
-    eq(utak.length, 15, 'az útvonalak száma (új útvonalnál a teszt is bővül)');
+    eq(utak.length, 16,'az útvonalak száma (új útvonalnál a teszt is bővül)');
     has(rules, 'match /hist/{h} ', 'a lapok előzménye (alkollekció)');
     for (const u of utak) {
       const col = u.split('/')[0], doc = u.split('/')[1];

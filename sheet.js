@@ -8,7 +8,7 @@ window.Sheet = (() => {
   const ADAT = window.SheetAdat || {};
   const FORMAT = 'dmscreen-karakter';
   // a sheet.js változata: az oldalak ezzel ellenőrzik, hogy nem a böngésző régi, gyorsítótárazott példányát kapták (kozos.js: modul, elteroModulok)
-  const VERSION = 32;
+  const VERSION = 33;
   const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const ABIL_FULL = {str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma'};
   const SKILLS = {acrobatics: 'dex', 'animal-handling': 'wis', arcana: 'int', athletics: 'str', deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha', investigation: 'int', medicine: 'wis', nature: 'int', perception: 'wis', performance: 'cha', persuasion: 'cha', religion: 'int', 'sleight-of-hand': 'dex', stealth: 'dex', survival: 'wis'};
@@ -1435,6 +1435,61 @@ window.Sheet = (() => {
   const torlesPatch = (s, {by = '', at = '', vis = 'dm'} = {}) => ({owner: '', deleted: {at, by, owner: s.owner, vis: vis === 'party' ? 'party' : 'dm'}});
   const exportNev = (name, at = '') => `${String(name).replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'karakter'}-backup${at ? '-' + at.slice(0, 10) : ''}.json`;
 
+  // ---------- a csapat közös készlete (party/stash; TERV-kozos-keszlet.md): tárgyak, pénz, egy közös napló ----------
+  // A készletben lévő tárgy egyik lapon sincs: nem lehet felszerelni, hangolni, használni. Minden mozgatás egy lap és a készlet együttes változása.
+  const STASH_MAX = 500, STASH_LOG_MAX = 200;
+  // két tétel ugyanaz a tárgy-e (összevonáshoz): a tároló, a felszerelés és a hangolás nem számít
+  const stashKulcs = it => JSON.stringify([it.name.trim().toLowerCase(), it.ref, it.rarity, !!it.magic, it.note, it.hely || '']);
+  const lapKulcs = it => JSON.stringify([stashKulcs(it), it.container, !!it.equipped, !!it.attuned]);  // a lapon a konkrét sor
+  const stashTetel = it => ({...it, equipped: false, attuned: false, container: ''});
+  const penz = c => Object.fromEntries(COINS.map(k => [k, int((isObj(c) ? c : {})[k], 0, 0, 1e9)]));
+  function normStash(d) {
+    d = isObj(d) ? d : {};
+    return {
+      items: normInventory(d.items).filter(i => i.qty > 0).slice(0, STASH_MAX).map(stashTetel),
+      currency: penz(d.currency),
+      log: arr(d.log, STASH_LOG_MAX).filter(isObj).map(l => ({at: str(l.at, 40), id: /^[A-Za-z0-9_-]{1,64}$/.test(l.id) ? l.id : '', by: str(l.by, 200), ...(l.dm ? {dm: true} : {}), dir: l.dir === 'out' ? 'out' : 'in', what: str(l.what, 300)})).filter(l => l.what)
+    };
+  }
+  const penzSzoveg = c => COINS.filter(k => c[k]).map(k => `${c[k]} ${k}`).join(', ');
+  // egy mozgatás: dir 'in' = a lapról a készletbe, 'out' = vissza; tárgynál {item, i, qty}, pénznél {coins: {gp: 5, …}}.
+  // ki: {id: lap, by: karakternév, dm, at}. Visszatér: {lap: a lap változó mezői, stash: az új készlet, item, mit} vagy {error: magyar üzenet}.
+  function stashMove(lapDoc, stashDoc, op, ki) {
+    const s = norm(lapDoc), st = normStash(stashDoc), be = op.dir === 'in';
+    let lap, item = null, mit;
+    if (op.coins) {
+      const m = penz(op.coins), forras = be ? s.currency : st.currency;
+      if (!COINS.some(k => m[k])) return {error: 'Írd be, mennyi pénzt mozgatsz.'};
+      const keves = COINS.find(k => m[k] > forras[k]);
+      if (keves) return {error: `Nincs ennyi: ${be ? 'nálad' : 'a közös készletben'} ${forras[keves]} ${keves} van.`};
+      const lapPenz = {...s.currency}, kozos = {...st.currency};
+      for (const k of COINS) { lapPenz[k] += be ? -m[k] : m[k]; kozos[k] += be ? m[k] : -m[k]; }
+      lap = {currency: penz(lapPenz)}; st.currency = penz(kozos); mit = penzSzoveg(m);
+    } else {
+      const forras = be ? s.inventory : st.items, kulcs = be ? lapKulcs : stashKulcs;
+      const keresett = normInventory([op.item])[0];
+      if (!keresett) return {error: 'Nincs ilyen tárgy.'};
+      const k = kulcs(keresett), i = forras[op.i] && kulcs(forras[op.i]) === k ? op.i : forras.findIndex(x => kulcs(x) === k);
+      if (i < 0 || forras[i].qty < 1) return {error: 'Ez a tárgy közben megváltozott vagy elfogyott – nézd meg újra.'};
+      const qty = Math.floor(num(op.qty, 0)), van = forras[i].qty;
+      if (!(qty >= 1 && qty <= van)) return {error: `Adj meg egy darabszámot 1 és ${van} között.`};
+      item = forras[i];
+      const marad = qty === van ? forras.filter((_, j) => j !== i) : forras.map((x, j) => j === i ? {...x, qty: van - qty} : x);
+      const cel = be ? st.items : s.inventory;
+      const j = cel.findIndex(x => stashKulcs(x) === stashKulcs(item) && !x.equipped && !x.attuned);
+      if (be && j < 0 && cel.length >= STASH_MAX) return {error: 'A közös készlet megtelt.'};
+      // a cél oldali korlátok (normInventory: 1000 tétel, 99999 darab): különben a tárgy nyomtalanul elveszne
+      if (!be && j < 0 && cel.length >= 1000) return {error: 'Tele a felszerelés-listád.'};
+      if (j >= 0 && cel[j].qty + qty > 99999) return {error: 'Egy tételben legfeljebb 99999 darab lehet.'};
+      const uj = j >= 0 ? cel.map((x, n) => n === j ? {...x, qty: x.qty + qty} : x) : [...cel, {...stashTetel(item), qty}];
+      lap = {inventory: normInventory(be ? marad : uj)}; st.items = be ? uj : marad; mit = `${qty}× ${item.name}`;
+    }
+    st.log = [{at: ki.at, id: ki.id, by: ki.by, ...(ki.dm ? {dm: true} : {}), dir: op.dir, what: mit}, ...st.log];
+    return {lap, stash: normStash(st), item, mit};
+  }
+  // mozgatott-e ez a lap a készlettel egy időpont óta (a backup visszaállítása előtti figyelmeztetéshez)
+  const stashMozgatott = (stashDoc, id, at) => normStash(stashDoc).log.some(l => l.id === id && l.at > at);
+
   // ---------- új karakter: üres, motoros lap és a kezdő varázsló logikája (a felépítés a lapon van, a varázsló csak felület fölötte) ----------
   const NC_ARRAY = [15, 14, 13, 12, 10, 8], NC_BUY_POINTS = 27, NC_BUY_COST = {8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9};
   // az üres lap: nincs szintje; a kezdőszintig (ha 1 fölötti) a szintlépés-varázsló visz tovább
@@ -2058,7 +2113,7 @@ window.Sheet = (() => {
   return {FORMAT, VERSION, ABIL, ABIL_FULL, SKILLS, skillLabel, SKILL_INFO, CONDITIONS, COINS, RESETS, CLASSES, EMAIL_RE, TEMPLATE, ORD,
     num, str, isObj, mod, sgn, safeUrl, propOf, norm, normHist, normInventory, findClass, level, pb, saveBonus, skillProfOf, skillBonus, passive, initiative,
     spellAbility, spellDc, spellAtk, spellCasts, varazslatKeret, spellSave, spellCastOf, cantripKocka, cantripDarab, spellDmgBonus, spellBonuszok, spellGyogyit, condLeiras, COND_INFO, resLeiras, resKapcsolt, attacksPerAction, classLabel, hitDice, attuned, HELYEK, helyJeloltek, targyHely, helyKetes, helyOf, helyUtkozes, helyTultelt, helyTulteltSzoveg, hpStatus, slotsFor, shortRest, longRest, damage, heal,
-    FEATURE_FX, TCE_FX, TCE_CSERE, TCE_LISTA, tceKey, tceIgen, spellOnList, classInfo, calc, CALC_LEPESEK, featOk, mcCheck, materialize, ovEdits, refName, maxSpellLevel, adoptSpells, spellKept, SPELL_KINDS, stableJson, levelUpBuild, levelUpPlan, levelUpApply, restorePatch, HIST_MAX, ROLLS_MAX, normRoll, DMG_TYPES, DMG_KINDS, dmgType, termeszetesFegyver, tavolsagiFegyver, fegyverFajta, REQ_TTL_MS, normRollReq, reqAktiv, reqRoll, backupPatch, backupAllowed, exportLap, exportNev, torlesPatch, todoInfo, freeInfo, MEZO_INFO,
+    FEATURE_FX, TCE_FX, TCE_CSERE, TCE_LISTA, tceKey, tceIgen, spellOnList, classInfo, calc, CALC_LEPESEK, featOk, mcCheck, materialize, ovEdits, refName, maxSpellLevel, adoptSpells, spellKept, SPELL_KINDS, stableJson, levelUpBuild, levelUpPlan, levelUpApply, restorePatch, HIST_MAX, ROLLS_MAX, normRoll, DMG_TYPES, DMG_KINDS, dmgType, termeszetesFegyver, tavolsagiFegyver, fegyverFajta, REQ_TTL_MS, normRollReq, reqAktiv, reqRoll, backupPatch, backupAllowed, exportLap, exportNev, torlesPatch, STASH_MAX, STASH_LOG_MAX, stashKulcs, normStash, stashMove, stashMozgatott, penzSzoveg, todoInfo, freeInfo, MEZO_INFO,
     NC_METHODS, NC_ARRAY, NC_BUY_POINTS, NC_BUY_COST, ncBlank, ncRoll, ncPool, ncBaseFromPick, ncBuyLeft, ncAbilityProblem, ncSetClass, ncPlan, SE_CAT_HU, normSeEq, seCatItems, seRows, seJartas, seHiany, seCsomag, seLeltar, seErmek, seMod, seAr, seBolt, seAranyDob, seKosar, seEredmeny,
     abBonusOf, raceAb, swapRaceAb, addAb, EFFECTS, INCAP, effectOf, effects, rollFx, dropConc,
     classNames, subclassesOf, subclassRef, raceOptions, findRace, derive, acItem, equipPatch, skillKey, choiceOptions, setChoice, ovAfterChoice, toAuto, FX_LABEL,

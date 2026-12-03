@@ -263,6 +263,59 @@ describe('Karakterlap: formátum és számolás (sheet.js)', () => {
     eq([e.conditions, e.exhaustion], [['Prone'], 6]);
     eq(H.norm({owner: ' A@X.hu '}).owner, 'a@x.hu');
   });
+  test('közös készlet: tisztítás – nincs felszerelve / hangolva / tárolóban, a nulla darab kimarad, pénz és napló határok', () => {
+    const H = W.Sheet;
+    eq(H.normStash(null), {items: [], currency: {pp: 0, gp: 0, ep: 0, sp: 0, cp: 0}, log: []});
+    const st = H.normStash({items: [{name: 'Rope', qty: 2, equipped: true, attuned: true, container: 'Backpack'}, {name: 'Semmi', qty: 0}, {name: ''}, 'x'],
+      currency: {gp: -5, sp: '7', hack: 3}, log: [{at: 'a', id: 'p1', by: 'Rella', dm: 1, dir: 'out', what: '1× Rope'}, {what: ''}, 5, ...Array(300).fill({dir: 'x', what: 'y'})]});
+    eq(st.items.map(i => [i.name, i.qty, i.equipped, i.attuned, i.container]), [['Rope', 2, false, false, '']]);
+    eq(st.currency, {pp: 0, gp: 0, ep: 0, sp: 7, cp: 0});
+    eq([st.log[0], st.log[1].dir], [{at: 'a', id: 'p1', by: 'Rella', dm: true, dir: 'out', what: '1× Rope'}, 'in']);
+    eq(H.normStash({log: Array(300).fill({what: 'y'})}).log.length, H.STASH_LOG_MAX, 'a napló vágva');
+    eq(H.normStash(st), st, 'még egyszer tisztítva nem változik');
+    // teli naplónál a legújabb elöl marad, a legrégebbi esik ki
+    const m = H.stashMove(H.norm({currency: {gp: 1}}), {log: Array.from({length: 200}, (_, i) => ({what: 'regi' + i}))}, {dir: 'in', coins: {gp: 1}}, {id: 'p1', by: 'R', at: 'x'});
+    eq([m.stash.log.length, m.stash.log[0].what, m.stash.log.at(-1).what], [200, '1 gp', 'regi198']);
+    // rosszindulatú napló-azonosító kiesik; a teli készlet és a 99999 darab fölötti összevonás hibát ad (semmi nem vész el)
+    eq(H.normStash({log: [{id: XQ, what: 'y'}]}).log[0].id, '');
+    const teli = {items: Array.from({length: H.STASH_MAX}, (_, i) => ({name: 't' + i}))}, lap = H.norm({inventory: [{name: 'Rope', qty: 5}]});
+    has(H.stashMove(lap, teli, {dir: 'in', item: lap.inventory[0], qty: 1}, {}).error, 'megtelt');
+    has(H.stashMove(lap, {items: [{name: 'Rope', qty: 99999}]}, {dir: 'in', item: lap.inventory[0], qty: 1}, {}).error, '99999');
+  });
+  test('közös készlet: tárgy betétele és kivétele – darabszám, összevonás, a felszerelés lekerül, a naplóban; hibák', () => {
+    const H = W.Sheet, ki = {id: 'p1', by: 'Rella', at: '2026-12-03T18:00:00.000Z'};
+    const lap = H.norm({inventory: [{name: 'Arrow', qty: 20, container: 'Quiver'}, {name: 'Ring of Protection', equipped: true, attuned: true, note: 'apától'}]});
+    const a = H.stashMove(lap, null, {dir: 'in', item: lap.inventory[0], i: 0, qty: 5}, ki);
+    eq([a.lap.inventory.map(i => [i.name, i.qty]), a.stash.items.map(i => [i.name, i.qty, i.container])], [[['Arrow', 15], ['Ring of Protection', 1]], [['Arrow', 5, '']]]);
+    eq(a.stash.log[0], {at: ki.at, id: 'p1', by: 'Rella', dir: 'in', what: '5× Arrow'});
+    // a második adag összevonódik; a teljes mennyiség elviszi a sort
+    const l2 = H.norm({...lap, ...a.lap}), b = H.stashMove(l2, a.stash, {dir: 'in', item: l2.inventory[0], i: 0, qty: 15}, ki);
+    eq([b.lap.inventory.map(i => i.name), b.stash.items.map(i => [i.name, i.qty])], [['Ring of Protection'], [['Arrow', 20]]]);
+    const c = H.stashMove(lap, b.stash, {dir: 'in', item: lap.inventory[1], i: 1, qty: 1}, {...ki, dm: true});
+    eq([c.stash.items[1].equipped, c.stash.items[1].attuned, c.stash.items[1].note, c.stash.log[0].dm], [false, false, 'apától', true]);
+    eq(c.item.equipped, true, 'a lapról elvett tétel (a kézi lap AC / támadás frissítéséhez)');
+    // kivétel: a más tárolóban lévő azonos tárgyhoz adódik, a felszerelthez nem
+    const m = H.norm({inventory: [{name: 'Arrow', qty: 1, container: 'Quiver'}]}), d = H.stashMove(m, b.stash, {dir: 'out', item: b.stash.items[0], i: 0, qty: 3}, ki);
+    eq([d.lap.inventory.map(i => [i.name, i.qty]), d.stash.items[0].qty, d.stash.log[0].dir], [[['Arrow', 4]], 17, 'out']);
+    const f = H.norm({inventory: [{name: 'Arrow', qty: 1, equipped: true}]}), g = H.stashMove(f, b.stash, {dir: 'out', item: b.stash.items[0], qty: 2}, ki);
+    eq(g.lap.inventory.map(i => [i.name, i.qty, i.equipped]), [['Arrow', 1, true], ['Arrow', 2, false]]);
+    // az index elcsúszott: tartalom szerint megtalálja; ami már nincs, vagy a darabszám rossz: hiba, semmi nem változik
+    eq(H.stashMove(lap, null, {dir: 'in', item: lap.inventory[1], i: 0, qty: 1}, ki).stash.items[0].name, 'Ring of Protection');
+    has(H.stashMove(lap, null, {dir: 'out', item: {name: 'Arrow'}, qty: 1}, ki).error, 'elfogyott');
+    for (const qty of [0, 21, -1, 'x']) has(H.stashMove(lap, null, {dir: 'in', item: lap.inventory[0], i: 0, qty}, ki).error, '1 és 20', String(qty));
+  });
+  test('közös készlet: pénz érménként, átváltás nélkül; annál több nem mozdul, mint amennyi ott van; mozgatott-e egy időpont óta', () => {
+    const H = W.Sheet, ki = {id: 'p1', by: 'Rella', at: '2026-12-03T18:00:00.000Z'};
+    const lap = H.norm({currency: {gp: 10, sp: 5}});
+    const a = H.stashMove(lap, null, {dir: 'in', coins: {gp: 4, sp: 5}}, ki);
+    eq([a.lap.currency.gp, a.lap.currency.sp, a.stash.currency.gp, a.stash.currency.sp, a.stash.log[0].what], [6, 0, 4, 5, '4 gp, 5 sp']);
+    const b = H.stashMove({...lap, ...a.lap}, a.stash, {dir: 'out', coins: {gp: 1}}, ki);
+    eq([b.lap.currency.gp, b.stash.currency.gp], [7, 3]);
+    has(H.stashMove(lap, null, {dir: 'in', coins: {gp: 11}}, ki).error, 'nálad 10 gp');
+    has(H.stashMove(lap, a.stash, {dir: 'out', coins: {pp: 1}}, ki).error, 'a közös készletben 0 pp');
+    has(H.stashMove(lap, null, {dir: 'in', coins: {gp: -3}}, ki).error, 'mennyi pénzt');
+    eq([H.stashMozgatott(a.stash, 'p1', '2026-12-03T17:00:00.000Z'), H.stashMozgatott(a.stash, 'p1', '2026-12-03T19:00:00.000Z'), H.stashMozgatott(a.stash, 'p2', '2026-12-01')], [true, false, false]);
+  });
   test('dobáskérés a lapon (rollReq): csak érvényes fajta, azonosító és idő; a DC nem kerül rá; a dobás req-je; bónusz a lapról; backup és letöltés nem viszi', () => {
     const H = W.Sheet, at = '2026-11-06T18:00:00.000Z';
     const q = {id: 'k1', kind: 'check:int:history', label: XSS, mode: 'adv', by: 'dm@x.hu', at, dc: 15};

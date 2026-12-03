@@ -24,6 +24,7 @@ window.Szerzodes = (() => {
     lap: id => 'sheets/' + id,
     elozmenyek: id => 'sheets/' + id + '/hist',  // egy lap előzményei (Sheet.normHist)
     elozmeny: (id, h) => 'sheets/' + id + '/hist/' + h,
+    keszlet: 'party/stash',               // a csapat közös készlete (Sheet.normStash)
     szabalyMeta: 'rules/meta',            // szabálykönyv (sheet.js: loadRulebook)
     szabalyDarab: id => 'rules/' + id,
   };
@@ -224,7 +225,7 @@ window.Szerzodes = (() => {
     return 'label';
   }
 
-  if (typeof modul === 'function') modul('szerzodes', 13);
+  if (typeof modul === 'function') modul('szerzodes', 14);
   return {UT, HELYI, MEGJELENITES, CSATORNA, SECTIONS, TEMPLATE, KINDS, SIDES, VIS, ALLAPOTOK, ALAP_BEALLITASOK, str, safeId, blankCreature, splitEntry, normUsed,
     normInventory, normCreature, normCombatant, sanitizeState, normPublicChar, HP_MODOK, hpLathato};
 })();

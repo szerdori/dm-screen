@@ -337,15 +337,15 @@ button[data-act^="lu"].on,button[data-act="ncMethod"].on,button[data-act^="ncEq"
 <div id="gate"><div class="muted">Betöltés…</div></div>
 <script src="kozos.js?v=4"></script>
 <script src="sheet-adat.js?v=2"></script>
-<script src="sheet.js?v=32"></script>
-<script src="szerzodes.js?v=13"></script>
+<script src="sheet.js?v=33"></script>
+<script src="szerzodes.js?v=14"></script>
 <script>
 'use strict';
 // Játékos app: belépés Google-fiókkal; a saját karakter teljes telefonos lapja (sheets/{id}) és a csapat nyilvános lapjai (characters/{id}).
 // A lapot a gazdája (és a DM) írja; minden változás mezőnként megy a felhőbe, a DM Screen élőben látja.
 // Minden bejövő adat a Sheet.norm-on megy át, és escape-elve íródik ki: a lapot a játékos írja, és a DM is megnyitja.
 // a közös fájlok várt változata (= a <script src> ?v= száma); eltérésnél (a böngésző régi, gyorsítótárazott példánya) a lap nem írható
-const VART_MODULOK = {kozos: 4, 'sheet-adat': 2, sheet: 32, szerzodes: 13, 'lap-alap': 2, 'lap-dobas': 1, 'lap-rajz': 10, 'lap-felepites': 3, 'lap-szintlepes': 3, 'lap-ujkarakter': 3, 'lap-elozmenyek': 2, 'lap-fiok': 6, 'lap-iras': 2, 'lap-utvonal': 2, 'lap-gesztus': 1, 'lap-akciok': 8, 'lap-indulas': 2};
+const VART_MODULOK = {kozos: 4, 'sheet-adat': 2, sheet: 33, szerzodes: 14, 'lap-alap': 2, 'lap-dobas': 1, 'lap-rajz': 10, 'lap-felepites': 3, 'lap-szintlepes': 3, 'lap-ujkarakter': 3, 'lap-elozmenyek': 2, 'lap-fiok': 6, 'lap-iras': 2, 'lap-utvonal': 2, 'lap-gesztus': 1, 'lap-akciok': 8, 'lap-indulas': 2};
 </script>
 <script src="js/lap/lap-alap.js?v=2"></script>
 <script src="js/lap/lap-dobas.js?v=1"></script>
