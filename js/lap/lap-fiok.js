@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-fiok, a karakter.html része): felugró leírás, Fiók menü, teendők, Felépítés fül, Alapadatok űrlap
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-fiok', N) és a karakter.html-ben a lap-fiok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-fiok', 6);
+modul('lap-fiok', 7);
 
 // ---------- felugró leírás (i gomb): a teendők és a szabad szöveges mezők magyarázata; a szövegek: Sheet.todoInfo, freeInfo (sheet.js), Sheet.MEZO_INFO (a szövege a sheet-adat.js-ben) ----------
 const infoReg = new Map();
@@ -201,7 +201,8 @@ function readForm() {
   d.skillProf = Object.fromEntries(Object.keys(H.SKILLS).map(k => [k, +v('sk_' + k)]).filter(([, p]) => p));
   d.hp = {...d.hp, max: v('hpMax')};
   d.spellcasting = {...d.spellcasting, ability: v('spAb'), slots: d.spellcasting.slots.map((_, l) => v('slot_' + l)), pact: {...d.spellcasting.pact, max: v('pactMax'), level: v('pactLvl')}};
-  d.attacks = d.attacks.map((a, i) => ({name: v('at_name_' + i), hit: v('at_hit_' + i), dmg: v('at_dmg_' + i), note: v('at_note_' + i)}));
+  // az auto jel marad: a felszerelt fegyverből számolt sor levételkor eltűnik, nem válik saját (fantom) sorrá
+  d.attacks = d.attacks.map((a, i) => ({...a, name: v('at_name_' + i), hit: v('at_hit_' + i), dmg: v('at_dmg_' + i), note: v('at_note_' + i)}));
   d.resources = d.resources.map((r, i) => ({...r, name: v('rs_name_' + i), max: v('rs_max_' + i), reset: v('rs_reset_' + i), desc: v('rs_desc_' + i)}));
   return d;
 }

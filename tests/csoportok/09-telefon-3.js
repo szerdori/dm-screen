@@ -5,7 +5,8 @@
 describe('Telefonos karakterlap (karakter.html)', () => {
   ktest('a fegyver sebzésgombja: közelharci (wdmg:melee, a Rage és más melee-hatás ide jön) vagy távolra is használható (wdmg; a dobófegyver is)', () => {
     const at = (name, note = '') => ({name, hit: '+5', dmg: '1d6+3 piercing', note});
-    openSheet({attacks: [at('Longsword'), at('Dagger', 'finesse, light'), at('Longbow', 'range 150/600'), at('Javelin', 'Thrown · range 30/120'), at('Hand Crossbows'), at('Elbow Strike')]});
+    openSheet({attacks: [at('Longsword'), at('Dagger', 'finesse, light'), at('Longbow', 'range 150/600'), at('Javelin', 'Thrown · range 30/120'), at('Hand Crossbows'), at('Elbow Strike')],
+      inventory: ['Longsword', 'Dagger', 'Longbow', 'Javelin', 'Hand Crossbows', 'Elbow Strike'].map(name => ({name, qty: 1, equipped: true}))});
     const kind = n => kqa('[data-act="dmg"]').find(b => b.dataset.label === n + ' – sebzés')?.dataset.kind;
     eq(['Longsword', 'Dagger', 'Longbow', 'Javelin', 'Hand Crossbows', 'Elbow Strike'].map(kind), ['wdmg:melee', 'wdmg:melee', 'wdmg', 'wdmg', 'wdmg', 'wdmg:melee']);
   });
@@ -66,7 +67,7 @@ describe('Telefonos karakterlap (karakter.html)', () => {
     eq(lastUpdate().inventory.at(-1).name, 'Nagymama medálja');
   });
   ktest('alapadatok: osztály átírása, slotok az osztály alapján, mentés; a szint a csapat felé is', () => {
-    openSheet();
+    openSheet({spells: [{name: 'Fire Bolt', level: 0}]});
     kclick('[data-tab="adat"]');
     const fm = kq('#edForm');
     fm.elements.cl_name_0.value = 'Wizard'; fm.elements.cl_sub_0.value = ''; fm.elements.cl_lvl_0.value = '5'; fm.elements.ab_int.value = '16';
@@ -110,7 +111,7 @@ describe('Telefonos karakterlap (karakter.html)', () => {
   });
   ktest('szabálymotoros lap: újraszámolás és mezőnkénti írás betöltéskor, felszereléskor, kézi átírásnál (felülírás); szabálykönyv nélkül nem', () => {
     const doc = {auto: true, build: {race: 'Dwarf|PHB', subrace: 'Hill|PHB', base: {str: 16, dex: 14, con: 14}, levels: lv('Barbarian', 5)},
-      inventory: [{name: 'Shield', qty: 1}, {name: 'Longsword', qty: 1, equipped: true}]};
+      inventory: [{name: 'Shield', qty: 1}, {name: 'Longsword', qty: 1, equipped: true}], attacks: []};
     K.KApp.setRulebook(null);
     openSheet(doc);
     eq(klog, [], 'szabálykönyv nélkül a faj hatása hiányozna: nem ír');
@@ -354,18 +355,18 @@ describe('Telefonos karakterlap (karakter.html)', () => {
     K.KApp.setRulebook({version: 'v1', rb: rb3()});
     openSheet({classes: [{name: 'Fighter', level: 3}], abilities: {str: 16, dex: 14, con: 12}, ac: 13, acNote: 'leather armor',
       inventory: [{name: 'Leather Armor', qty: 1, equipped: true}, {name: 'Shield', qty: 1}, {name: 'Longsword', qty: 1}],
-      attacks: [{name: 'Saját ütés', hit: '+1', dmg: '1d4'}, {name: 'Longsword', hit: '+9', dmg: 'régi'}]});
+      attacks: [{name: 'Unarmed Strike', hit: '+1', dmg: '1d4'}, {name: 'Longsword', hit: '+9', dmg: 'régi'}]});
     kclick('[data-tab="fel"]');
     kset(kq('[data-act="equip"][data-i="2"]'), true);
     let u = lastUpdate();
-    eq(u.attacks.map(a => [a.name, a.hit, a.dmg, !!a.auto]), [['Saját ütés', '+1', '1d4', false], ['Longsword', '+5', '1d8+3 slashing', true]], 'a régi Longsword helyén');
+    eq(u.attacks.map(a => [a.name, a.hit, a.dmg, !!a.auto]), [['Unarmed Strike', '+1', '1d4', false], ['Longsword', '+5', '1d8+3 slashing', true]], 'a régi Longsword helyén');
     ok(!('ac' in u), 'a kard nem változtat AC-t');
     kset(kq('[data-act="equip"][data-i="1"]'), true);
     eq([lastUpdate().ac, lastUpdate().acNote], [15, 'Leather Armor, Shield']);
     kclick('[data-tab="harc"]'); has(ktext(), 'Longsword');
     kclick('[data-tab="fel"]');
     kset(kq('[data-act="equip"][data-i="2"]'), false); kset(kq('[data-act="equip"][data-i="1"]'), false);
-    eq([lastUpdate().ac, K.eval('sheets.get("p1").attacks').map(a => a.name)], [13, ['Saját ütés']]);
+    eq([lastUpdate().ac, K.eval('sheets.get("p1").attacks').map(a => a.name)], [13, ['Unarmed Strike']]);
   });
   ktest('szabálymotoros lap: a Felépítésben váltott faj és a DM által adott szint a felépítésbe kerül, a motor újraszámol', () => {
     K.KApp.setRulebook({version: 'v1', rb: rb3()});
@@ -524,7 +525,7 @@ describe('Telefonos karakterlap (karakter.html)', () => {
 });
 
 describe('Telefonos lap: testhelyek (egy köpeny, egy fejfedő…; 2026-11-30)', () => {
-  const cloaks = () => ({inventory: [{name: 'Cloak of Protection', qty: 1, equipped: true}, {name: 'Cloak of Elvenkind', qty: 1}, {name: 'Ring of Warmth', qty: 1, equipped: true}, {name: 'Ring of Swimming', qty: 1, equipped: true}, {name: 'Ring of Jumping', qty: 1}]});
+  const cloaks = () => ({inventory: [{name: 'Cloak of Protection', qty: 1, equipped: true}, {name: 'Cloak of Elvenkind', qty: 1}, {name: 'Ring of Warmth', qty: 1, equipped: true}, {name: 'Ring of Swimming', qty: 1, equipped: true}, {name: 'Ring of Jumping', qty: 1}], attacks: []});
   const box = i => kq(`[data-act="equip"][data-i="${i}"]`), worn = () => lastUpdate().inventory.map(i => i.equipped);
   ktest('második köpeny: OK = csere (a régi lekerül), a hely a sorban látszik', () => {
     openSheet(cloaks()); kclick('[data-tab="fel"]');
@@ -567,7 +568,7 @@ describe('Telefonos lap: testhelyek (egy köpeny, egy fejfedő…; 2026-11-30)',
     kset(box(4), true); ok(kq('#helyCsere'), 'nyitva');
     const n = klog.length;
     // a DM közben törli az első tárgyat (a köpenyt): minden index eggyel feljebb csúszik
-    K.KApp.setSheets([{...sheetDoc(), id: 'p1', inventory: cloaks().inventory.slice(1)}]);
+    K.KApp.setSheets([{...sheetDoc(), id: 'p1', inventory: cloaks().inventory.slice(1), attacks: []}]);
     ok(!kq('#helyCsere'), 'a sor eltűnt');
     K.eval('helyValaszt = {...helyValaszt}');  // a régi (most már hibás) állapottal egy késve érkező koppintás
     K.eval('LAP_AKCIOK').helyCsere({dataset: {k: '3'}}, K.eval('sheets.get("p1")'), 4);
@@ -763,5 +764,65 @@ describe('Telefonos karakterlap: közös készlet – folyamatban lévő mozgat�
     const utana = K.eval('sheets.get("p1")').ac;
     ok(utana < elotte, `az AC csökkent: ${elotte} → ${utana}`);
     eq(lastUpdate().ac, utana, 'a számolt AC a felhőbe is kiment');
+  });
+});
+
+// a felhasználó kérése és döntése, 2026-12-03: a Harc fülön csak a ténylegesen meglévő támadás (docs/mukodes.md „⚔ Csak valós támadás”)
+describe('Telefonos lap: csak valós támadás (2026-12-03)', () => {
+  const at = (name, note = '') => ({name, hit: '+5', dmg: '1d6+3 piercing', note});
+  const harcNevek = () => kqa('#main .list .li b').map(b => b.textContent).filter(n => !/^Varázslat/.test(n));
+  test('a forrás: tárgy (a név illik rá), felszerelve vagy sem, varázslat (azonos név), természetes fegyver; semmi = fantom; NPC lapjára nem vonatkozik', () => {
+    const H = W.Sheet;
+    const s = H.norm({owner: 'a@x.hu', inventory: [{name: '+1 Longsword', equipped: true}, {name: 'Sting (Shortsword)', equipped: true}, {name: 'Light Crossbow'}], spells: [{name: 'Fire Bolt', level: 0}, {name: 'Light', level: 0}],
+      attacks: [at('Longsword'), at('Shortsword'), at('Light Crossbow'), at('Fire Bolt'), at('Unarmed Strike'), at('Bite'), at('Greataxe'), at('Light Hammer'), {...at('Club'), auto: true}]});
+    eq(s.attacks.map(a => H.tamadasForras(s, a)), ['felszerelt', 'felszerelt', 'nincsFelszerelve', 'varazslat', 'termeszetes', 'termeszetes', '', '', 'auto']);
+    eq(s.attacks.filter(a => H.tamadasLathato(s, a)).map(a => a.name), ['Longsword', 'Shortsword', 'Fire Bolt', 'Unarmed Strike', 'Bite', 'Club']);
+    eq(H.tamadasTisztitas(s).map(a => a.name), ['Longsword', 'Shortsword', 'Light Crossbow', 'Fire Bolt', 'Unarmed Strike', 'Bite', 'Club'], 'a „Light” varázslat nem ad Light Hammert');
+    const npc = H.norm({...s, owner: ''});
+    eq([H.tamadasTisztitas(npc), npc.attacks.every(a => H.tamadasLathato(npc, a))], [null, true], 'NPC lapja (gazda nélkül) a statblokkból jön: marad');
+    eq(H.tamadasTisztitas(H.norm({owner: 'a@x.hu', attacks: [at('Dagger')], inventory: [{name: 'Dagger'}]})), null, 'nincs mit törölni');
+  });
+  test('névegyeztetés: többes szám, felcserélt szórend, „Wand of …”, zárójeles varázslatnév, képesség (Breath Weapon); a tárgy előbb számít a névnél', () => {
+    const H = W.Sheet;
+    const s = H.norm({owner: 'a@x.hu', inventory: [{name: 'Javelins', qty: 5, equipped: true}, {name: 'Crossbow, Light', equipped: true}, {name: 'Wand of Magic Missiles', equipped: true}, {name: 'Sting (Shortsword)'}],
+      spells: [{name: 'Eldritch Blast', level: 0}], features: [{name: 'Breath Weapon', text: 'x'}],
+      attacks: [at('Javelin'), at('Light Crossbow'), at('Magic Missile'), at('Eldritch Blast (2 beams)'), at('Breath Weapon'), at('Sting'), at('Eldritch Bolt'), at('Crossbow Bolt Storm')]});
+    eq(s.attacks.map(a => H.tamadasForras(s, a)), ['felszerelt', 'felszerelt', 'felszerelt', 'varazslat', 'kepesseg', 'nincsFelszerelve', '', '']);
+  });
+  ktest('betöltéskor a fantom támadás végleg lekerül; a le nem vett fegyveré marad, de a Harc fülön nem látszik; a tárgy elvitelével az is lekerül', () => {
+    openSheet({attacks: [at('Shortsword'), at('Shortbow'), at('Greataxe'), at('Fire Bolt')], spells: [{name: 'Fire Bolt', level: 0}]});
+    eq(lastUpdate().attacks.map(a => a.name), ['Shortsword', 'Shortbow', 'Fire Bolt'], 'a Greataxe nincs a felszerelésben');
+    eq(harcNevek(), ['Shortsword', 'Fire Bolt'], 'a Shortbow nincs felszerelve');
+    kclick('[data-tab="fel"]'); kset(kq('[data-act="equip"][data-i="2"]'), true);
+    kclick('[data-tab="harc"]'); eq(harcNevek(), ['Shortsword', 'Shortbow', 'Fire Bolt'], 'felszerelve visszajön');
+    K.patch({inventory: K.eval('sheets.get("p1")').inventory.filter(i => i.name !== 'Shortbow')});
+    eq(K.eval('sheets.get("p1")').attacks.map(a => a.name), ['Shortsword', 'Fire Bolt'], 'a tárgy elvitelével a támadás is');
+    // a visszajött írás már nem ír újra
+    const n = klog.length; K.KApp.setSheets([{...K.eval('sheets.get("p1")'), id: 'p1'}]); eq(klog.length, n);
+  });
+  ktest('bármennyi fegyver felszerelhető (nincs testhely-korlát), mindegyik támadás', () => {
+    const f = ['Longsword', 'Dagger', 'Handaxe', 'Shortbow'];
+    openSheet({attacks: f.map(n => at(n)), inventory: f.map(name => ({name, qty: 1, equipped: true}))});
+    eq(harcNevek(), f); eq(klog.filter(l => l[0] === 'update').length, 0, 'nincs mit törölni');
+    eq(K.Sheet.helyTultelt(K.eval('sheets.get("p1")'), null), []);
+  });
+  ktest('Alapadatok: tárgy és varázslat nélküli saját támadás nem menthető (üzenet, nincs írás); a felszerelésben lévő igen', () => {
+    openSheet({spells: [{name: 'Fire Bolt', level: 0}]});
+    kclick('[data-tab="adat"]');
+    kclick('[data-act="rowAdd"][data-list="attacks"]');
+    kq('#edForm').elements.at_name_2.value = 'Greataxe'; kq('#edForm').elements.at_dmg_2.value = '1d12+3 slashing';
+    let uzenet = ''; K.alert = m => { uzenet = m; };
+    const n = klog.length;
+    kclick('[data-act="edSave"]');
+    has(uzenet, 'Greataxe'); has(uzenet, 'Nem mentettem'); eq(klog.length, n, 'nem írt');
+    kq('#edForm').elements.at_name_2.value = 'Fire Bolt';
+    kclick('[data-act="edSave"]');
+    eq(lastUpdate().attacks.at(-1).name, 'Fire Bolt');
+    has(kq('#toast').textContent, 'felszerelve fog látszani: Shortbow', 'a le nem vett fegyver sora: üzenet');
+  });
+  test('a DM statblokkja ugyanazt mutatja: a le nem vett fegyver támadása nincs az Actions között', () => {
+    const s = W.Sheet.norm(sheetDoc());  // Shortsword felszerelve, Shortbow nem
+    eq(W.sheetToCreature(s, {kind: 'pc'}).actions.map(a => a.name), ['Shortsword']);
+    eq(W.sheetToCreature(W.Sheet.norm({...sheetDoc(), owner: ''}), {kind: 'npc'}).actions.map(a => a.name), ['Shortsword', 'Shortbow'], 'NPC lapja: mind');
   });
 });

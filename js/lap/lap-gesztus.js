@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-gesztus, a karakter.html része): a támadások húzása (⠿) és a fülváltás húzással (swipe)
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-gesztus', N) és a karakter.html-ben a lap-gesztus.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-gesztus', 1);
+modul('lap-gesztus', 2);
 
 // támadások sorrendje (Harc fül): a ⠿ fogantyúval húzható; pointer események, mert a HTML5 drag & drop telefonon nem működik.
 // Húzás közben a beérkező változás nem rajzol újra (lásd render); elengedéskor a lap új sorrendje mentődik, megszakított gesztusnál (pointercancel) nem.
@@ -9,13 +9,15 @@ modul('lap-gesztus', 1);
 const atkSorok = list => [...list.children].filter(x => x.querySelector(':scope > [data-drag="atk"]'));
 function atkDrop(e) {
   if (!atkDrag || e.pointerId !== atkDrag.id) return;
-  const {row, list, from, n} = atkDrag, to = atkSorok(list).indexOf(row), s = cur();
+  const {row, list, n} = atkDrag, s = cur();
   atkDrag = null;
   row.classList.remove('dragging');
+  // a látható sorok új sorrendje (a lap eredeti indexei); a rejtett sorok (pl. le nem vett fegyver, Sheet.tamadasLathato) a helyükön maradnak
+  const uj = atkSorok(list).map(r => +r.querySelector(':scope > [data-drag="atk"]').dataset.i), regi = [...uj].sort((x, y) => x - y);
   // a húzás közben máshonnan megváltozott lista (pl. a DM írt) nem rendeződik át vakon
-  if (e.type === 'pointercancel' || !s || to < 0 || to === from || s.attacks.length !== n) { render(true); return; }
-  const a = [...s.attacks], [x] = a.splice(from, 1);
-  a.splice(to, 0, x);
+  if (e.type === 'pointercancel' || !s || !uj.length || uj.every((x, k) => x === regi[k]) || s.attacks.length !== n) { render(true); return; }
+  const a = [...s.attacks];
+  regi.forEach((hely, k) => { a[hely] = s.attacks[uj[k]]; });
   if (!patch({attacks: a})) render(true);
 }
 // fülváltás vízszintes húzással (swipe) a lapon: balra a következő, jobbra az előző fül (körbe nem jár).
@@ -40,7 +42,7 @@ function gesztusEsemenyek() {
     if (!h || atkDrag || e.button > 0) return;
     e.preventDefault();
     const row = h.closest('.li');
-    atkDrag = {row, list: row.parentElement, from: +h.dataset.i, id: e.pointerId, n: cur()?.attacks.length};
+    atkDrag = {row, list: row.parentElement, id: e.pointerId, n: cur()?.attacks.length};
     try { h.setPointerCapture(e.pointerId); } catch {}
     row.classList.add('dragging');
   });

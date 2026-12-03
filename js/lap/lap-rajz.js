@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-rajz, a karakter.html része): a szabálykönyv segédei és a lap rajzolása (fülek)
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-rajz', N) és a karakter.html-ben a lap-rajz.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-rajz', 11);
+modul('lap-rajz', 12);
 
 // ---------- szabálykönyv ----------
 const RB = () => rbInfo?.rb || null;
@@ -75,8 +75,10 @@ function slotVisszaSor(s, max) {
 }
 function tabHarc(s, ed) {
   const dis = ed ? '' : 'disabled';
-  const fog = ed && s.attacks.length > 1;
-  const atk = s.attacks.map((a, i) => `<div class="li">${fog ? `<span class="drag" data-drag="atk" data-i="${i}" title="Húzd a sorrend megváltoztatásához" aria-label="${esc(a.name)} áthelyezése">⠿</span>` : ''}<span class="nm"><b>${esc(a.name)}</b><small>${esc([a.dmg.replace(diceOf(a.dmg), '').trim(), a.note].filter(Boolean).join(' · '))}</small></span>
+  // csak a ténylegesen meglévő támadás (felszerelt fegyver, varázslat a lapon, természetes fegyver; Sheet.tamadasLathato); a data-i a lap eredeti indexe
+  const lat = s.attacks.map((a, i) => [a, i]).filter(([a]) => !H.tamadasLathato || H.tamadasLathato(s, a));
+  const fog = ed && lat.length > 1;
+  const atk = lat.map(([a, i]) => `<div class="li">${fog ? `<span class="drag" data-drag="atk" data-i="${i}" title="Húzd a sorrend megváltoztatásához" aria-label="${esc(a.name)} áthelyezése">⠿</span>` : ''}<span class="nm"><b>${esc(a.name)}</b><small>${esc([a.dmg.replace(diceOf(a.dmg), '').trim(), a.note].filter(Boolean).join(' · '))}</small></span>
     ${a.hit.trim() ? rollBtn(parseInt(a.hit.replace('−', '-')) || 0, a.name + ' – támadás', undefined, 'atk') : ''}${diceOf(a.dmg) ? dmgBtn(diceOf(a.dmg), a.name + ' – sebzés', H.tavolsagiFegyver(a.name, a.note) ? 'wdmg' : 'wdmg:melee', tamadasFx(s, a)) : ''}</div>`).join('');
   // varázslás osztályonként (multiclass: mindegyik a saját képességével), és a támadások száma akciónként (Extra Attack)
   const casts = H.spellCasts(s), apa = H.attacksPerAction(s);

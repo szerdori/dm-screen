@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-iras, a karakter.html része): újraszámolás és írás (helyben és a felhőbe), koncentráció, sebzés
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-iras', N) és a karakter.html-ben a lap-iras.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-iras', 3);
+modul('lap-iras', 4);
 
 // ---------- szabálymotor (auto lap): a számolt értékek a lap mezőibe (Sheet.calc + Sheet.materialize) ----------
 // Újraszámolás, ha a felépítés, a felülírás, a felszerelés vagy a szabálykönyv-verzió változott (betöltéskor is: a kiírt értékek ellenőrzése).
@@ -41,6 +41,9 @@ function write(id, p) {
       calcSig.set(id, sigOf(next));
     }
   }
+  // a fantom támadás (se tárgy, se varázslat nem tartozik hozzá) végleg lekerül (a felhasználó döntése, 2026-12-03; Sheet.tamadasTisztitas)
+  const tiszta = H.tamadasTisztitas?.(next);  // régi, gyorsítótárazott sheet.js mellett nincs (a verzióőr úgyis szól)
+  if (tiszta) { next = H.norm({...next, attacks: tiszta}); keys.add('attacks'); }
   if (!keys.size) return false;
   const out = {};
   for (const k of keys) out[k] = next[k];
@@ -98,7 +101,7 @@ function invPatch(s, inventory, it) {
 // a beérkező (vagy újonnan betöltött szabálykönyvvel számolandó) auto lapok újraszámolása; csak a változott mezők íródnak
 function recalcAll() {
   let any = false;
-  for (const [id, s] of sheets) if (canEdit(s) && ((canCalc(s) && sigOf(s) !== calcSig.get(id)) || concBroken(s))) any = write(id, {}) || any;
+  for (const [id, s] of sheets) if (canEdit(s) && ((canCalc(s) && sigOf(s) !== calcSig.get(id)) || concBroken(s) || (!sheetStale && H.tamadasTisztitas?.(s)))) any = write(id, {}) || any;
   return any;
 }
 const cur = () => sheets.get(view.id);

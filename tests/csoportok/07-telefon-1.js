@@ -15,6 +15,8 @@ const ktest = (name, fn, opts) => test(name, async () => {
   for (const k of ['rnd', 'confirm', 'alert']) ORIGK[k] ??= K[k];
   klog = []; K.KDB = {update: (id, p) => klog.push(['update', id, p]), pub: (id, p) => klog.push(['pub', id, p]), saveWithHist: async (id, p, h, doc) => { klog.push(['hist', id, p, h, doc]); }, histList: async () => []};
   K.confirm = () => true;
+  // a valódi alert a láthatatlan böngészőt megakasztaná: a váratlan alert hibaként jelenik meg (a teszt saját helyettesítője felülírja)
+  K.alert = m => { klog.push(['alert', String(m)]); throw new Error('váratlan alert: ' + String(m).slice(0, 300)); };
   K.localStorage.removeItem('dmscreen-szintlepes-p1');
   try { await fn(); }
   finally { Object.assign(K, ORIGK); K.KDB = undefined; K.eval('lu = null; slotValaszt = null; helyValaszt = null; keszlet = null; keszletHiba = ""; keszletFut = false; histCache.clear(); openKeys.delete("hist")'); K.localStorage.removeItem('dmscreen-szintlepes-p1'); K.frameElement.width = 420; delete K.navigator.onLine; K.location.hash = ''; K.KApp.setSheets([]); K.KApp.setChars([]); K.KApp.setRulebook(null); K.route(); }

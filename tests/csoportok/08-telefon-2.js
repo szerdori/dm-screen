@@ -332,7 +332,8 @@ describe('Telefonos karakterlap (karakter.html)', () => {
   });
   ktest('Harc: a támadások sorrendje a ⠿ fogantyúval áthúzható (pointer események, telefonon is), és mentődik; csak szerkeszthető lapon', () => {
     const at = n => ({name: n, hit: '+5', dmg: '1d6+3 piercing', note: ''});
-    openSheet({attacks: [at('Shortsword'), at('Shortbow'), at('Dagger')]});
+    const fel = (...n) => n.map(name => ({name, qty: 1, equipped: true}));
+    openSheet({attacks: [at('Shortsword'), at('Shortbow'), at('Dagger')], inventory: fel('Shortsword', 'Shortbow', 'Dagger')});
     const fog = () => kqa('[data-drag="atk"]'), sorok = () => kqa('.li').filter(r => r.querySelector('[data-drag="atk"]'));
     eq(fog().length, 3, 'minden sorban fogantyú');
     const pe = (el, type, y) => el.dispatchEvent(new K.PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 7, clientY: y}));
@@ -358,10 +359,16 @@ describe('Telefonos karakterlap (karakter.html)', () => {
     eq(K.Sheet.regiSorrend([{name: 'B'}, {name: 'a'}], [{name: 'A', auto: true}, {name: 'C'}, {name: 'b'}]).map(x => x.name), ['b', 'C', 'A']);
     // egy támadásnál nincs mit rendezni: nincs fogantyú
     openSheet({attacks: [at('Shortsword')]}); eq(fog().length, 0);
+    // a rejtett sor (le nem vett fegyver) a helyén marad, a láthatók cserélődnek (2026-12-03)
+    openSheet({attacks: [at('Shortsword'), at('Shortbow'), at('Dagger')], inventory: [...fel('Shortsword', 'Dagger'), {name: 'Shortbow', qty: 1}]});
+    eq(sorok().map(x => x.querySelector('b').textContent), ['Shortsword', 'Dagger']);
+    const r3 = sorok().map(x => x.getBoundingClientRect());
+    pe(fog()[1], 'pointerdown', r3[1].top + 5); pe(fog()[1], 'pointermove', r3[0].top + 1); pe(fog()[1], 'pointerup', r3[0].top + 1);
+    eq(lastUpdate().attacks.map(x => x.name), ['Dagger', 'Shortbow', 'Shortsword']);
   });
   ktest('fülváltás vízszintes húzással (swipe): balra a következő, jobbra az előző fül; nem indul mezőben, a fogantyún, a képernyő szélén, két ujjal, függőleges vagy lassú húzásnál', () => {
     const at = n => ({name: n, hit: '+5', dmg: '1d6', note: ''});
-    openSheet({attacks: [at('Shortsword'), at('Dagger')]});
+    openSheet({attacks: [at('Shortsword'), at('Dagger')], inventory: [{name: 'Shortsword', qty: 1, equipped: true}, {name: 'Dagger', qty: 1, equipped: true}]});
     const fül = () => kq('nav.tabs .on').dataset.tab;
     const te = (el, type, x, y, ujjak = 1) => {
       const t = new K.Touch({identifier: 1, target: el, clientX: x, clientY: y});
@@ -698,7 +705,7 @@ describe('Telefonos karakterlap (karakter.html)', () => {
     ok(kq('#keresPop').hidden, 'a DM-nek nem ugrik fel');
   });
   ktest('sebzésdobás: a sebzés típusa és a támadás fajtája (dt / dk) is felkerül a DM Screen flavour textjéhez; a d20-on nincs', () => {
-    openSheet();
+    openSheet({inventory: [{name: 'Shortsword', qty: 1, equipped: true}, {name: 'Shortbow', qty: 1, equipped: true}]});
     K.rnd = () => 3;
     const dob = re => { kclick(kqa('[data-act="dmg"]').find(b => re.test(b.dataset.label))); const r = lastUpdate().rolls[0]; return [r.dt, r.dk]; };
     eq(dob(/Shortsword/), ['piercing', 'mw']);

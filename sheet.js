@@ -8,7 +8,7 @@ window.Sheet = (() => {
   const ADAT = window.SheetAdat || {};
   const FORMAT = 'dmscreen-karakter';
   // a sheet.js változata: az oldalak ezzel ellenőrzik, hogy nem a böngésző régi, gyorsítótárazott példányát kapták (kozos.js: modul, elteroModulok)
-  const VERSION = 33;
+  const VERSION = 34;
   const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const ABIL_FULL = {str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma'};
   const SKILLS = {acrobatics: 'dex', 'animal-handling': 'wis', arcana: 'int', athletics: 'str', deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha', investigation: 'int', medicine: 'wis', nature: 'int', perception: 'wis', performance: 'cha', persuasion: 'cha', religion: 'int', 'sleight-of-hand': 'dex', stealth: 'dex', survival: 'wis'};
@@ -355,6 +355,41 @@ window.Sheet = (() => {
   }
   // támadás akciónként (Extra Attack, nem halmozódik); kézi lapon 1
   const attacksPerAction = s => s.auto ? s.cache?.atk || 1 : 1;
+  // ---------- valós támadások (a felhasználó kérése és döntése, 2026-12-03; docs/mukodes.md „⚔ Csak valós támadás”) ----------
+  // A Harc fülön és a DM statblokkjában csak olyan támadás van, ami ténylegesen a karakternél van. A számolt (auto) sor a felszerelt
+  // fegyverből jön, az mindig valós. A saját / átvett sor forrása: természetes fegyver, egy tárgy a felszerelésben (a név illik rá),
+  // vagy egy varázslat a lapon (azonos név). A tárgy nélküli, varázslat nélküli sor törlődik (tamadasTisztitas), a le nem vett
+  // fegyveré megmarad, csak nem látszik (tamadasLathato). Csak a gazdás (játékos) lapra vonatkozik: az NPC lapja a statblokkból jön, tárgyak nélkül.
+  const PUSZTAKEZ_RE = /\b(unarmed strike|natural weapons?|hoof|ram|fists|breath weapon)\b/i;  // a termeszetesFegyver mellé
+  const tamNev = x => String(x || '').toLowerCase().replace(/[+\-−]\s*\d+/g, ' ').replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  // a név szavai egyes számban (Javelins → javelin, Missiles → missile); a töltelékszavak nélkül
+  const TOLTELEK = new Set(['of', 'the', 'a', 'an']);
+  const tamSzavak = x => tamNev(x).split(' ').filter(w => w && !TOLTELEK.has(w)).map(w => w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
+  // a tárgy neve és a támadás neve: az egyik szavai mind benne vannak a másikban, sorrendtől függetlenül
+  // („+1 Longsword” ↔ „Longsword”, „Sting (Shortsword)” ↔ „Shortsword”, „Crossbow, Light” ↔ „Light Crossbow”, „Javelins” ↔ „Javelin”, „Wand of Magic Missiles” ↔ „Magic Missile”)
+  const targyIllik = (atk, item) => {
+    const a = tamSzavak(atk), b = tamSzavak(item);
+    if (!a.length || !b.length || a.join('').length < 3 || b.join('').length < 3) return false;
+    const benne = (x, y) => x.every(w => y.includes(w));
+    return benne(a, b) || benne(b, a);
+  };
+  // varázslat / képesség: a támadás neve a zárójeles rész nélkül pontosan ez („Eldritch Blast (2 beams)” ↔ „Eldritch Blast”; a „Light” nem ad „Light Hammert”)
+  const nevEgyezik = (atk, nev) => { const a = tamSzavak(String(atk || '').replace(/\([^)]*\)/g, ' ')).join(' '), b = tamSzavak(nev).join(' '); return !!a && a === b; };
+  const tamadasSzabaly = s => !!s.owner;
+  // 'auto' | 'felszerelt' | 'varazslat' | 'kepesseg' (a lap egy jellemzője, pl. Breath Weapon) | 'nincsFelszerelve' (a tárgy megvan, de nincs felszerelve)
+  // | 'termeszetes' | '' (semmi nem tartozik hozzá). A tárgy előbb számít, mint a név („Sting (Shortsword)” a kardé, nem természetes fegyver).
+  function tamadasForras(s, a) {
+    if (a.auto) return 'auto';
+    const t = (s.inventory || []).filter(i => targyIllik(a.name, i.name));
+    if (t.some(i => i.equipped)) return 'felszerelt';
+    if ((s.spells || []).some(x => nevEgyezik(a.name, x.name))) return 'varazslat';
+    if ((s.features || []).some(x => nevEgyezik(a.name, x.name))) return 'kepesseg';
+    if (t.length) return 'nincsFelszerelve';
+    return termeszetesFegyver(a.name) || PUSZTAKEZ_RE.test(a.name) ? 'termeszetes' : '';
+  }
+  const tamadasLathato = (s, a) => !tamadasSzabaly(s) || !['', 'nincsFelszerelve'].includes(tamadasForras(s, a));
+  // a lap támadásai a fantom sorok nélkül; null, ha nincs mit törölni
+  const tamadasTisztitas = s => { if (!tamadasSzabaly(s)) return null; const k = s.attacks.filter(a => tamadasForras(s, a) !== ''); return k.length === s.attacks.length ? null : k; };
   const classLabel = s => s.classes.filter(c => c.name).map(c => `${c.name} ${c.level}${c.subclass ? ' (' + c.subclass + ')' : ''}`).join(' / ');
   function hitDice(s) {
     const out = {};
@@ -2112,7 +2147,7 @@ window.Sheet = (() => {
 
   return {FORMAT, VERSION, ABIL, ABIL_FULL, SKILLS, skillLabel, SKILL_INFO, CONDITIONS, COINS, RESETS, CLASSES, EMAIL_RE, TEMPLATE, ORD,
     num, str, isObj, mod, sgn, safeUrl, propOf, norm, normHist, normInventory, findClass, level, pb, saveBonus, skillProfOf, skillBonus, passive, initiative,
-    spellAbility, spellDc, spellAtk, spellCasts, varazslatKeret, spellSave, spellCastOf, cantripKocka, cantripDarab, spellDmgBonus, spellBonuszok, spellGyogyit, condLeiras, COND_INFO, resLeiras, resKapcsolt, attacksPerAction, classLabel, hitDice, attuned, HELYEK, helyJeloltek, targyHely, helyKetes, helyOf, helyUtkozes, helyTultelt, helyTulteltSzoveg, hpStatus, slotsFor, shortRest, longRest, damage, heal,
+    spellAbility, spellDc, spellAtk, spellCasts, varazslatKeret, spellSave, spellCastOf, cantripKocka, cantripDarab, spellDmgBonus, spellBonuszok, spellGyogyit, condLeiras, COND_INFO, resLeiras, resKapcsolt, attacksPerAction, tamadasSzabaly, tamadasForras, tamadasLathato, tamadasTisztitas, classLabel, hitDice, attuned, HELYEK, helyJeloltek, targyHely, helyKetes, helyOf, helyUtkozes, helyTultelt, helyTulteltSzoveg, hpStatus, slotsFor, shortRest, longRest, damage, heal,
     FEATURE_FX, TCE_FX, TCE_CSERE, TCE_LISTA, tceKey, tceIgen, spellOnList, classInfo, calc, CALC_LEPESEK, featOk, mcCheck, materialize, ovEdits, refName, maxSpellLevel, adoptSpells, spellKept, SPELL_KINDS, stableJson, levelUpBuild, levelUpPlan, levelUpApply, restorePatch, HIST_MAX, ROLLS_MAX, normRoll, DMG_TYPES, DMG_KINDS, dmgType, termeszetesFegyver, tavolsagiFegyver, fegyverFajta, REQ_TTL_MS, normRollReq, reqAktiv, reqRoll, backupPatch, backupAllowed, exportLap, exportNev, torlesPatch, STASH_MAX, STASH_LOG_MAX, stashKulcs, normStash, stashMove, stashMozgatott, penzSzoveg, todoInfo, freeInfo, MEZO_INFO,
     NC_METHODS, NC_ARRAY, NC_BUY_POINTS, NC_BUY_COST, ncBlank, ncRoll, ncPool, ncBaseFromPick, ncBuyLeft, ncAbilityProblem, ncSetClass, ncPlan, SE_CAT_HU, normSeEq, seCatItems, seRows, seJartas, seHiany, seCsomag, seLeltar, seErmek, seMod, seAr, seBolt, seAranyDob, seKosar, seEredmeny,
     abBonusOf, raceAb, swapRaceAb, addAb, EFFECTS, INCAP, effectOf, effects, rollFx, dropConc,

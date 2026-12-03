@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-akciok, a karakter.html része): a gombok nyilvántartása (LAP_AKCIOK: data-act → kezelő), módosítás, gépelés, billentyűk
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-akciok', N) és a karakter.html-ben a lap-akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-akciok', 9);
+modul('lap-akciok', 10);
 
 // ---------- nyilvántartás: data-act="nev" → LAP_AKCIOK.nev(el, s, i, act) ----------
 // Új gomb = új bejegyzés (s = a nyitott lap, i = a gomb data-i értéke). A kezelő maga ír és rajzol, ha kell.
@@ -199,17 +199,27 @@ const LAP_AKCIOK = {
   edSave(el, s) {
     // piszkozat nélkül nincs mit menteni: üres lap soha nem íródhat a karakterre
     if (!readForm()) { alert('Az űrlap közben újratöltődött, ezért nem mentettem. Nézd át, és nyomd meg újra a Mentést.'); render(true); return; }
+    // csak valós támadás menthető (Sheet.tamadasForras): különben a következő betöltéskor végleg lekerülne
+    const urlapTam = readForm().attacks.filter(a => a.name.trim()), maradna = H.tamadasTisztitas({...s, attacks: urlapTam});
+    const fantom = maradna ? urlapTam.filter(a => !maradna.includes(a)) : [];
+    if (fantom.length) {
+      alert(`Nem mentettem. Ezek a támadások nincsenek a karakternél:\n${fantom.map(a => '• ' + a.name.trim()).join('\n')}\n\nTámadás csak olyan fegyverhez lehet, ami a Felszerelés fülön van (a név illik rá, pl. „Longsword” ↔ „+1 Longsword”), vagy olyan varázslathoz / képességhez, ami a lapon van (azonos név). Vedd fel előbb a tárgyat / varázslatot, vagy töröld a sort (✕).`);
+      return;
+    }
+    // a le nem vett fegyver sora elmentődik, de a Harc fülön csak felszerelve látszik: ezt megmondjuk
+    const rejtett = urlapTam.filter(a => !H.tamadasLathato(s, a)).map(a => a.name.trim());
+    const kesz = ok => { savedToast(ok); if (ok && rejtett.length) toast(`✓ Elmentve. A Harc fülön felszerelve fog látszani: ${rejtett.join(', ')}`, true); };
     if (s.auto) {
       // a számolt tételek (auto) a lapról maradnak, a piszkozatból csak a sajátok jönnek
       const d = readForm();
       draft = null;
-      savedToast(patch(changedOnly(s, {name: d.name, alignment: d.alignment, attacks: H.regiSorrend(d.attacks, [...s.attacks.filter(a => a.auto), ...d.attacks.filter(a => !a.auto)]), resources: [...s.resources.filter(r => r.auto), ...d.resources.filter(r => !r.auto)]})));
+      kesz(patch(changedOnly(s, {name: d.name, alignment: d.alignment, attacks: H.regiSorrend(d.attacks, [...s.attacks.filter(a => a.auto), ...d.attacks.filter(a => !a.auto)]), resources: [...s.resources.filter(r => r.auto), ...d.resources.filter(r => !r.auto)]})));
       return;
     }
     const d = H.norm(readForm()), p = {};
     for (const k of EDIT_KEYS) p[k] = d[k];
     p.hp = {...s.hp, max: d.hp.max};
-    draft = null; savedToast(patch(changedOnly(s, p)));
+    draft = null; kesz(patch(changedOnly(s, p)));
   },
   edCancel() { draft = null; render(true); },
 };
