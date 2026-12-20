@@ -13,3 +13,4 @@ Nem magától értetődő **technikai** döntések, egy fájl = egy döntés: h�
 | [0005](0005-sheet-js-verzioor.md) | A `sheet.js` változatának őre | elfogadva |
 | [0006](0006-retegek-es-szerzodes.md) | Rétegek és szerződés | elfogadva |
 | [0007](0007-betutipus-a-taroloban.md) | A nagy betű betűtípusa a tárolóban (nem Google Fonts) | elfogadva |
+| [0008](0008-npc-valasz-artifact.md) | Az NPC válasz külön Claude artifact (nem API-kulcs, nem Firebase, mappaválasztás) | elfogadva |

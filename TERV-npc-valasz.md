@@ -52,6 +52,18 @@ Játék közben a játékosok olyan NPC-t kérdeznek, aki többet tud, mint a DM
 - **4. Később:** „🔎 Mélyebb keresés” (az AI maga keres a jegyzetekben eszközzel, csak gombra); „Kérdezz tovább”; NPC-import a DM Screen mentéséből; a napló exportja `.md`-be.
 - **5. Lezárás:** `npc-valasz/README.md`, `CLAUDE.md` (fájltérkép, állapot), `docs/dontesek/0008-npc-valasz-artifact.md`, `docs/mukodes.md`.
 
+## Mi lett belőle (2026-12-20, az MVP lezárva)
+Kész: az 1., 2. és 3. lépés (commitok: `b414fb1`, `5adbc2a`, `4042e57`); a 5. lépésből a `CLAUDE.md`, a `docs/mukodes.md` és a `docs/dontesek/0008`. A teljes tesztcsomag 637 teszt, mind sikeres (a `12-npc-valasz.js` kb. 77).
+Eltérések a tervtől:
+- **Az MVP-be bekerült** a profiljavaslat (mezőnként elfogadható / elvethető) és a forrásválasztó (📓 / 🌐 / ⚖), a netes téma javaslata és a téma-figyelmeztetés (ismert név), a „Mi megy ki” lista kivehető elemekkel, a Megállítás és az Újra kérdezem.
+- **A 0. lépés (próba) tárgytalan** lett: a 10. döntés (mappaválasztás, `full-access` nélkül) miatt nem kellett `files` / `mcp` próba.
+- **A 3. lépés** a mappaválasztás + „↻ Jegyzetek újraolvasása” lett (nem `Kapu.fajlok` projekt-azonosítóval); az olvashatatlan fájl hibajelzést ad.
+- **A `npc-valasz/README.md` nem készült el** (a tudás a `docs/mukodes.md`-ben és a 0008-ban van); ha kell, külön lépés.
+- **A közzétételt** a fő session végzi (`publish_files`: `index.html`, `logika.js`, `felulet.js`).
+- **Nyitott (4. „később”):** 🔎 Mélyebb keresés, Kérdezz tovább, NPC-import a DM Screen mentéséből, a napló exportja `.md`-be.
+- **Ismert korlátok:** élesben még nincs kipróbálva; a téma-figyelmeztetés csak az ismert neveket figyeli, kampányhelyszínt nem; nagyon rövid (legfeljebb 4 betűs) név egybetűs raggal téves találatot adhat; a mappát minden indításkor újra ki kell választani.
+- **Az `Óvatos` válaszfajta** kimaradt (az Alapértelmezett és a csúszka lefedi), ahogy a terv 5. döntése is írja.
+
 ## Teszt (`tests/csoportok/12-npc-valasz.js`, csak kitalált adattal)
 Tisztítók (hosszkorlát, ismeretlen mező, rossz enum, kétszer futtatva ugyanaz); kontextus-korlátok; jegyzetszűrés (ponttal kezdődő mappa ki, kapcsolós mappák, alias, frontmatter, ragozott név, `[[…]]`, rövid alias, sorrend, 10 000-es korlát, kivett elem); ál-`claude`: 4 kártya, az első az Alapértelmezett, ✓ Ezt mondta → `kimondott` + a következő kérésben a mondat, profiljavaslat csak elfogadva kerül be, ⚡ Gyors = Haiku; forrás: 📓 módban nincs webes hívás, 🌐 / ⚖ módban **a webes hívásban nincs profil-, napló- és jegyzetszöveg**, csak a téma; hibák; XSS (`<img onerror>` a névben, kérdésben, jegyzetben, AI-válaszban, webes címben); adattár: betöltéskor nincs írás, a naplóban nincs jegyzetszöveg; elszigeteltség: nincs közös modul, `localStorage` és beégetett útvonal (`:\`), Claude nélkül csak a tájékoztató.
 
