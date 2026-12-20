@@ -3,20 +3,156 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
 <title>NPC válasz</title>
 <style>
-body{font:15px/1.5 "Segoe UI",sans-serif;background:#15171c;color:#e7e7e9;margin:0;padding:24px}
-h1{color:#e2a63b;margin:0 0 12px;font-size:22px}
-#tajekoztato{max-width:560px;background:#1d2027;border:1px solid #333a46;border-radius:8px;padding:16px}
-#app{max-width:900px}
+:root{--bg:#15171c;--panel:#1d2027;--panel2:#252932;--szeg:#333a46;--szoveg:#e7e7e9;--halk:#9aa1ae;--arany:#e2a63b;--gomb:#2d3340;--gombh:#3a4252;--jo:#5fbf7a;--rossz:#e5675d;--kiemel:#2a3b2f}
+@media (prefers-color-scheme:light){:root{--bg:#f4f1ea;--panel:#fffdf8;--panel2:#efe9dc;--szeg:#d4ccb8;--szoveg:#23201a;--halk:#6b6454;--arany:#9a6a00;--gomb:#e8e1cf;--gombh:#ddd3ba;--jo:#2f7d4a;--rossz:#b3372d;--kiemel:#e1f0e3}}
+*{box-sizing:border-box}
+body{font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--szoveg);margin:0;padding:12px 16px 40px}
+h1{color:var(--arany);margin:0;font-size:21px}
+h2{font-size:16px;margin:0 0 8px;color:var(--arany)}
 [hidden]{display:none!important}
+.felso{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:10px}
+.jelvenyek{display:flex;flex-wrap:wrap;gap:6px}
+.jelveny{font-size:12px;border:1px solid var(--szeg);border-radius:10px;padding:1px 8px;color:var(--halk);background:var(--panel)}
+.jelveny.jo{color:var(--jo)}.jelveny.rossz{color:var(--rossz)}
+#tajekoztato{max-width:560px;background:var(--panel);border:1px solid var(--szeg);border-radius:8px;padding:16px}
+#app{max-width:980px}
+.fulek{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px;border-bottom:1px solid var(--szeg);padding-bottom:6px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--gomb);border:1px solid var(--szeg);border-radius:6px;padding:5px 11px;cursor:pointer}
+button:hover:not(:disabled){background:var(--gombh)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.fo{background:var(--arany);color:#1b1500;border-color:var(--arany);font-weight:600}
+button.veszely{border-color:var(--rossz);color:var(--rossz)}
+.fulek button.aktiv{background:var(--arany);color:#1b1500;border-color:var(--arany)}
+input[type=text],input[type=search],select,textarea{width:100%;background:var(--panel2);border:1px solid var(--szeg);border-radius:6px;padding:6px 8px}
+textarea{resize:vertical}
+.panel{background:var(--panel);border:1px solid var(--szeg);border-radius:8px;padding:12px;margin-bottom:12px}
+.rács,.racs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.mezo{display:block;margin-bottom:8px}
+.mezo>span{display:block;font-size:12px;color:var(--halk);margin-bottom:2px}
+.sor{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.halk{color:var(--halk);font-size:13px}
+.hiba{color:var(--rossz);border:1px solid var(--rossz);border-radius:6px;padding:6px 10px;margin:0 0 10px}
+.figyelem{color:var(--arany);font-size:13px;margin:4px 0}
+.gombsor{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.kartya{background:var(--panel);border:1px solid var(--szeg);border-left:4px solid var(--szeg);border-radius:8px;padding:10px;margin-bottom:10px}
+.kartya:first-child{border-left-color:var(--arany)}
+.kartya.kimondott{border-left-color:var(--jo);background:var(--kiemel)}
+.kartya header{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}
+.dmj{font-size:13px;color:var(--halk);margin:4px 0 0}
+.lista{list-style:none;margin:0;padding:0}
+.lista li{padding:5px 0;border-bottom:1px solid var(--szeg)}
+.lista li:last-child{border-bottom:0}
+.napl{border-left:3px solid var(--szeg);padding:4px 10px;margin-bottom:10px}
+.napl .mondta{background:var(--kiemel);border-left:3px solid var(--jo);padding:4px 8px;margin:4px 0}
+a{color:var(--arany)}
+@media (max-width:520px){body{padding:8px}.fulek button{flex:1 1 45%}}
 </style>
 </head>
 <body>
-<h1>NPC válasz</h1>
+<header class="felso">
+  <h1>NPC válasz</h1>
+  <div id="allapotsor" class="jelvenyek"></div>
+  <div id="desktopSor"></div>
+</header>
 <div id="tajekoztato">Ez az oldal a Claude desktop appban működik: ott telepíthető asztali appként, és onnan éri el a Claude-ot és az adattárat. Böngészőből megnyitva csak ez a tájékoztató látszik.</div>
 <div id="app" hidden>
-  <p>Az NPC válasz váza elindult. A felület a következő lépésben készül.</p>
+  <nav class="fulek" id="fulek">
+    <button type="button" data-act="ful" data-ful="kerdes">💬 Kérdés</button>
+    <button type="button" data-act="ful" data-ful="npc">🧙 NPC-k</button>
+    <button type="button" data-act="ful" data-ful="naplo">📜 Napló</button>
+    <button type="button" data-act="ful" data-ful="beall">⚙ Beállítások</button>
+  </nav>
+  <p id="hibaSor" class="hiba" role="alert" hidden></p>
+  <p id="betoltesSor" class="halk" hidden></p>
+
+  <section id="ful-kerdes">
+    <div id="valaszBlokk">
+      <div class="panel">
+        <div class="racs">
+          <div>
+            <label class="mezo"><span>NPC keresése</span><input type="search" id="npcKereso" placeholder="név vagy alias"></label>
+            <label class="mezo"><span>Kit kérdeznek?</span><select id="npcValaszto"></select></label>
+          </div>
+          <label class="mezo"><span>Ki kérdezi? (nem kötelező)</span><input type="text" id="kerdezo" maxlength="200"></label>
+        </div>
+        <label class="mezo"><span>Mit kérdeznek?</span><textarea id="kerdes" rows="3" maxlength="4000"></textarea></label>
+        <div class="racs">
+          <label class="mezo"><span>Mennyit árul el: <b id="mennyitCimke"></b></span><input type="range" id="mennyit" min="0" max="3" step="1" value="2"></label>
+          <label class="mezo"><span>Kapcsolata a csapattal (erre az alkalomra)</span>
+            <select id="kapcsolat">
+              <option value="ellenseges">ellenséges</option><option value="gyanakvo">gyanakvó</option><option value="semleges">semleges</option>
+              <option value="baratsagos">barátságos</option><option value="szovetseges">szövetséges</option>
+            </select></label>
+        </div>
+        <div class="sor">
+          <label><input type="checkbox" id="gyors"> ⚡ Gyors (Haiku)</label>
+          <span class="halk">Forrás:</span>
+          <label><input type="radio" name="forras" id="forras-jegyzet" value="jegyzet" checked> 📓 Jegyzet</label>
+          <label><input type="radio" name="forras" id="forras-net" value="net"> 🌐 Net</label>
+          <label><input type="radio" name="forras" id="forras-mindketto" value="mindketto"> ⚖ Mindkettő</label>
+        </div>
+        <p id="forrasMagyarazat" class="halk"></p>
+      </div>
+
+      <div class="panel" id="jegyzetPanel">
+        <h2>📓 Jegyzetek</h2>
+        <div class="sor">
+          <label><span class="halk">📁 Mappa kiválasztása</span> <input type="file" id="mappaInput" webkitdirectory multiple></label>
+          <label><span class="halk">.md fájlok</span> <input type="file" id="mdInput" accept=".md,text/markdown" multiple></label>
+        </div>
+        <p class="halk">A jegyzetek csak a memóriában maradnak (az adattárba nem kerülnek), minden indításkor újra kell kiválasztani őket.</p>
+        <details>
+          <summary>Szöveg beillesztése</summary>
+          <label class="mezo"><span>Név (nem kötelező)</span><input type="text" id="beillesztesNev" maxlength="100"></label>
+          <label class="mezo"><span>Szöveg</span><textarea id="beillesztes" rows="4"></textarea></label>
+          <button type="button" data-act="beilleszt">Hozzáadás</button>
+        </details>
+        <ul id="keziLista" class="lista"></ul>
+        <h2>Mi megy a jegyzetekből</h2>
+        <p id="elonezetOsszes" class="halk"></p>
+        <ul id="elonezet" class="lista"></ul>
+      </div>
+
+      <div class="panel" id="temaPanel" hidden>
+        <h2>🔎 Keresési téma</h2>
+        <p class="halk">A webes keresésbe csak ez a téma megy ki, a kérdés, a profil és a jegyzetek nem. Írd át, ha kell.</p>
+        <input type="text" id="tema" maxlength="200">
+        <p id="temaFigyelem" class="figyelem" hidden></p>
+      </div>
+
+      <div class="gombsor">
+        <button type="button" class="fo" id="kuldGomb" data-act="kuld">💬 Kérdezem</button>
+        <button type="button" id="megallGomb" data-act="megall" hidden>⏹ Megállítás</button>
+      </div>
+    </div>
+    <p id="valaszTiltva" class="hiba" hidden></p>
+    <p id="allapotUzenet" class="halk" aria-live="polite"></p>
+    <div id="eredmeny"></div>
+    <div id="eredmenyGombok" class="gombsor" hidden>
+      <button type="button" data-act="ujra">↻ Újra kérdezem</button>
+    </div>
+    <ul id="webForrasok" class="lista"></ul>
+    <div id="javaslatPanel"></div>
+  </section>
+
+  <section id="ful-npc" hidden>
+    <div class="gombsor"><button type="button" class="fo" data-act="npcUj" id="npcUjGomb">＋ Új NPC</button></div>
+    <ul id="npcLista" class="lista panel"></ul>
+    <div id="npcSzerkeszto" class="panel" hidden></div>
+  </section>
+
+  <section id="ful-naplo" hidden>
+    <label class="mezo"><span>NPC</span><select id="naploNpc"></select></label>
+    <div id="naploLista"></div>
+  </section>
+
+  <section id="ful-beall" hidden>
+    <div id="beallTartalom" class="panel"></div>
+  </section>
 </div>
 <script src="logika.js"></script>
 <script src="felulet.js"></script>
