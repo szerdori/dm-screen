@@ -1,6 +1,7 @@
 // DM Screen – regressziós tesztek: szerződés (szerzodes.js), rétegek, verzióőr, általános.
 // A keret és a közös segédek: tests/keret.js. A fájlok a tests/index.html sorrendjében töltődnek; egy fájl a korábbiak segédeit használhatja.
 'use strict';
+// Az npc-valasz/ mappa (külön Claude-artifact) szándékosan nincs az oldallistákon (index.html, karakter.html, player.html): nem tölt közös modult; a külön csoport nézi: 12-npc-valasz.js.
 
 describe('Szerződés (szerzodes.js)', () => {
   test('rétegek: csak a js/adat/tar.js hívja az adatbázist; a logika nem nyúl a DOM-hoz, a felület nem hívja a Tar-t (docs/dontesek/0006)', async () => {

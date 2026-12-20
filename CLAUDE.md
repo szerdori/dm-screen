@@ -31,6 +31,7 @@ A fő session az orchestrator: fogadja a kérést, szétosztja a munkát az ügy
   7. Összefoglaló a felhasználónak: mi változott, tesztek eredménye (ha valami nem futott, kimondva), apró találatok, teendők. **2. kapu: a felhasználó jóváhagyja a commitot és a feltöltést**.
 - **Az ügynökök nem commitolnak, nem pusholnak, nem váltanak ágat**; ez csak a fő sessioné, jóváhagyás után.
 - **Megállás és kérdés** (akkor is, ha a terv jóvá van hagyva): `firestore.rules` vagy a Firebase-projekt változása, új adatformátum, ami nem volt a tervben, két forrás ellentmondása, a terven kívüli fájl módosítása.
+- **Pilot-tapasztalat (2026-12-20, `TERV-npc-valasz.md` 1. lépés):** a sorrend végigfutott (tervező → fejlesztő → tesztelő ∥ `ellenorzes.ps1` → `ellenorzo` → 1 javítókör → szűk újraellenőrzés). A javítókör után az `ellenorzo`-t elég csak a javításra futtatni. Az ügynökök Bash-ből indított `powershell`-je a végrehajtási házirend miatt `-ExecutionPolicy Bypass`-t kér (az ügynökleírásokban benne van). Lépésközi commitnál, ha a dokumentáció csak a tervfájl, a `dokumentalo` a lezáró lépésre marad.
 - A pilot tapasztalatait ide írd; ha beválik, a közös ügynökök a globális `~\.claude\agents\` mappába kerülnek (a felhasználó jóváhagyásával).
 
 ## Változtatási sorrend (contract-first)

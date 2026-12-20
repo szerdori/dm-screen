@@ -1,0 +1,313 @@
+// NPC válasz – tiszta logika: tisztítók, séma, kontextus, kérés-összeállítás, jegyzetszűrés.
+// DOM, `claude` és közös DM Screen-modul nélkül; sima <script>, az egyetlen kimenete a window.NpcLogika.
+// A mappanevek a beállításokból jönnek (az artifact ⚙ Beállításai), a kódban nincs mappanév vagy útvonal.
+'use strict';
+
+const KORLAT = {kimondott: 8, friss: 2, jegyzet: 10000, jatekos: 1500, web: 2000, mezo: 4000, dmJegyzet: 8000, idezet: 300};
+const KAPCSOLATOK = ['ellenseges', 'gyanakvo', 'semleges', 'baratsagos', 'szovetseges'];
+const MENNYIT = ['semmit', 'keveset', 'amennyit', 'sokat'];
+const FORRASOK = ['jegyzet', 'net', 'profil', 'kitalalt'];
+const KERDES_FORRAS = ['jegyzet', 'net', 'mindketto'];
+const CIMEK = ['Alapértelmezett', 'Őszinte', 'Kitérő', 'Alkut kínál'];
+const PROFIL_SZOVEG_MEZOK = ['szerep', 'tud', 'akar', 'szemelyiseg', 'beszedstilus', 'titkok'];
+const MODELL_GYORS = 'claude-haiku-5-5';
+
+// ---------- tisztítók ----------
+const _o = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+// vágás után is levágott szélű: kétszer futtatva ugyanazt adja
+const _sz = (v, n) => typeof v === 'string' ? v.trim().slice(0, n).trim() : '';
+const _szam = v => typeof v === 'number' && isFinite(v) ? v : 0;
+const _enum = (v, lista, alap) => lista.includes(v) ? v : alap;
+const _lista = (v, db, n) => {
+  const ki = [];
+  for (const x of Array.isArray(v) ? v : []) { const s = _sz(x, n); if (s && !ki.includes(s)) ki.push(s); if (ki.length >= db) break; }
+  return ki;
+};
+const _https = v => { const s = _sz(v, 500); return /^https[:]\/\/[^\s"'<>]+$/i.test(s) ? s : ''; };
+
+function normProfil(p) {
+  p = _o(p) ? p : {};
+  const k = _o(p.kapcsolat) ? p.kapcsolat : {};
+  const r = {
+    nev: _sz(p.nev, 200), aliasok: _lista(p.aliasok, 20, 100),
+    dmJegyzet: _sz(p.dmJegyzet, KORLAT.dmJegyzet),
+    kapcsolat: {
+      csapat: _enum(k.csapat, KAPCSOLATOK, 'semleges'), szoveg: _sz(k.szoveg, KORLAT.mezo),
+      jatekosok: (Array.isArray(k.jatekosok) ? k.jatekosok : []).filter(_o).slice(0, 20)
+        .map(j => ({nev: _sz(j.nev, 100), viszony: _enum(j.viszony, KAPCSOLATOK, 'semleges'), szoveg: _sz(j.szoveg, KORLAT.mezo)})).filter(j => j.nev)
+    },
+    alapMennyit: _enum(p.alapMennyit, MENNYIT, 'amennyit'), letrehozva: _szam(p.letrehozva), modositva: _szam(p.modositva)
+  };
+  for (const m of PROFIL_SZOVEG_MEZOK) r[m] = _sz(p[m], KORLAT.mezo);
+  return r;
+}
+
+function normValasz(v) {
+  v = _o(v) ? v : {};
+  return {cim: _sz(v.cim, 60), mondat: _sz(v.mondat, KORLAT.mezo), dmJegyzet: _sz(v.dmJegyzet, KORLAT.dmJegyzet), forras: _enum(v.forras, FORRASOK, 'kitalalt')};
+}
+
+function normNaplo(n) {
+  n = _o(n) ? n : {};
+  const b = _o(n.beallitas) ? n.beallitas : {};
+  const ki = Number.isInteger(n.kimondott) && n.kimondott >= 0 && n.kimondott < 4 ? n.kimondott : null;
+  return {
+    npcId: _sz(n.npcId, 100), ido: _szam(n.ido), kerdes: _sz(n.kerdes, KORLAT.mezo), kerdezo: _sz(n.kerdezo, 200),
+    beallitas: {mennyit: _enum(b.mennyit, MENNYIT, 'amennyit'), kapcsolat: _enum(b.kapcsolat, KAPCSOLATOK, 'semleges'), gyors: b.gyors === true,
+      forras: _enum(b.forras, KERDES_FORRAS, 'jegyzet'), netesTema: _sz(b.netesTema, 200)},
+    valaszok: (Array.isArray(n.valaszok) ? n.valaszok : []).slice(0, 4).map(normValasz),
+    kimondott: ki, sajatSzoveg: _sz(n.sajatSzoveg, KORLAT.mezo),
+    jegyzetForrasok: _lista(n.jegyzetForrasok, 50, 300),
+    webForrasok: (Array.isArray(n.webForrasok) ? n.webForrasok : []).filter(_o).slice(0, 10)
+      .map(w => ({cim: _sz(w.cim, 200), url: _https(w.url)})).filter(w => w.url)
+  };
+}
+
+function normJavaslat(j) {
+  j = _o(j) ? j : {};
+  const mezok = {};
+  if (_o(j.mezok)) for (const m of [...PROFIL_SZOVEG_MEZOK, 'dmJegyzet']) if (typeof j.mezok[m] === 'string' && _sz(j.mezok[m], 1)) mezok[m] = _sz(j.mezok[m], m === 'dmJegyzet' ? KORLAT.dmJegyzet : KORLAT.mezo);
+  return {npcId: _sz(j.npcId, 100), naploId: _sz(j.naploId, 100), mezok, allapot: _enum(j.allapot, ['var', 'elfogadva', 'elvetve'], 'var')};
+}
+
+function normBeallitas(b) {
+  b = _o(b) ? b : {};
+  const m = _o(b.mappak) ? b.mappak : {}, k = _o(b.kapcsolok) ? b.kapcsolok : {};
+  const mappak = {};
+  for (const t of ['npc', 'session', 'felvonas', 'jatekos', 'regi']) mappak[t] = _lista(m[t], 10, 100);
+  return {eleres: _sz(b.eleres, 300), mappak, kapcsolok: {felvonas: k.felvonas === true, jatekos: k.jatekos === true, regi: k.regi === true}, gyors: b.gyors === true};
+}
+
+// ---------- séma és ellenőrzés ----------
+const _kartyaSema = {type: 'object', additionalProperties: false, required: ['cim', 'mondat', 'dmJegyzet', 'forras'], properties: {
+  cim: {type: 'string', enum: CIMEK}, mondat: {type: 'string'}, dmJegyzet: {type: 'string'}, forras: {type: 'string', enum: FORRASOK}}};
+const VALASZ_SEMA = {type: 'object', additionalProperties: false, required: ['valaszok'],
+  properties: {valaszok: {type: 'array', minItems: 4, maxItems: 4, items: _kartyaSema}}};
+const TEMA_SEMA = {type: 'object', additionalProperties: false, required: ['tema'], properties: {tema: {type: 'string'}}};
+const JAVASLAT_SEMA = {type: 'object', additionalProperties: false, required: ['javaslatok'], properties: {javaslatok: {type: 'array', maxItems: 6, items: {
+  type: 'object', additionalProperties: false, required: ['mezo', 'uj', 'indok'],
+  properties: {mezo: {type: 'string', enum: [...PROFIL_SZOVEG_MEZOK, 'dmJegyzet']}, uj: {type: 'string'}, indok: {type: 'string'}}}}}};
+
+function _json(j) {
+  if (typeof j !== 'string') return j;
+  const s = j.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try { return JSON.parse(s); } catch { return undefined; }
+}
+
+// 3–4 érvényes kártya → {ok: true, valaszok}; különben {ok: false, hiba}
+function valaszEllenorzes(json) {
+  const o = _json(json);
+  if (o === undefined) return {ok: false, hiba: 'A válasz nem értelmezhető JSON.'};
+  const tomb = Array.isArray(o) ? o : (_o(o) && Array.isArray(o.valaszok) ? o.valaszok : null);
+  if (!tomb) return {ok: false, hiba: 'A válaszból hiányzik a „valaszok” lista.'};
+  const jo = [];
+  tomb.slice(0, 4).forEach((v, i) => { const k = normValasz(v); if (k.mondat) { if (!k.cim) k.cim = CIMEK[i] || 'Válasz'; jo.push(k); } });
+  if (jo.length < 3) return {ok: false, hiba: 'Kevesebb mint 3 használható válasz jött (' + jo.length + '), próbáld újra.'};
+  jo.sort((a, b) => (CIMEK.includes(a.cim) ? CIMEK.indexOf(a.cim) : 9) - (CIMEK.includes(b.cim) ? CIMEK.indexOf(b.cim) : 9));
+  if (jo[0].cim !== CIMEK[0]) return {ok: false, hiba: 'Hiányzik az „Alapértelmezett” válasz, próbáld újra.'};
+  return {ok: true, valaszok: jo};
+}
+
+function javaslatEllenorzes(json) {
+  const o = _json(json);
+  if (!_o(o) || !Array.isArray(o.javaslatok)) return {ok: false, hiba: 'A javaslat nem értelmezhető.'};
+  const mezok = {}, indokok = {};
+  for (const j of o.javaslatok.filter(_o)) {
+    const m = normJavaslat({mezok: {[j.mezo]: j.uj}}).mezok;
+    if (m[j.mezo]) { mezok[j.mezo] = m[j.mezo]; indokok[j.mezo] = _sz(j.indok, 300); }
+  }
+  return {ok: true, mezok, indokok};
+}
+
+// ---------- kontextus és kérések ----------
+const MENNYIT_SZOVEG = {
+  semmit: 'semmit nem árul el a kérdezett dologról (tagad, elterel, hallgat)',
+  keveset: 'csak egy-egy halvány utalást ad, a lényeget megtartja magának',
+  amennyit: 'annyit árul el, amennyit a profilja és a helyzet indokol',
+  sokat: 'szinte mindent elmond, amit tud'
+};
+const KAPCSOLAT_SZOVEG = {ellenseges: 'ellenséges', gyanakvo: 'gyanakvó', semleges: 'semleges', baratsagos: 'barátságos', szovetseges: 'szövetséges'};
+
+function _profilSzoveg(p) {
+  const c = ['Név: ' + p.nev];
+  if (p.aliasok.length) c.push('Más nevei: ' + p.aliasok.join(', '));
+  for (const [m, cim] of [['szerep', 'Szerep'], ['tud', 'Amit tud'], ['akar', 'Amit akar'], ['szemelyiseg', 'Személyiség'], ['beszedstilus', 'Beszédstílus'], ['titkok', 'Titkai']]) if (p[m]) c.push(cim + ': ' + p[m]);
+  c.push('Kapcsolata a csapattal: ' + KAPCSOLAT_SZOVEG[p.kapcsolat.csapat] + (p.kapcsolat.szoveg ? ' – ' + p.kapcsolat.szoveg : ''));
+  for (const j of p.kapcsolat.jatekosok) c.push('Kapcsolata ' + j.nev + ' karakterével: ' + KAPCSOLAT_SZOVEG[j.viszony] + (j.szoveg ? ' – ' + j.szoveg : ''));
+  c.push('Alapból ennyit árul el: ' + MENNYIT_SZOVEG[p.alapMennyit]);
+  if (p.dmJegyzet) c.push('A mesélő jegyzete az NPC-ről: ' + p.dmJegyzet);
+  return c.join('\n');
+}
+
+function _elozmeny(naplo) {
+  const l = (Array.isArray(naplo) ? naplo : []).map(normNaplo).sort((a, b) => a.ido - b.ido);
+  const mondott = l.filter(n => n.kimondott !== null && n.valaszok[n.kimondott]).slice(-KORLAT.kimondott)
+    .map(n => '- Kérdés: ' + _sz(n.kerdes, KORLAT.idezet) + '\n  Amit mondott: ' + _sz(n.valaszok[n.kimondott].mondat, KORLAT.idezet));
+  const friss = l.slice(-KORLAT.friss).map(n => '- ' + _sz(n.kerdes, KORLAT.idezet));
+  return {mondott, friss};
+}
+
+// A rendszerszöveg: szerep, szabályok, profil, előzmények, jegyzetrészletek, webes összefoglaló.
+function kontextus(profil, naplo, reszletek, webOsszefoglalo) {
+  const p = normProfil(profil), e = _elozmeny(naplo);
+  const rs = (Array.isArray(reszletek) ? reszletek : []).filter(r => _o(r) && typeof r.szoveg === 'string' && r.szoveg);
+  const web = _sz(webOsszefoglalo, KORLAT.web);
+  const s = [
+    'Te egy szerepjáték-mesélő (D&D 5e) segítője vagy. A mesélő egy nem játékos karakter (NPC) nevében keres válaszokat a játékosok kérdéseire. Magyarul válaszolj.',
+    'Mindig pontosan 4 válaszjavaslatot adj, ebben a sorrendben: 1. „Alapértelmezett”, 2. „Őszinte”, 3. „Kitérő”, 4. „Alkut kínál”. Mindegyik egy-két mondat az NPC szájából, a beszédstílusában, idézőjel nélkül.',
+    '„Alapértelmezett”: az NPC úgy válaszol, ahogyan a profilja (személyiség, beszédstílus, kapcsolat, mennyit árul el) és a talált lore alapján a leginkább illik hozzá. „Őszinte”: elmondja, amit tud. „Kitérő”: nem hazudik, de nem válaszol érdemben. „Alkut kínál”: információt cserélne valamire (szívesség, pénz, cserekérdés).',
+    'A „mennyit árul el” beállítás mind a négy válaszra vonatkozik: az Őszinte válasz sem mond többet a megadott mértéknél, az Alapértelmezett pedig ahhoz igazodik. Az NPC nem tud többet, mint amit a profilja és a jegyzetek mutatnak; amit nem tud, azt a válasz ne találja ki tényként (a „forras” legyen „kitalalt”, ha mégis ki kell találni).',
+    'A „dmJegyzet” mezőbe egy rövid megjegyzés kerül a mesélőnek (pl. mire épül a válasz, mi következhet belőle). A „forras” mező: „jegyzet” (a kampányjegyzetekből), „net” (a webes összefoglalóból), „profil” (a profilból), „kitalalt”.',
+    'Ha jegyzet és webes összefoglaló is van, a kampányjegyzet az erősebb: amiről mindkettő szól, abban a jegyzetet vedd nagyobb súllyal (a net csak kiegészíti); ha ellentmondanak, a jegyzet a mérvadó – a mesélő ott szándékosan írta felül a hivatalos lore-t –, a válasz a jegyzethez igazodjon, és a „dmJegyzet” jelezze az eltérést.',
+    '', '=== AZ NPC PROFILJA ===', _profilSzoveg(p)
+  ];
+  if (e.mondott.length) s.push('', '=== EDDIG KIMONDOTT VÁLASZAI (a legrégebbi elöl) ===', ...e.mondott);
+  if (e.friss.length) s.push('', '=== A LEGUTÓBBI KÉRDÉSEK ===', ...e.friss);
+  if (rs.length) { s.push('', '=== KAMPÁNYJEGYZETEK ==='); for (const r of rs) s.push('[' + (r.fajl || 'jegyzet') + ']', r.szoveg); }
+  if (web) s.push('', '=== WEBES LORE-ÖSSZEFOGLALÓ ===', web);
+  return s.join('\n');
+}
+
+// A felhasználói üzenet: ki kérdez, mit, és a beállítások (csúszka, kapcsolat, forrás).
+function kerdesUzenet(kerdes, kerdezo, beallitas) {
+  const b = normNaplo({beallitas}).beallitas;
+  return [
+    'Kérdező: ' + (_sz(kerdezo, 200) || 'ismeretlen játékos'),
+    'Kérdés: ' + _sz(kerdes, KORLAT.mezo),
+    'Mennyit árul el most: ' + b.mennyit + ' – az NPC ' + MENNYIT_SZOVEG[b.mennyit] + '.',
+    'A kérdezővel (a csapattal) most ilyen a kapcsolata: ' + KAPCSOLAT_SZOVEG[b.kapcsolat] + '.',
+    'Add meg a 4 válaszjavaslatot.'
+  ].join('\n');
+}
+
+// Kérés egy általános keresési témáért: a kérdésből, kampányadat nélkül
+function netesTemaUzenet(kerdes) {
+  return [
+    'Egy szerepjáték-mesélő a játékosok kérdésére webes háttérinformációt keres. Fogalmazz meg EGYETLEN rövid (legfeljebb 8 szavas), ÁLTALÁNOS keresési témát a kérdés tárgyáról (pl. „Bahamut papsága”).',
+    'A téma ne tartalmazzon kitalált kampányhelyszínt, szereplő- vagy játékosnevet, és ne utaljon a kampányra: csak a valós vagy közismert D&D-lore kerüljön bele.',
+    '', 'A kérdés: ' + _sz(kerdes, KORLAT.mezo)
+  ].join('\n');
+}
+
+// A webes hívás üzenete: CSAK az általános téma (profil, napló, jegyzet nem)
+function webUzenet(tema) {
+  return 'Keress webes forrásokat erről a D&D-lore témáról: „' + _sz(tema, 200) + '”. Adj rövid, magyar összefoglalót (legfeljebb ' + KORLAT.web + ' karakter) a fontos tényekről, és sorold fel a forrásokat (cím és https cím).';
+}
+
+function profilJavaslatUzenet(profil, naploBejegyzes) {
+  const n = normNaplo(naploBejegyzes), p = normProfil(profil);
+  const mondat = n.kimondott !== null && n.valaszok[n.kimondott] ? n.valaszok[n.kimondott].mondat : n.sajatSzoveg;
+  return [
+    'Egy NPC profilja és egy most lezajlott beszélgetés alább. Javasolj mezőnként, mit érdemes átírni a profilban a beszélgetés alapján (pl. „most már tudja, hogy…”, a kapcsolat javult). Csak indokolt változást javasolj, a mező teljes új szövegével; ha nincs mit, üres listát adj.',
+    'Módosítható mezők: ' + [...PROFIL_SZOVEG_MEZOK, 'dmJegyzet'].join(', ') + '.',
+    '', '=== PROFIL ===', _profilSzoveg(p),
+    '', '=== A BESZÉLGETÉS ===', 'Kérdező: ' + n.kerdezo, 'Kérdés: ' + n.kerdes, 'Az NPC ezt mondta: ' + mondat
+  ].join('\n');
+}
+
+// A sample opciói: alapból az alapértelmezett modellszint, gyors módban Haiku
+function kerdesBeallitas({gyors} = {}) { return gyors ? {model: MODELL_GYORS} : {modelTier: 'default'}; }
+function webBeallitas({gyors} = {}) { return {...kerdesBeallitas({gyors}), webSearch: true}; }
+
+// ---------- jegyzetszűrés ----------
+const _nevFajl = f => String(f).split('/').pop();
+const _alap = f => _nevFajl(f).replace(/\.md$/i, '');
+const _fajlNev = f => typeof f === 'string' ? f : (_o(f) && typeof f.fajl === 'string' ? f.fajl : '');
+const _kis = s => String(s).toLowerCase();
+
+// Melyik fájl jön szóba? A ponttal kezdődő mappa/fájl és minden nem .md mindig kimarad; a session-mappák,
+// a játékoskarakterek és a régi anyagok csak a kapcsolóval. A mappaneveket a beállítás adja.
+function jegyzetForrasok(fajlLista, beallitas) {
+  const b = normBeallitas(beallitas), ki = [];
+  for (const f of Array.isArray(fajlLista) ? fajlLista : []) {
+    const fn = _fajlNev(f).replace(/\\/g, '/');
+    if (!fn || !/\.md$/i.test(fn)) continue;
+    const reszek = fn.split('/').filter(r => r && r !== '.');
+    if (reszek.some(r => r.startsWith('.'))) continue;
+    const mappak = reszek.slice(0, -1).map(_kis);
+    const van = t => b.mappak[t].some(m => mappak.includes(_kis(m)));
+    let tipus = '';
+    if (van('jatekos')) { if (b.kapcsolok.jatekos) tipus = 'jatekos'; }
+    else if (van('regi')) { if (b.kapcsolok.regi) tipus = 'regi'; }
+    else if (van('felvonas')) { if (b.kapcsolok.felvonas) tipus = 'felvonas'; }
+    else if (van('npc')) tipus = 'npc';
+    else if (van('session')) tipus = 'session';
+    if (tipus) ki.push({fajl: fn, tipus});
+  }
+  return ki;
+}
+
+// az NPC saját jegyzete: a fájlnév (kiterjesztés nélkül) a neve vagy valamelyik aliasa
+function sajatJegyzet(fajlok, nevek) {
+  const ns = (Array.isArray(nevek) ? nevek : []).map(n => _kis(_sz(n, 200))).filter(Boolean);
+  return (Array.isArray(fajlok) ? fajlok : []).filter(f => ns.includes(_kis(_alap(_fajlNev(f)))));
+}
+
+// a frontmatter aliases sorából (felsorolás [a, b] vagy „- a” listaként)
+function frontmatterAliasok(szoveg) {
+  const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(typeof szoveg === 'string' ? szoveg : '');
+  if (!m) return [];
+  const sorok = m[1].split(/\r?\n/), ki = [];
+  const tisztit = s => s.trim().replace(/^["']|["']$/g, '').trim();
+  for (let i = 0; i < sorok.length; i++) {
+    const k = /^(aliases|alias)\s*[:]\s*(.*)$/i.exec(sorok[i]);
+    if (!k) continue;
+    const ertek = k[2].trim();
+    if (ertek.startsWith('[')) ertek.replace(/^\[|\]$/g, '').split(',').forEach(x => ki.push(tisztit(x)));
+    else if (ertek) ki.push(tisztit(ertek));
+    else for (let j = i + 1; j < sorok.length; j++) { const l = /^\s*-\s+(.*)$/.exec(sorok[j]); if (!l) break; ki.push(tisztit(l[1])); }
+  }
+  return _lista(ki, 20, 100);
+}
+
+// a legújabb session elöl (a fájlnévben lévő számok szerint, természetes sorrendben)
+function sessionSorrend(fajlok) {
+  return [...(Array.isArray(fajlok) ? fajlok : [])].sort((a, b) => _fajlNev(b).localeCompare(_fajlNev(a), 'hu', {numeric: true}));
+}
+
+const _reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// A név végi a / e a ragozásnál megnyúlik (Kata → Katának): [aá] / [eé]. A legfeljebb 4 betűs név csak teljes szóként
+// vagy gyakori raggal (kötőjellel is) illeszkedik, hogy ne találjon rá hosszabb szavakra; az 5+ betűs szóeleji.
+const RAGOK = 'nak|nek|val|vel|ban|ben|ba|be|ról|ről|tól|től|hoz|hez|höz|nál|nél|ból|ből|ra|re|on|en|ön|n|t|ig|ért|ként|é|ék|i';
+function _nevRe(nevek) {
+  const r = (Array.isArray(nevek) ? nevek : []).map(n => _sz(n, 200)).filter(Boolean).map(n => {
+    const b = Array.from(n), utso = b.pop();
+    const vege = /^[aA]$/.test(utso) ? '[aá]' : /^[eE]$/.test(utso) ? '[eé]' : _reEsc(utso);
+    return '(?<![\\p{L}\\p{N}])' + _reEsc(b.join('')) + vege + (b.length + 1 <= 4 ? '(?:-?(?:' + RAGOK + '))?(?![\\p{L}\\p{N}])' : '');
+  });
+  return r.length ? new RegExp(r.join('|'), 'iu') : null;
+}
+
+// a nevet tartalmazó bekezdések (egy bekezdés legfeljebb `korlat` karakter)
+function reszletKivagas(szoveg, nevek, korlat) {
+  const re = _nevRe(nevek), max = Number.isFinite(korlat) && korlat > 0 ? korlat : KORLAT.jegyzet;
+  if (!re || typeof szoveg !== 'string') return [];
+  const torzs = szoveg.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+  return torzs.split(/\r?\n\s*\r?\n/).map(b => b.trim()).filter(b => b && re.test(b)).map(b => b.slice(0, max).trim());
+}
+
+// A kiválasztott részletek, összesen legfeljebb `korlat` karakter (alap: KORLAT.jegyzet), a kivett elemek nélkül;
+// a játékoskarakter-jegyzetből fájlonként legfeljebb KORLAT.jatekos. Elem: {id, fajl, tipus, szoveg}; kivett: azonosítók listája.
+function reszletValogatas(reszletek, korlat, kivett) {
+  const max = Number.isFinite(korlat) && korlat > 0 ? korlat : KORLAT.jegyzet;
+  const ki = new Set(Array.isArray(kivett) ? kivett : []);
+  const jatekosEddig = {}, ered = [];
+  let osszes = 0;
+  for (const r of Array.isArray(reszletek) ? reszletek : []) {
+    if (!_o(r) || typeof r.szoveg !== 'string' || !r.szoveg || ki.has(r.id)) continue;
+    let sz = r.szoveg;
+    if (r.tipus === 'jatekos') { const mar = jatekosEddig[r.fajl] || 0; sz = sz.slice(0, Math.max(0, KORLAT.jatekos - mar)); jatekosEddig[r.fajl] = mar + sz.length; }
+    if (!sz) continue;
+    if (osszes + sz.length > max) { sz = sz.slice(0, max - osszes); if (!sz) break; }
+    osszes += sz.length; ered.push({...r, szoveg: sz});
+    if (osszes >= max) break;
+  }
+  return ered;
+}
+
+window.NpcLogika = {
+  KORLAT, KAPCSOLATOK, MENNYIT, CIMEK, MODELL_GYORS, VALASZ_SEMA, TEMA_SEMA, JAVASLAT_SEMA,
+  normProfil, normNaplo, normJavaslat, normBeallitas, valaszEllenorzes, javaslatEllenorzes,
+  kontextus, kerdesUzenet, netesTemaUzenet, webUzenet, profilJavaslatUzenet, kerdesBeallitas, webBeallitas,
+  jegyzetForrasok, sajatJegyzet, frontmatterAliasok, sessionSorrend, reszletKivagas, reszletValogatas
+};

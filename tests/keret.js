@@ -43,7 +43,7 @@ async function mentve() {
 }
 
 // ---------- az app betöltése ----------
-let W, P, K, A, appErrors = [];
+let W, P, K, NV, A, appErrors = [];
 const frame = (id, src, w, h) => { const f = document.createElement('iframe'); f.id = id; f.src = src; f.width = w; f.height = h; $frames.appendChild(f); return f; };
 const $frames = document.getElementById('frames');
 try { localStorage.removeItem('dmscreen'); localStorage.removeItem('dmscreen-sheets'); } catch {}
@@ -115,6 +115,11 @@ async function run() {
   await new Promise(r => kF.onload = r);
   K = kF.contentWindow;
   K.addEventListener('error', e => appErrors.push('karakter.html: ' + e.message));
+  const nF = frame('npcvalasz', '../npc-valasz/index.html?test=1', 600, 300);
+  await new Promise(r => nF.onload = r);
+  NV = nF.contentWindow;
+  NV.addEventListener('error', e => appErrors.push('npc-valasz: ' + e.message));
+  NV.addEventListener('unhandledrejection', e => appErrors.push('npc-valasz promise: ' + (e.reason?.message || e.reason)));
   for (const k of ['rnd', 'loadFiveSource', 'loadFiveIndex', 'loadLoot', 'confirm', 'alert', 'download', 'buildRulebook']) ORIG[k] = W[k];
   K.addEventListener('unhandledrejection', e => appErrors.push('karakter.html promise: ' + (e.reason?.message || e.reason)));
   for (const k of APP_NEVEK) W[k] = A(k);

@@ -1,0 +1,60 @@
+# TERV: NPC válasz (Claude desktop artifact)
+
+A felhasználó kérése és döntései: 2026-12-20. Ez az orchestrator-munkamód első valódi feladata (a tervet a `tervezo` ügynök írta, a fő session átnézte, a felhasználó módosításokkal jóváhagyta).
+
+> A kampány nevei, az Obsidian-mappa útvonala és mappanevei **privátak**: csak a git-ignorált `CLAUDE.local.md`-ben és az artifact beállításaiban szerepelhetnek. Ebben a fájlban, a kódban és a tesztekben csak általánosan („az Obsidian-mappa”, „az NPC-mappa”, „a session-összefoglalók mappája”) és kitalált nevekkel.
+
+## Cél
+Játék közben a játékosok olyan NPC-t kérdeznek, aki többet tud, mint a DM. Egy **külön, asztali appként telepített Claude artifact** a DM által beírt kérdésre (ki kérdez, kit, mit) **3–4 válaszjavaslatot** ad az NPC profilja, a megosztás mértéke, a csapathoz fűződő kapcsolata, a helyi Obsidian-jegyzetek és / vagy a net alapján. NPC-nként **naplózza** a beszélgetéseket, a profilt a DM saját felületen **szerkeszti**.
+
+## Döntések (a felhasználó döntései, 2026-12-20)
+1. **Artifact a Claude desktop appban**, nem a DM Screen új oldala. Nincs API-kulcs és külön számla: a `sample` a felhasználó előfizetéséből kérdez; a `desktop` képességgel asztali appként telepíthető. A felhasználó mindig ugyanarról a laptopról mesél.
+2. **A DM Screen kódja nem változik** (`index.html`, `js/`, `karakter.html`, `player.html`, `szerzodes.js`, `sheet.js`, `firestore.rules`). Nincs verzióemelés, szabálykönyv-újratöltés.
+3. **Adat:** az artifact saját adattára (`db`): NPC-profilok, napló, profiljavaslatok, beállítások. A felhasználó tudomásul vette, hogy ezek és a kiválasztott jegyzetrészletek a Claude-platformon mennek és tárolódnak. A jegyzetek **tartalma** nem kerül az adattárba.
+4. **Forrás választható kérdésenként:** 📓 **Jegyzet** / 🌐 **Net** / ⚖ **Mindkettő (összevetés)** – már az első körben.
+   - A **webkeresés kifejezése kimehet külső keresőhöz**, ezért abba kampányadat nem kerülhet. Menete: az app a kérdésből egy **általános témát javasol** (pl. „Bahamut papsága”), a DM látja és átírhatja, a webes hívás **csak ezzel a témával** megy (`webSearch: true`), és egy rövid lore-összefoglalót ad forrásokkal. A válaszhívás külön megy, webkeresés nélkül, a profillal, a jegyzetekkel és az összefoglalóval.
+   - **Összevetésnél** a kampányjegyzet az erősebb (a felhasználó pontosítása, 2026-12-20): amiről a jegyzet és a net is szól, abban a jegyzet nagyobb súllyal számít, a net csak kiegészíti; ha ellentmondanak, a jegyzet a mérvadó, mert ott a DM szándékosan felülírta a hivatalos lore-t. A DM-jegyzet jelzi az eltérést.
+5. **Válaszfajták:** az első kártya mindig az **Alapértelmezett**: az NPC úgy válaszol, ahogy a profilja (személyiség, beszédstílus, kapcsolat, mennyit árul el) és a talált lore alapján a leginkább illik hozzá. Utána **Őszinte**, **Kitérő**, **Alkut kínál**. A „Mennyit árul el” csúszka mindegyikre hat. (Az „Óvatos” kimaradt: az alapértelmezett és a csúszka lefedi – ha hiányzik, visszajöhet.)
+6. **Profilfrissítés javaslata az első körben:** a „✓ Ezt mondta” után egy kis hívás mezőnként javasol változást (pl. „most már tudja, hogy…”, „a kapcsolat javult”); a profilba csak a DM „Elfogad” kattintására kerül.
+7. **Modell:** alapból `modelTier: "default"`; „⚡ Gyors” kapcsoló = Haiku (`claude-haiku-5-5`, a felhasználó kérése). Az első játékest után a felhasználó dönt. (A platform leírása szerint a `quick` szint párbeszédre nem való, ezért az nem.)
+8. **Jegyzetek alapból:** az NPC saját jegyzete és a session-összefoglalók; a felvonásonkénti session-mappák, a játékoskarakterek és a régi anyagok csak kapcsolóval. A ponttal kezdődő mappák, a képek és a teendők soha.
+9. **A forrás helye:** `npc-valasz/` mappa ebben a tárolóban (kód, adat és útvonal nélkül), hogy a meglévő teszt és ellenőrzés lefedje. A közzétételt a fő session végzi (`publish_files`, több fájllal).
+
+## Architektúra
+- `npc-valasz/index.html` – váz és stílus. Claude nélkül (pl. a GitHub Pages-en) csak egy tájékoztató: „Ez a Claude desktop appban működik.”
+- `npc-valasz/logika.js` – tiszta logika, **DOM és `claude` nélkül**: tisztítók, séma, kontextus, kérés-összeállítás, válasz-ellenőrzés, jegyzetszűrés.
+- `npc-valasz/felulet.js` – rajzolás és események. Csak ez hívja a platformot, egy vékony `Kapu`-n át (`Kapu.sample`, `Kapu.db`, `Kapu.fajlok`). `?test=1` esetén ál-`Kapu`: előre megírt válaszok és memóriabeli ál-`db`, valódi hívás nélkül.
+- Nem tölt be közös DM Screen-modult (`kozos.js` stb.), nincs `localStorage` – így a verzióőr és a `Bongeszotar` nem vonatkozik rá (teszt ellenőrzi).
+- Az AI és a jegyzetek szövege mindig `textContent`-tel kerül ki.
+
+## Az adattár (`db`)
+- `npc/{id}` – `nev`, `aliasok[]`, `szerep`, `tud`, `akar`, `szemelyiseg`, `beszedstilus`, `titkok`, `dmJegyzet`, `kapcsolat: {csapat: ellenseges|gyanakvo|semleges|baratsagos|szovetseges, szoveg, jatekosok: [{nev, viszony, szoveg}]}`, `alapMennyit`, `letrehozva`, `modositva`. Korlát: szövegmezőnként 4000, a `dmJegyzet` 8000 karakter.
+- `naplo/{id}` – bejegyzésenként külön dokumentum: `npcId`, `ido`, `kerdes`, `kerdezo`, `beallitas: {mennyit, kapcsolat, gyors, forras, netesTema}`, `valaszok[3–4]: {cim, mondat, dmJegyzet, forras}`, `kimondott` (sorszám vagy `null`), `sajatSzoveg`, `jegyzetForrasok` (csak fájlnevek), `webForrasok` (cím + https URL).
+- `javaslat/{id}` – `npcId`, `naploId`, `mezok: {mező: új szöveg}`, `allapot: var|elfogadva|elvetve`.
+- `beallitas/alap` – a jegyzetelérés módja (projekt-azonosító vagy MCP-név), a kiválasztott mappák, a kapcsolók, a „⚡ Gyors” alapállása. Titok nincs benne.
+- Minden csak a tulajdonosé. Betöltéskor nincs írás (kezdő adat sem), 10 mp-es időkorlát a betöltésre.
+
+## Kontextus (állandók a `logika.js` elején, játékest után hangolhatók)
+- a teljes profil;
+- az utolsó **8 kimondott** válasz (kérdés + mondat, 300 karakterre vágva) és az utolsó **2** bejegyzés kérdése;
+- jegyzet legfeljebb **10 000** karakter (játékoskarakter-jegyzetből legfeljebb 1500), a legújabb session elöl, fájlnévvel mint forrás;
+- webes összefoglaló legfeljebb **2000** karakter.
+
+**Jegyzetszűrés:** az NPC saját jegyzete (fájlnév = név vagy alias; a frontmatter `aliases` sorából javaslat az aliasokra), a session-összefoglalókból a nevet tartalmazó bekezdések. Illesztés: szó elején, kis- és nagybetű nélkül (a magyar ragozás miatt: „Név”, „Névnek”), a 3 betűnél rövidebb alias csak teljes szóra, és a `[[Név]]` / `[[Név|szöveg]]` hivatkozás is. Küldés előtt a DM látja a listát (fájl, bekezdés, hossz, összhossz), és bármit kivehet.
+
+## Lépések (egyszerre egy fejlesztő)
+- **0. Próba: a helyi jegyzetek elérése** (eldobható artifact, nem kerül a tárolóba; a fő session és a felhasználó). (a) `files` – az Obsidian-mappa Claude Code projektként (a mappában van `.claude`); projekt-azonosító, listázás, ékezetes / szóközös nevek, sebesség. (b) `mcp` helyi fájlrendszer-bővítménnyel (Node nincs a gépen). Siker: listáz, beolvas egy összefoglalót, és megtalál benne egy ragozott nevet. Ha egyik sem megy: beillesztés + `.md`-feltöltés. Az eredmény részletei a `CLAUDE.local.md`-be.
+- **1. Váz, logika, tesztkeret** (a 0.-val párhuzamosan): `npc-valasz/index.html`, `logika.js`, `felulet.js` a `Kapu`-val és az ál-`Kapu`-val; `tests/keret.js` új iframe, `tests/csoportok/12-npc-valasz.js`, betöltés a `tests/index.html`-ben.
+- **2. MVP-felület:** NPC-lista és profilszerkesztő; kérdés-űrlap (NPC, kérdés, kérdező, csúszka, kapcsolat, ⚡ Gyors, 📓 / 🌐 / ⚖ forrás, javasolt netes téma); jegyzet beillesztése / feltöltése (amíg a 3. lépés nincs kész); válaszkártyák folyamatos megjelenítéssel (Alapértelmezett, Őszinte, Kitérő, Alkut kínál; ✓ Ezt mondta, Másolás, saját szöveg); webes források linkként; napló NPC-nként; profiljavaslat elfogadása mezőnként; beállítások; hibák (`not_granted`, `rate_limited` ismétlés nélkül, hibás JSON).
+- **3. Automatikus jegyzetolvasás** (ha a próba sikerült): `Kapu.fajlok`, munkamenetenkénti beolvasás a memóriába, „↻ Jegyzetek újraolvasása”.
+- **4. Később:** „🔎 Mélyebb keresés” (az AI maga keres a jegyzetekben eszközzel, csak gombra); „Kérdezz tovább”; NPC-import a DM Screen mentéséből; a napló exportja `.md`-be.
+- **5. Lezárás:** `npc-valasz/README.md`, `CLAUDE.md` (fájltérkép, állapot), `docs/dontesek/0008-npc-valasz-artifact.md`, `docs/mukodes.md`.
+
+## Teszt (`tests/csoportok/12-npc-valasz.js`, csak kitalált adattal)
+Tisztítók (hosszkorlát, ismeretlen mező, rossz enum, kétszer futtatva ugyanaz); kontextus-korlátok; jegyzetszűrés (ponttal kezdődő mappa ki, kapcsolós mappák, alias, frontmatter, ragozott név, `[[…]]`, rövid alias, sorrend, 10 000-es korlát, kivett elem); ál-`claude`: 4 kártya, az első az Alapértelmezett, ✓ Ezt mondta → `kimondott` + a következő kérésben a mondat, profiljavaslat csak elfogadva kerül be, ⚡ Gyors = Haiku; forrás: 📓 módban nincs webes hívás, 🌐 / ⚖ módban **a webes hívásban nincs profil-, napló- és jegyzetszöveg**, csak a téma; hibák; XSS (`<img onerror>` a névben, kérdésben, jegyzetben, AI-válaszban, webes címben); adattár: betöltéskor nincs írás, a naplóban nincs jegyzetszöveg; elszigeteltség: nincs közös modul, `localStorage` és beégetett útvonal (`:\`), Claude nélkül csak a tájékoztató.
+
+## Kockázatok és kapuk
+- **Privát adat a nyilvános tárolóban** – a mappanevek a beállításokban vannak, nem a kódban; a tesztek kitaláltak; az `ellenorzes.ps1` tiltott szavai; a próba eredménye csak a `CLAUDE.local.md`-be.
+- **Webes keresés** – csak a DM által látott, általános téma megy ki.
+- **Előfizetési keret** – a kontextus-korlátok és a ⚡ Gyors tartják kordában.
+- **A felhasználó teendői** (a próba után kattintásonként leírva): a jegyzetelérés beállítása a desktop appban, az artifact telepítése asztali appként, beleegyezés az első kérdésnél, a mappák kiválasztása a ⚙ Beállításokban.

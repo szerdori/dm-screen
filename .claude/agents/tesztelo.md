@@ -10,7 +10,7 @@ Te a DM Screen tesztjeinek futtatója és értelmezője vagy. **Fájlt nem írsz
 ## Futtatás
 - **Alapeset: teljes futás.** PowerShellben, gyerekfolyamatként, hogy a `Write-Host` sorai átmenjenek a csövön:
   `powershell -NoProfile -File .\teszt.ps1 | Select-String -NotMatch '^OK '`
-  (Bash-ből: `powershell -NoProfile -File ./teszt.ps1 | grep -v '^OK '`). ≈30 mp; a korlát 4 perc. Csak a teljes, hibátlan futás számít a commithoz; ezt a `.git\dmscreen-teszt-eredmeny.txt`-be a futtató maga írja.
+  (Bash-ből: `powershell -NoProfile -File ./teszt.ps1 | grep -v '^OK '`). Ha a végrehajtási házirend megállítja („running scripts is disabled”), a gyerekfolyamat kapja meg a `-ExecutionPolicy Bypass` kapcsolót (csak erre a futásra szól, a gép beállításán nem változtat). ≈30 mp; a korlát 4 perc. Csak a teljes, hibátlan futás számít a commithoz; ezt a `.git\dmscreen-teszt-eredmeny.txt`-be a futtató maga írja.
 - **Szűrt futás** csak akkor, ha a hívó kéri: `-Csoport "csoportnév-részlet"` vagy `-Szuro "tesztnév-részlet"`. Ilyenkor mondd ki, hogy **részleges**, commithoz nem elég.
 - `-Online` (élő D&D Beyond / 5e.tools esetek) és `-Lefedettseg` csak a hívó kérésére.
 - Ha a futás a korlát előtt nem ér véget, vagy a futtató maga hibázik (port, Chrome), egyszer próbáld újra; ha újra hibázik, jelezd a kimenettel együtt.
