@@ -18,6 +18,21 @@ Harckezelő és csapatnyilvántartó webapp D&D 5e mesélőnek. A felhasználó 
 - **Kérdezz, ne találgass:** ha két forrás (kód, ez a fájl, `SZERZODES.md`, `docs/mukodes.md`, egy terv) ellentmond, vagy új tervezési döntés kell, kérdezd meg a felhasználót, a javasolt lehetőséggel elöl. Ha a beszélgetésben új szabály vagy döntés születik, írd be a helyére (lásd „Hol mi van”), hogy legközelebb ne kelljen újra megvitatni.
 - **Ellenőrzés:** egy lépés végén, commit előtt előbb a gépi előellenőrzés: `powershell -NoProfile -File .\ellenorzes.ps1` (pár mp, csak olvas; több commitból álló lépésnél `-Alap origin/main`). A `HIBA` sorokat javítsd, a `FIGYELEM` sorokat nézd át. **Ha kód is változott**, utána az `ellenorzo` ügynök (`.claude/agents/ellenorzo.md`) – a lépés végén egyszer, a teljes változásra, a szkript kimenetét és a változás rövid leírását átadva; **csak dokumentációt (`*.md`) érintő változásnál az ügynök nem kell** (a szkript utolsó sora megmondja). A súlyos és közepes találatokat javítsd, a többit sorold fel a felhasználónak. Ha új privát név kerül a `CLAUDE.local.md`-be, írd a „Tiltott szavak a nyilvános fájlokban:” sorába is (a szkript onnan olvassa).
 
+## Orchestrator-munkamód (a felhasználó döntése, 2026-12-20; pilot)
+A fő session az orchestrator: fogadja a kérést, szétosztja a munkát az ügynököknek (`.claude/agents/`), átnézi az eredményüket, és csak a döntési pontokon kérdez. Az ügynökök hidegen indulnak (nem látják a beszélgetést), ezért mindig kapják meg a terv rájuk eső részét, a felhasználó döntéseit és a megengedett fájlokat.
+- **Mikor nem kell:** kicsi feladat (≈1–3 fájl, nincs adatformátum-, szabály- vagy verzióváltozás), kérdés, csak dokumentáció. Ilyenkor a fő session egyedül dolgozik, a fenti szabályok szerint.
+- **Sorrend:**
+  1. `tervezo` → rövid terv. **1. kapu: a felhasználó jóváhagyja** (vagy válaszol a kérdésekre).
+  2. `fejleszto` → a terv szeletei, a függőek sorban. **Egyszerre egy fejlesztő** fut ebben a mappában. A fő session átnézi a diffet, mielőtt továbbadja.
+  3. Egyszerre: `tesztelo` (teljes futás, a háttérben) és `ellenorzes.ps1`.
+  4. `ellenorzo` (ha kód változott) a teljes változásra, a szkript kimenetével.
+  5. Súlyos / közepes találat vagy bukott teszt → `fejleszto` javít, utána újra 3–4. **Legfeljebb 2 javítókör**; ha utána is marad hiba, a fő session megáll és szól.
+  6. `dokumentalo` → a tudás a helyére (`Hol mi van`), a felhasználó teendői kattintásonként.
+  7. Összefoglaló a felhasználónak: mi változott, tesztek eredménye (ha valami nem futott, kimondva), apró találatok, teendők. **2. kapu: a felhasználó jóváhagyja a commitot és a feltöltést**.
+- **Az ügynökök nem commitolnak, nem pusholnak, nem váltanak ágat**; ez csak a fő sessioné, jóváhagyás után.
+- **Megállás és kérdés** (akkor is, ha a terv jóvá van hagyva): `firestore.rules` vagy a Firebase-projekt változása, új adatformátum, ami nem volt a tervben, két forrás ellentmondása, a terven kívüli fájl módosítása.
+- A pilot tapasztalatait ide írd; ha beválik, a közös ügynökök a globális `~\.claude\agents\` mappába kerülnek (a felhasználó jóváhagyásával).
+
 ## Változtatási sorrend (contract-first)
 Ha adatformátum, gyűjtemény, mező vagy jogosultság változik:
 1. **Szerződés:** `SZERZODES.md` + a tisztító kód és az útvonal (`szerzodes.js`; a karakterlapé `Sheet.norm` a `sheet.js`-ben) + teszt (a „Szerződés” tesztcsoport).
@@ -37,6 +52,7 @@ Ha adatformátum, gyűjtemény, mező vagy jogosultság változik:
 | `docs/dontesek/NNNN-*.md` | technikai döntések (háttér, döntés, következmény); számozott, nem törlődik |
 | `TERV-*.md` | tervek: `TERV-jatekos-app.md` (0–5. fázis), `TERV-2-fazis.md`, `TERV-3-4-fazis.md`, `TERV-refaktor.md`, `TERV-olvashato-mod.md`, `TERV-dobaskeres.md`, `TERV-flavour.md`, `TERV-featek-tce.md`, `TERV-kezdo-felszereles.md` (kezdő felszerelés, szinthez illő tárgyak NPC → játékos átalakításnál; kész 2026-11-09), `TERV-multiclass.md` (új osztály szintlépéskor; kész 2026-11-11), `TERV-teszt-gyorsitas.md` (gyorsabb teszt és ellenőrző; az 1–4. és a 6–8. lépés kész 2026-11-14, az 5. – párhuzamos futás – csak ha kell), `TERV-refaktor-2.md` (második refaktorkör: a `tests.js` bontása, verzióemelő szkript, böngésző-tároló egy helyen, a `sheet.js` adattáblái külön fájlba; kész 2026-11-14, a „Mi lett belőle” rész az eltérésekkel), `TERV-veletlen-build.md` (🎲 kész build a DM-nek a megadott szint és adatok alapján; kész és élesben 2026-11-15), `TERV-fejlesztesek-2026-11.md` (varázslatsor: spell attack, mentő + DC, szintes cantrip, Agonizing Blast; skill-leírás; initiative a mentett encounterben; kész 2026-11-13), `TERV-fejlesztesek-2026-11-21.md` (állapot- és erőforrás-leírás, varázsképesség-módosító a sebzésben és a spellcasting sorban, ábécérend, Harness Divine Power → Channel Divinity, Inspiration szintlépéskor, telefonos nézet a DM oldalpanelén; kész és élesben 2026-11-21, a „Mi lett belőle” rész az eltérésekkel), `TERV-oldalpanel-bekeszites.md` (magasabb karakterlap a DM oldalpanelén: kompakt vezérlők, kisebb dobó és napló, esetleg ⤢ Nagy lap; ⚠ ha több varázslat van bekészítve / megtanulva, mint amennyi jár; kész és élesben 2026-11-21, a ⤢ Nagy lap és a húzható szélesség nélkül), `TERV-npc-kovetes.md` (fogyó erőforrások NPC-nél és szörnynél a statblokkban: spell slot, X/day, Recharge, Legendary Resistance, varázslatsor ✨ Casttal; a statok elöl maradnak; kész és élesben 2026-11-28), `TERV-kozos-keszlet.md` (a csapat közös készlete a telefonos lapon: tárgyak, pénz, napló; 2026-12-03) |
 | `README.md` | a felhasználónak: mi ez, hogyan indul |
+| `.claude/agents/*.md` | az ügynökök (`tervezo`, `fejleszto`, `tesztelo`, `ellenorzo`, `dokumentalo`) feladata és határai; a munkamenet: „Orchestrator-munkamód" |
 
 ## Felépítés
 - **Élő app:** https://szerdori.github.io/dm-screen/ (GitHub Pages, `main` ág gyökere). Tároló: https://github.com/szerdori/dm-screen. Asztali ikon: Chrome `--app=` módban nyitja a webes címet (ikon: `favicon.ico`).
