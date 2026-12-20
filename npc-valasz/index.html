@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>NPC válasz</title>
+<meta name="claude:search" content="Mesélői segédeszköz szerepjátékhoz: a mesélő beírja, kit kérdeznek a játékosok és mit, és az app négy válaszjavaslatot ad az NPC profilja, a kampányjegyzetek és opcionálisan a net alapján. NPC-profilok szerkesztése, beszélgetésnapló, profilfrissítési javaslatok. Tabletop RPG, D&D NPC dialógus-segéd.">
+
 <style>
 :root{--bg:#15171c;--panel:#1d2027;--panel2:#252932;--szeg:#333a46;--szoveg:#e7e7e9;--halk:#9aa1ae;--arany:#e2a63b;--gomb:#2d3340;--gombh:#3a4252;--jo:#5fbf7a;--rossz:#e5675d;--kiemel:#2a3b2f}
 @media (prefers-color-scheme:light){:root{--bg:#f4f1ea;--panel:#fffdf8;--panel2:#efe9dc;--szeg:#d4ccb8;--szoveg:#23201a;--halk:#6b6454;--arany:#9a6a00;--gomb:#e8e1cf;--gombh:#ddd3ba;--jo:#2f7d4a;--rossz:#b3372d;--kiemel:#e1f0e3}}
@@ -103,8 +105,9 @@ a{color:var(--arany)}
         <div class="sor">
           <label><span class="halk">📁 Mappa kiválasztása</span> <input type="file" id="mappaInput" webkitdirectory multiple></label>
           <label><span class="halk">.md fájlok</span> <input type="file" id="mdInput" accept=".md,text/markdown" multiple></label>
+          <button type="button" data-act="ujraolvas" title="A kiválasztott mappa jegyzeteinek újraolvasása (pl. ha közben írtál az Obsidianban)">↻ Jegyzetek újraolvasása</button>
         </div>
-        <p class="halk">A jegyzetek csak a memóriában maradnak (az adattárba nem kerülnek), minden indításkor újra kell kiválasztani őket.</p>
+        <p class="halk">A jegyzetek csak a memóriában maradnak (az adattárba nem kerülnek), minden indításkor újra kell kiválasztani a mappát. A mappán belüli almappákat (NPC-k, összefoglalók…) a ⚙ Beállításokban egyszer kell megadni, azt az app megjegyzi.</p>
         <details>
           <summary>Szöveg beillesztése</summary>
           <label class="mezo"><span>Név (nem kötelező)</span><input type="text" id="beillesztesNev" maxlength="100"></label>

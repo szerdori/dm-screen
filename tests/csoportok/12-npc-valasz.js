@@ -519,6 +519,21 @@ describe('NPC válasz – felület (ál-Kapuval)', () => {
       const doksi = k.tar[naploDokik(k)[0]]; eq(doksi.jegyzetForrasok, ['Próba Bölcs.md', 'Session 10.md']);
       const mind = JSON.stringify(k.tar); for (const s of ['SAJÁT-JEGYZET-SZÖVEG', 'TÍZ-RÉSZLET', 'KÉT-RÉSZLET', 'Gyoker']) hasNot(mind, s, 'az adattárban');
     });
+    test('↻ Jegyzetek újraolvasása: a megváltozott szöveg bekerül; olvashatatlan fájlnál „válaszd ki újra”; fájl nélkül a mappaválasztót nyitja', async () => {
+      const k = await nIndit({}, k => { seed(k); k.tar['beallitas/alap'] = KEZDO; });
+      let szoveg = 'Próba Bölcs: RÉGI-RÉSZLET.';
+      await F().fajlokBetolt([{webkitRelativePath: 'Gyoker/Összefoglalók/Session 1.md', name: 'Session 1.md', text: async () => szoveg}]);
+      await kerdez(k); await until(() => nS().jegyzetek.some(j => j.szoveg.includes('RÉGI-RÉSZLET')), 3000, 'régi');
+      szoveg = 'Próba Bölcs: ÚJ-RÉSZLET.'; nclick('[data-act="ujraolvas"]');
+      await until(() => nS().jegyzetek.some(j => j.szoveg.includes('ÚJ-RÉSZLET')), 3000, 'új'); eq(q('hibaSor').hidden, true);
+      await until(() => q('allapotUzenet').textContent.includes('újraolvasva'), 3000, 'visszajelzés');
+      await F().fajlokBetolt([{webkitRelativePath: 'Gyoker/Összefoglalók/Session 1.md', name: 'Session 1.md', text: async () => szoveg}]);
+      nS().fajlok[0].file.text = async () => { throw new Error('NotReadableError'); };
+      nclick('[data-act="ujraolvas"]'); await until(() => !q('hibaSor').hidden, 3000, 'hiba'); has(q('hibaSor').textContent, 'válaszd ki újra');
+      await F().fajlokBetolt([{webkitRelativePath: 'Gyoker/Összefoglalók/Session 1.md', name: 'Session 1.md', text: async () => szoveg}]); eq(q('hibaSor').hidden, true);
+      await F().fajlokBetolt([]); let nyitva = false; const inp = nqa('#mappaInput')[0]; const eredeti = inp.click; inp.click = () => { nyitva = true; };
+      nclick('[data-act="ujraolvas"]'); inp.click = eredeti; eq(nyitva, true);
+    });
     test('jegyzetek: a felvonás-kapcsoló, a beillesztett szöveg és a feltöltött .md; a kapcsoló a beállításba íródik', async () => {
       const k = await nIndit({}, k => { seed(k); k.tar['beallitas/alap'] = {...KEZDO, mappak: {...KEZDO.mappak, felvonas: ['Felvonások']}}; });
       await F().fajlokBetolt([fakeFile('Felvonások/X/Session 1.md', 'Próba Bölcs: FELVONÁS-RÉSZLET.')]);

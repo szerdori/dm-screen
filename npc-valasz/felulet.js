@@ -483,7 +483,7 @@ function aliasGombFrissit() {
 }
 
 function fajlOlvas(f) {
-  if (!S.fajlSzoveg.has(f.fajl)) S.fajlSzoveg.set(f.fajl, Promise.resolve().then(() => f.file.text()).catch(() => ''));
+  if (!S.fajlSzoveg.has(f.fajl)) S.fajlSzoveg.set(f.fajl, Promise.resolve().then(() => f.file.text()).catch(() => { S.olvasHiba = true; return ''; }));
   return S.fajlSzoveg.get(f.fajl);
 }
 
@@ -507,6 +507,7 @@ async function jegyzetFrissit() {
 
 function fajlokBetolt(lista) {
   S.fajlok = []; S.fajlSzoveg = new Map(); S.kivett = new Set();
+  if (S.olvasHiba) { S.olvasHiba = false; S.hiba = ''; rajzolHiba(); } // az újbóli kiválasztás megoldja az újraolvasás hibáját
   for (const file of lista) {
     const rel = String(file.webkitRelativePath || file.name || '').replace(/\\/g, '/').split('/').filter(Boolean);
     if (rel.length > 1) rel.shift(); // az első szegmens a kiválasztott mappa maga
@@ -746,6 +747,17 @@ const AKCIOK = {
     return jegyzetFrissit();
   },
   keziTorol(a) { S.kezi.splice(+a.dataset.i, 1); return jegyzetFrissit(); },
+  // ↻ a kiválasztott mappa fájljait újra beolvassa (a gyorsítótár ürítésével); amit a böngésző már nem tud olvasni
+  // (pl. a kiválasztás óta megváltozott vagy törölt fájl), azt a mappa újbóli kiválasztása hozza vissza
+  async ujraolvas() {
+    if (!S.fajlok.length) { const i = $e('mappaInput'); if (i) i.click(); return; }
+    const sajat = S;
+    S.fajlSzoveg = new Map(); S.olvasHiba = false; S.hiba = ''; rajzolHiba();
+    await jegyzetFrissit();
+    if (S !== sajat) return;
+    if (S.olvasHiba) hibaMutat('Néhány jegyzet nem olvasható újra (azóta megváltozott vagy törölték): válaszd ki újra a mappát a 📁 gombbal.');
+    else { S.uzenet = aktNpc() ? 'Jegyzetek újraolvasva.' : 'Jegyzetek frissítve – válassz NPC-t, hogy lásd, mi megy belőlük.'; rajzolUrlapGombok(); }
+  },
   mappaValaszt(a) {
     const l = S.beall.mappak[a.dataset.tipus], n = a.dataset.nev, i = l.indexOf(n);
     if (i >= 0) l.splice(i, 1); else l.push(n);

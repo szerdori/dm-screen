@@ -20,6 +20,8 @@ Játék közben a játékosok olyan NPC-t kérdeznek, aki többet tud, mint a DM
 8. **Jegyzetek alapból:** az NPC saját jegyzete és a session-összefoglalók; a felvonásonkénti session-mappák, a játékoskarakterek és a régi anyagok csak kapcsolóval. A ponttal kezdődő mappák, a képek és a teendők soha.
 9. **A forrás helye:** `npc-valasz/` mappa ebben a tárolóban (kód, adat és útvonal nélkül), hogy a meglévő teszt és ellenőrzés lefedje. A közzétételt a fő session végzi (`publish_files`, több fájllal).
 
+10. **Helyi jegyzetek: mappaválasztás** (a felhasználó döntése, 2026-12-20): a 📁 gombbal munkamenetenként egyszer kiválasztott Obsidian-mappa (`webkitdirectory`), a fájlok csak memóriában; „↻ Jegyzetek újraolvasása” gomb; az almappák beállítását az app megjegyzi. **Elvetve:** a desktop app teljes fájlhozzáférése (`full-access`), mert a platformon azzal a webkeresés nem működik, és programfuttatási jogot is ad; a Claude Code projekt (`files`) bizonytalan és bonyolultabb közzétételt kívánna. A 0. lépés próbája ezzel tárgytalan.
+
 ## Architektúra
 - `npc-valasz/index.html` – váz és stílus. Claude nélkül (pl. a GitHub Pages-en) csak egy tájékoztató: „Ez a Claude desktop appban működik.”
 - `npc-valasz/logika.js` – tiszta logika, **DOM és `claude` nélkül**: tisztítók, séma, kontextus, kérés-összeállítás, válasz-ellenőrzés, jegyzetszűrés.
