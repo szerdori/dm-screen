@@ -136,6 +136,8 @@ a{color:var(--arany)}
     </div>
     <div id="ujNpcAblak" class="panel ablak" role="alertdialog" aria-labelledby="ujNpcSzoveg" hidden>
       <p id="ujNpcSzoveg"></p>
+      <label class="mezo"><span>Keresés a neten ehhez a profilhoz (ez kimegy a keresőbe; üresen hagyva nincs keresés)</span><input type="text" id="ujNpcKereso" maxlength="200" autocomplete="off"></label>
+      <p class="halk">Ha saját, kitalált név, hagyd üresen. Ismert lore-figuránál írd be a nevét – a jegyzet akkor is elsőbbséget kap.</p>
       <div class="gombsor">
         <button type="button" class="fo" id="ujNpcHasonlo" data-act="ujNpcHasonlo" hidden></button>
         <button type="button" class="fo" data-act="ujNpcLetrehoz">Létrehozás és kérdés</button>
@@ -144,6 +146,7 @@ a{color:var(--arany)}
     </div>
     <p id="valaszTiltva" class="hiba" hidden></p>
     <p id="allapotUzenet" class="halk" aria-live="polite"></p>
+    <p id="vazlatSor" class="figyelem" hidden></p>
     <div id="eredmeny"></div>
     <div id="veglegesPanel" class="panel" hidden>
       <h2>✍ Végleges válasz</h2>

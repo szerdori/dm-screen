@@ -430,6 +430,55 @@ function profilAlkalmaz(profil, mezok) {
   return normProfil({...p, ...normJavaslat({mezok}).mezok});
 }
 
+// ---------- profilvázlat (új NPC kitöltése jegyzetből és netről) ----------
+// reszletek: [{fajl, szoveg}]; webValodi: a webes összefoglaló valódi keresésből jött-e (különben a modell saját tudása)
+const VAZLAT_JEL = '=== PROFILVÁZLAT-KÉRÉS ==='; // a vázlathívás állandó jelölője (az ál-Kapu és a tesztek erre szűrnek)
+function profilVazlatUzenet(nev, reszletek, webOsszefoglalo, webValodi) {
+  const rs = (Array.isArray(reszletek) ? reszletek : []).filter(r => _o(r) && typeof r.szoveg === 'string' && r.szoveg);
+  const web = _sz(webOsszefoglalo, KORLAT.web);
+  const s = [
+    VAZLAT_JEL,
+    'Egy szerepjáték-mesélő (D&D 5e) új NPC-hez kér induló profilvázlatot. Az NPC neve: ' + _sz(nev, 200) + '. Magyarul válaszolj.',
+    'Szabályok:',
+    '- Csak az alább megadott kampányjegyzetekből és a webes összefoglalóból dolgozhatsz. Tényt ne találj ki: ami nincs meg bennük, annak a mezője legyen üres szöveg ("").',
+    '- A kampányjegyzet az elsőbbség: ha a webes összefoglaló ellentmond a jegyzetnek, a jegyzet érvényes (a mesélő a hivatalos lore-t szándékosan írhatta felül). Ahol a jegyzet hallgat, a net kiegészítheti.',
+    '- A "titkok" mezőbe csak a kampányjegyzetből kerülhet adat, a webes összefoglalóból soha; ha a jegyzet nem említ titkot, legyen üres.',
+    '- Tömören írj: mezőnként legfeljebb 2–3 mondat. Mezők: "szerep" (ki ő, mi a dolga), "tud" (amit tud), "akar" (amit akar), "szemelyiseg", "beszedstilus", "titkok".',
+    '- "aliasok": más nevei, becenevei, ha a jegyzet vagy a lore említi (legfeljebb 5); ha nincs, üres lista.',
+    '- "kapcsolat": a csapathoz fűződő viszonya: ellenseges, gyanakvo, semleges, baratsagos vagy szovetseges; ha nem derül ki, "semleges".'
+  ];
+  if (web && webValodi === false) s.push('- A webes összefoglaló NEM valódi webes keresésből jött, hanem a modell saját tudásából: kezeld bizonytalanabb forrásként.');
+  s.push('A válasz kizárólag egy JSON objektum legyen, más szöveg nélkül, pontosan ebben az alakban: {"szerep":"","tud":"","akar":"","szemelyiseg":"","beszedstilus":"","titkok":"","aliasok":[],"kapcsolat":"semleges"}');
+  if (rs.length) { s.push('', '=== KAMPÁNYJEGYZETEK ==='); for (const r of rs) s.push('[' + (r.fajl || 'jegyzet') + ']', r.szoveg); }
+  if (web) s.push('', '=== WEBES ÖSSZEFOGLALÓ ===', web);
+  return s.join('\n');
+}
+
+// a modell JSON-ja → {ok: true, vazlat} (csak az ismert mezők, hosszkorláttal); különben {ok: false, hiba}
+function profilVazlatEllenorzes(json, vanJegyzet) {
+  const o = _json(json);
+  if (!_o(o)) return {ok: false, hiba: 'A profilvázlat nem értelmezhető.'};
+  const p = normProfil(o);
+  const v = {aliasok: p.aliasok, kapcsolat: _enum(o.kapcsolat, KAPCSOLATOK, 'semleges')};
+  for (const m of PROFIL_SZOVEG_MEZOK) v[m] = p[m];
+  if (vanJegyzet === false) v.titkok = ''; // a titok csak jegyzetből jöhet: jegyzetrészlet nélkül soha
+  return {ok: true, vazlat: v};
+}
+
+// A vázlat beírása a profilba: CSAK az üres mezőket tölti ki; az aliasok összefésülve (duplikátum nélkül);
+// a kapcsolat csak akkor változik, ha még „semleges” és nincs hozzá szöveg. Új objektumot ad, a bemenetet nem módosítja.
+function profilVazlatAlkalmaz(mostani, vazlat) {
+  const p = normProfil(mostani), e = profilVazlatEllenorzes(vazlat);
+  if (!e.ok) return p;
+  const v = e.vazlat, ki = normProfil(p);
+  for (const m of PROFIL_SZOVEG_MEZOK) if (!p[m] && v[m]) ki[m] = v[m];
+  const lattuk = new Set(), aliasok = [];
+  for (const a of [...p.aliasok, ...v.aliasok]) { const k = a.toLowerCase(); if (k === p.nev.toLowerCase() || lattuk.has(k)) continue; lattuk.add(k); aliasok.push(a); }
+  ki.aliasok = aliasok.slice(0, 20);
+  if (p.kapcsolat.csapat === 'semleges' && !p.kapcsolat.szoveg) ki.kapcsolat.csapat = v.kapcsolat;
+  return normProfil(ki);
+}
+
 const TIPUS_SORREND = ['npc', 'session', 'felvonas', 'jatekos', 'regi', 'kezi'];
 const _torzs = sz => sz.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
 
@@ -455,6 +504,7 @@ window.NpcLogika = {
   KORLAT, KAPCSOLATOK, MENNYIT, CIMEK, FORRASOK, PROFIL_SZOVEG_MEZOK, VALASZ_SEMA, TEMA_SEMA, JAVASLAT_SEMA,
   normProfil, normNaplo, normJavaslat, normBeallitas, normTema, valaszEllenorzes, javaslatEllenorzes,
   kontextus, kerdesUzenet, valaszBemenet, bemenetMeret, sorokVagas, kartyaSorbol, netesTemaUzenet, webUzenet, profilJavaslatUzenet, kerdesBeallitas, webBeallitas,
+  VAZLAT_JEL, profilVazlatUzenet, profilVazlatEllenorzes, profilVazlatAlkalmaz,
   nevEgyezes, hasonloNpc, profilNevek, temaFigyelmeztetes, profilAlkalmaz, biztosUrl: _https, nevFajl: _nevFajl,
   jegyzetForrasok, sajatJegyzet, frontmatterAliasok, sessionSorrend, reszletKivagas, reszletekEpites, reszletValogatas
 };

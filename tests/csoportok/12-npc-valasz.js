@@ -996,6 +996,187 @@ describe('NPC válasz – felület (ál-Kapuval)', () => {
       eq([L().hasonloNpc('Lord Kitalált', lista), L().hasonloNpc('Kapitány Réz', lista)], [null, null]);
       eq(L().hasonloNpc('Lord Másik', lista).id, 'b'); eq(L().hasonloNpc('Másik', lista).id, 'b');
     });
+    // ---------- 14. új NPC kitöltött profillal (profilvázlat) ----------
+    test('profilVazlatUzenet: a név, a jegyzet és a web benne; a jegyzet az elsőbbség, a titok csak jegyzetből, a pontos JSON-alak; nem valódi keresésnél jelzi', () => {
+      const b = L().profilVazlatUzenet('Kitalált Név', [{fajl: 'a.md', szoveg: 'JEGYZET-SZÖVEG'}], 'WEB-SZÖVEG', true);
+      for (const s of ['Kitalált Név', 'JEGYZET-SZÖVEG', 'WEB-SZÖVEG', 'elsőbbség', 'a jegyzet érvényes', 'csak a kampányjegyzetből', 'Tényt ne találj ki',
+        '{"szerep":"","tud":"","akar":"","szemelyiseg":"","beszedstilus":"","titkok":"","aliasok":[],"kapcsolat":"semleges"}']) has(b, s);
+      hasNot(b, 'NEM valódi'); has(L().profilVazlatUzenet('N', [], 'WEB', false), 'NEM valódi');
+      hasNot(L().profilVazlatUzenet('N', [{fajl: 'a', szoveg: 'x'}], '', true), 'WEBES ÖSSZEFOGLALÓ'); hasNot(b, 'keresési témát'); hasNot(b, 'Módosítható mezők');
+    });
+    test('profilVazlatEllenorzes: csak az ismert mezők, hosszkorlát, rossz kapcsolat → semleges, kódblokk is jó, hibás bemenet nem ok; kétszer futtatva ugyanaz', () => {
+      const e = L().profilVazlatEllenorzes({szerep: hosszu(5000), tud: ' x ', nincsIlyen: 'y', nev: 'Név', dmJegyzet: 'd', aliasok: ['a', 'a', ' b ', 5], kapcsolat: 'rossz'});
+      eq(e.ok, true); eq(e.vazlat.szerep.length, 4000); eq(e.vazlat.tud, 'x'); eq(e.vazlat.aliasok, ['a', 'b']); eq(e.vazlat.kapcsolat, 'semleges');
+      eq(Object.keys(e.vazlat).sort(), ['akar', 'aliasok', 'beszedstilus', 'kapcsolat', 'szemelyiseg', 'szerep', 'titkok', 'tud']);
+      eq(L().profilVazlatEllenorzes(e.vazlat), e);
+      eq(L().profilVazlatEllenorzes('```json\n{"tud":"x","kapcsolat":"gyanakvo"}\n```').vazlat.kapcsolat, 'gyanakvo');
+      for (const rossz of ['nem json', null, [], 5, undefined]) eq(L().profilVazlatEllenorzes(rossz).ok, false);
+    });
+    test('profilVazlatAlkalmaz: csak az üres mezőket tölti, az aliasok összefésülve, a kapcsolat csak „semleges” és szöveg nélkül változik; a bemenetet nem módosítja', () => {
+      const p = {nev: 'Név', aliasok: ['Öreg'], szerep: 'MARAD', kapcsolat: {csapat: 'semleges', szoveg: '', jatekosok: []}};
+      const v = {szerep: 'ÚJ', tud: 'ÚJ-TUD', titkok: 'T', aliasok: ['öreg', 'Új alias', 'név'], kapcsolat: 'ellenseges'};
+      const r = L().profilVazlatAlkalmaz(p, v);
+      eq([r.szerep, r.tud, r.titkok, r.aliasok, r.kapcsolat.csapat], ['MARAD', 'ÚJ-TUD', 'T', ['Öreg', 'Új alias'], 'ellenseges']);
+      eq([p.szerep, p.aliasok, p.kapcsolat.csapat], ['MARAD', ['Öreg'], 'semleges']);
+      eq(L().profilVazlatAlkalmaz({...p, kapcsolat: {csapat: 'semleges', szoveg: 'SZÖVEG', jatekosok: []}}, v).kapcsolat.csapat, 'semleges');
+      eq(L().profilVazlatAlkalmaz({...p, kapcsolat: {csapat: 'gyanakvo', szoveg: '', jatekosok: []}}, v).kapcsolat.csapat, 'gyanakvo');
+      eq(L().profilVazlatAlkalmaz(p, 'nem json'), L().normProfil(p)); eq(L().profilVazlatAlkalmaz(r, v), r);
+    });
+    const VAZLAT = {szerep: 'VÁZLAT-SZEREP', tud: 'VÁZLAT-TUD', akar: '', szemelyiseg: 'VÁZLAT-SZEMÉLYISÉG', beszedstilus: '', titkok: 'VÁZLAT-TITOK', aliasok: ['Koboldka'], kapcsolat: 'baratsagos'};
+    const vazlatHivas = k => hivasok(k, 'json', n => n.input.includes(L().VAZLAT_JEL));
+    const webHivas = k => hivasok(k, 'sample', n => n.opts.webSearch);
+    const vazlatInd = async (futtat = () => {}) => nIndit({}, k => { k.tar['beallitas/alap'] = KEZDO; k.elore.json = () => VAZLAT; futtat(k); });
+    const kobold = (szoveg = 'Kitalált Kobold megjelent: KOBOLD-JEGYZET.') => F().fajlokBetolt([fakeFile('Összefoglalók/Session 2.md', szoveg)]);
+    const uresPnev = k => { const d = npcDokik(k).filter(x => x !== 'npc/n1'); eq(d.length, 1); return [d[0], k.tar[d[0]]]; };
+    const ujNyit = async () => { nclick('#kuldGomb'); await nS().ujNpc.alap; };
+    test('új NPC vázlattal: a név a jegyzetben van → a keresőmező üres, nincs webes hívás; a vázlat a kérdés ELŐTT beíródik (az üres mezőkbe), és a kérdés már ezt látja', async () => {
+      const k = await vazlatInd(); await kobold();
+      nevBe('Kitalált Kobold', 'KOBOLD-KÉRDÉS'); await ujNyit(); eq(q('ujNpcKereso').value, '');
+      nclick('[data-act="ujNpcLetrehoz"]'); await kesz(k);
+      eq(webHivas(k).length, 0); eq(vazlatHivas(k).length, 1);
+      const vb = vazlatHivas(k)[0]; has(vb.input, 'KOBOLD-JEGYZET'); has(vb.input, 'elsőbbség'); hasNot(vb.input, 'KOBOLD-KÉRDÉS'); eq(vb.opts.modelTier, 'default'); eq(vb.opts.model, undefined);
+      const [ut, p] = uresPnev(k);
+      eq([p.szerep, p.tud, p.akar, p.szemelyiseg, p.titkok, p.aliasok, p.kapcsolat.csapat], ['VÁZLAT-SZEREP', 'VÁZLAT-TUD', '', 'VÁZLAT-SZEMÉLYISÉG', 'VÁZLAT-TITOK', ['Koboldka'], 'baratsagos']);
+      eq(k.irasok.filter(x => x === 'set ' + ut).length, 2, 'előbb a név, aztán a vázlat');
+      eq(valaszHivas(k).length, 1); has(valaszHivas(k)[0].input, 'VÁZLAT-SZEREP'); ok(k.naplo.indexOf(vb) < k.naplo.indexOf(valaszHivas(k)[0]), 'a vázlat előbb');
+      eq(q('vazlatSor').hidden, true); eq(q('hibaSor').hidden, true); eq(naploDokik(k).length, 1);
+    });
+    test('a keresőmező alapértéke: jegyzet nélkül a név; a névvel nem egyező jegyzetnél a név; ha a név a jegyzetben van, üres; a DM átírása az aszinkron után is megmarad', async () => {
+      const k = await vazlatInd();
+      nevBe('Kitalált Kobold'); await ujNyit(); eq(q('ujNpcKereso').value, 'Kitalált Kobold'); nclick('[data-act="ujNpcMegse"]');
+      await kobold('Egész más szöveg, senki sincs benne.'); await ujNyit(); eq(q('ujNpcKereso').value, 'Kitalált Kobold'); nclick('[data-act="ujNpcMegse"]');
+      await kobold(); await ujNyit(); eq(q('ujNpcKereso').value, ''); nclick('[data-act="ujNpcMegse"]');
+      nclick('#kuldGomb'); nset('#ujNpcKereso', 'DM-ÍRTA'); await nS().ujNpc.alap; eq(q('ujNpcKereso').value, 'DM-ÍRTA'); eq(nS().ujNpc.kereso, 'DM-ÍRTA');
+      eq(k.irasok, []); eq(webHivas(k).length, 0);
+    });
+    test('kitöltött keresőmező egy jegyzetben szereplő névnél: webes hívás ÉS jegyzet; a webes hívásban csak a keresőszöveg; a vázlat bemenetében mindkettő, a jegyzet az elsőbbség', async () => {
+      const k = await vazlatInd(k => { k.elore.web = {text: 'WEB-LORE-SZÖVEG', sources: [{url: 'https://pelda.hu/x', title: 'Forrás'}]}; }); await kobold();
+      nevBe('Kitalált Kobold', 'KOBOLD-KÉRDÉS'); nset('#kerdezo', 'Próba Hős'); await ujNyit(); nset('#ujNpcKereso', 'ISMERT-LORE-FIGURA');
+      nclick('[data-act="ujNpcLetrehoz"]'); await kesz(k);
+      eq(webHivas(k).length, 1); const w = webHivas(k)[0].input; has(w, 'ISMERT-LORE-FIGURA');
+      for (const s of ['KOBOLD-JEGYZET', 'KOBOLD-KÉRDÉS', 'Próba Hős', 'Kitalált Kobold', 'VÁZLAT']) hasNot(w, s, 'a webes hívásban');
+      eq(vazlatHivas(k).length, 1); const v = vazlatHivas(k)[0].input;
+      for (const s of ['KOBOLD-JEGYZET', 'WEB-LORE-SZÖVEG', 'elsőbbség']) has(v, s); hasNot(v, 'NEM valódi');
+      eq(uresPnev(k)[1].szerep, 'VÁZLAT-SZEREP');
+      const kk = await vazlatInd(k => { k.elore.web = {text: 'WEB-FORRÁS-NÉLKÜL', sources: []}; });
+      nevBe('Kitalált Kobold'); await ujNyit(); nclick('[data-act="ujNpcLetrehoz"]'); await kesz(kk); has(vazlatHivas(kk)[0].input, 'NEM valódi');
+    });
+    test('a vázlat nem ír felül: a közben mentett mező és a kapcsolat szövege megmarad, a többi üres mező kitöltődik', async () => {
+      const k = await vazlatInd(); await kobold();
+      k.elore.json = () => {
+        const id = nS().npc.find(n => n.nev === 'Kitalált Kobold').id;
+        nclick('[data-ful="npc"]'); nclick('[data-act="npcSzerkeszt"][data-id="' + id + '"]');
+        nset('[data-mezo="szerep"]', 'MENTETT-SZEREP'); nset('[data-mezo="kapcsolatSzoveg"]', 'DM-KAPCSOLAT'); nclick('[data-act="npcMent"]');
+        return VAZLAT;
+      };
+      nevBe('Kitalált Kobold'); await ujNyit(); nclick('[data-act="ujNpcLetrehoz"]'); await kesz(k);
+      const [ut, p] = uresPnev(k); await until(() => k.tar[ut].tud === 'VÁZLAT-TUD', 3000, 'a vázlat írása');
+      eq([k.tar[ut].szerep, k.tar[ut].kapcsolat.csapat, k.tar[ut].kapcsolat.szoveg, k.tar[ut].aliasok, k.tar[ut].titkok], ['MENTETT-SZEREP', 'semleges', 'DM-KAPCSOLAT', ['Koboldka'], 'VÁZLAT-TITOK']);
+    });
+    test('a vázlat közben nyitott szerkesztőben csak az üres mezők töltődnek (a beírt szöveg marad), a profil a vázlatot kapja, a Mentés a szerkesztő tartalmát írja', async () => {
+      const k = await vazlatInd(); await kobold();
+      k.elore.json = () => {
+        const id = nS().npc.find(n => n.nev === 'Kitalált Kobold').id;
+        nclick('[data-ful="npc"]'); nclick('[data-act="npcSzerkeszt"][data-id="' + id + '"]'); nset('[data-mezo="szerep"]', 'DM-SZEREP');
+        return VAZLAT;
+      };
+      nevBe('Kitalált Kobold'); await ujNyit(); nclick('[data-act="ujNpcLetrehoz"]'); await kesz(k);
+      const [ut] = uresPnev(k); await until(() => k.tar[ut].tud === 'VÁZLAT-TUD', 3000, 'a vázlat írása');
+      eq([nq('[data-mezo="szerep"]').value, nq('[data-mezo="tud"]').value, nq('[data-mezo="aliasok"]').value, nq('[data-mezo="csapat"]').value], ['DM-SZEREP', 'VÁZLAT-TUD', 'Koboldka', 'baratsagos']);
+      eq(k.tar[ut].szerep, 'VÁZLAT-SZEREP'); nclick('[data-act="npcMent"]'); await until(() => k.tar[ut].szerep === 'DM-SZEREP', 3000, 'a Mentés');
+      eq(k.tar[ut].tud, 'VÁZLAT-TUD');
+    });
+    test('a vázlat hibája (invalid_json, refused, nem JSON): a profil csak a nevet kapja, érthető üzenet, hibasor nincs, és a kérdés ettől még lefut', async () => {
+      const esetek = [k => { k.elore.hiba = t => t === 'json' ? {code: 'invalid_json', message: 'x'} : null; }, k => { k.elore.hiba = t => t === 'json' ? {code: 'refused', message: 'x'} : null; }, k => { k.elore.json = () => 'ez nem json'; }];
+      for (const futtat of esetek) {
+        const k = await vazlatInd(futtat); await kobold();
+        nevBe('Kitalált Kobold', 'KOBOLD-KÉRDÉS'); await ujNyit(); nclick('[data-act="ujNpcLetrehoz"]'); await kesz(k);
+        const [ut, p] = uresPnev(k);
+        eq([p.szerep, p.tud, p.titkok, p.aliasok, p.kapcsolat.csapat], ['', '', '', [], 'semleges']); eq(k.irasok.filter(x => x === 'set ' + ut).length, 1);
+        eq(q('vazlatSor').hidden, false); eq(q('vazlatSor').textContent, 'A profilvázlat nem készült el – a profil csak a nevet kapta.'); eq(q('hibaSor').hidden, true);
+        eq(valaszHivas(k).length, 1); has(valaszHivas(k)[0].input, 'KOBOLD-KÉRDÉS'); eq(nqa('#eredmeny .kartya').length, 4);
+      }
+    });
+    test('se jegyzet, se netes szöveg: nincs json és nincs webes hívás, üzenet, a profil csak a nevet kapja, a kérdés lefut', async () => {
+      const k = await vazlatInd();
+      nevBe('Kitalált Kobold'); await ujNyit(); nset('#ujNpcKereso', ''); nclick('[data-act="ujNpcLetrehoz"]'); await kesz(k);
+      eq([vazlatHivas(k).length, webHivas(k).length, hivasok(k, 'json').length], [0, 0, 0]);
+      eq(q('vazlatSor').textContent, 'Nincs jegyzet és netes keresés – a profil csak a nevet kapta.'); eq(uresPnev(k)[1].szerep, ''); eq(valaszHivas(k).length, 1);
+    });
+    test('Megállítás a vázlat közben: nincs vázlat, nincs kérdés, az NPC (csak névvel) megmarad, nincs hibaüzenet', async () => {
+      const k = await vazlatInd(k => { k.elore.lassu = true; });
+      nevBe('Kitalált Kobold'); await ujNyit(); nclick('[data-act="ujNpcLetrehoz"]');
+      await until(() => k.naplo.length === 1, 3000, 'a webes hívás indul'); eq(k.naplo[0].opts.webSearch, true);
+      nclick('#megallGomb'); await kesz(k);
+      eq([vazlatHivas(k).length, valaszHivas(k).length, naploDokik(k).length], [0, 0, 0]); eq(uresPnev(k)[1].szerep, '');
+      eq(q('allapotUzenet').textContent, 'Megállítva.'); eq(q('hibaSor').hidden, true); eq(q('vazlatSor').hidden, true);
+    });
+    test('a Létrehozás megvárja a keresőmező alapértékét: gyors kattintásnál a jegyzetben lévő névvel nincs webes hívás', async () => {
+      const k = await vazlatInd(); await kobold(); nevBe('Kitalált Kobold');
+      nclick('#kuldGomb'); nclick('[data-act="ujNpcLetrehoz"]'); await kesz(k);
+      eq(webHivas(k).length, 0); eq(vazlatHivas(k).length, 1);
+    });
+    test('a titok csak jegyzetből jöhet: jegyzetrészlet nélkül (csak web) a titkok mező üres marad; jegyzettel megmarad; a vázlat bemenetében állandó jelölő van', async () => {
+      eq(L().profilVazlatEllenorzes({titkok: 'T', tud: 'x'}, false).vazlat.titkok, ''); eq(L().profilVazlatEllenorzes({titkok: 'T'}, true).vazlat.titkok, 'T'); eq(L().profilVazlatEllenorzes({titkok: 'T'}).vazlat.titkok, 'T');
+      eq(L().profilVazlatEllenorzes({titkok: 'T', tud: 'x'}, false).vazlat.tud, 'x'); has(L().profilVazlatUzenet('N', [], 'W', true), L().VAZLAT_JEL);
+      const k = await vazlatInd(); // nincs jegyzet: a név a kereső alapértéke, csak a web ad szöveget
+      nevBe('Kitalált Kobold'); await ujNyit(); nclick('[data-act="ujNpcLetrehoz"]'); await kesz(k);
+      eq(webHivas(k).length, 1); eq(vazlatHivas(k).length, 1); eq([uresPnev(k)[1].titkok, uresPnev(k)[1].szerep], ['', 'VÁZLAT-SZEREP']);
+    });
+    test('a webes hívás hibája (nem megállítás): jegyzettel a vázlat csak jegyzetből készül és szól; jegyzet nélkül nincs json, szól, a kérdés lefut', async () => {
+      const webHiba = k => { k.elore.hiba = (t, i, o) => o.webSearch ? {code: 'upstream_error', message: 'x'} : null; };
+      const k = await vazlatInd(webHiba); await kobold();
+      nevBe('Kitalált Kobold'); await ujNyit(); nset('#ujNpcKereso', 'ISMERT-LORE'); nclick('[data-act="ujNpcLetrehoz"]'); await kesz(k);
+      eq(q('vazlatSor').textContent, 'A webes keresés nem sikerült – a vázlat csak jegyzetből készült.'); eq(vazlatHivas(k).length, 1); hasNot(vazlatHivas(k)[0].input, 'WEBES ÖSSZEFOGLALÓ');
+      eq(uresPnev(k)[1].szerep, 'VÁZLAT-SZEREP'); eq(valaszHivas(k).length, 1); eq(q('hibaSor').hidden, true);
+      const k2 = await vazlatInd(webHiba);
+      nevBe('Kitalált Kobold'); await ujNyit(); nclick('[data-act="ujNpcLetrehoz"]'); await kesz(k2);
+      eq(q('vazlatSor').textContent, 'A webes keresés nem sikerült, jegyzet sincs – a profil csak a nevet kapta.'); eq(vazlatHivas(k2).length, 0); eq(uresPnev(k2)[1].szerep, ''); eq(valaszHivas(k2).length, 1);
+    });
+    test('Megállítás a lánc elején (a létrehozó írás alatt, illetve a lassú jegyzetolvasás / alapérték alatt): nincs webes, json és kérdés hívás, az NPC megmarad', async () => {
+      for (const lassuFajl of [false, true]) {
+        const k = await vazlatInd(); let kiad; const lassu = new Promise(r => { kiad = r; });
+        if (lassuFajl) await F().fajlokBetolt([{webkitRelativePath: 'Gyoker/Összefoglalók/Session 2.md', name: 'Session 2.md', text: () => lassu.then(() => 'Kitalált Kobold: KOBOLD-JEGYZET.')}]);
+        else await kobold();
+        nevBe('Kitalált Kobold'); nclick('#kuldGomb'); if (!lassuFajl) await nS().ujNpc.alap;
+        nset('#ujNpcKereso', 'ISMERT-LORE'); nclick('[data-act="ujNpcLetrehoz"]');
+        if (lassuFajl) await until(() => k.irasok.length >= 1, 3000, 'a létrehozó írás');
+        nclick('#megallGomb'); kiad(); await kesz(k);
+        eq([webHivas(k).length, vazlatHivas(k).length, valaszHivas(k).length, naploDokik(k).length], [0, 0, 0, 0], 'lassú fájl: ' + lassuFajl);
+        eq(uresPnev(k)[1].szerep, ''); eq(q('allapotUzenet').textContent, 'Megállítva.'); eq(q('hibaSor').hidden, true);
+      }
+    });
+    test('szerkesztő ✨: azonnali kattintás is megvárja a keresőmező alapértékét (jegyzetben szereplő név → nincs web; másképp a névvel megy); a ⏹ csak futás közben látszik', async () => {
+      const k = await nIndit({}, k => { seed(k); k.tar['beallitas/alap'] = KEZDO; k.elore.json = () => VAZLAT; });
+      await kobold('Próba Bölcs itt: BÖLCS-JEGYZET.');
+      nclick('[data-ful="npc"]'); nclick('[data-act="npcSzerkeszt"][data-id="n1"]'); eq(q('szerkMegall').hidden, true);
+      nclick('[data-act="vazlatSzerkesztoben"]'); await until(() => vazlatHivas(k).length === 1 && !nS().fut, 3000, 'a vázlat'); eq(webHivas(k).length, 0);
+      await kobold('Egész más szöveg.');
+      nclick('[data-act="npcMegse"]'); nclick('[data-act="npcSzerkeszt"][data-id="n1"]'); nclick('[data-act="vazlatSzerkesztoben"]');
+      await until(() => vazlatHivas(k).length === 2 && !nS().fut, 3000, 'a második vázlat');
+      eq(webHivas(k).length, 1); has(webHivas(k)[0].input, 'Próba Bölcs'); eq(q('szerkMegall').hidden, true);
+    });
+    test('XSS: <img onerror> a vázlat mezőiben és aliasában sem fut le (profil, szerkesztő, NPC-lista)', async () => {
+      NV.__xss = 0;
+      const k = await vazlatInd(); await kobold();
+      k.elore.json = () => ({szerep: XSS, tud: XSS, akar: XSS, szemelyiseg: XSS, beszedstilus: XSS, titkok: XSS, aliasok: [XSS], kapcsolat: 'semleges'});
+      nevBe('Kitalált Kobold'); await ujNyit(); nclick('[data-act="ujNpcLetrehoz"]'); await kesz(k);
+      const [ut, p] = uresPnev(k); eq([p.szerep, p.titkok, p.aliasok], [XSS, XSS, [XSS]]);
+      nclick('[data-ful="npc"]'); nclick('[data-act="npcSzerkeszt"][data-id="' + ut.slice(4) + '"]');
+      eq(nq('[data-mezo="tud"]').value, XSS); eq(NV.__xss, 0); eq(nqa('img').length, 0); eq(nqa('[onerror]').length, 0);
+    });
+    test('szerkesztő ✨ gombja: csak az üres mezőket tölti a szerkesztőbe, Mentés nélkül nincs írás, a Mentés írja; a keresőmező alapértéke ugyanaz', async () => {
+      const k = await nIndit({}, k => { seed(k, {szerep: '', tud: 'MÁR-VAN', akar: '', szemelyiseg: '', beszedstilus: '', titkok: '', aliasok: []}); k.tar['beallitas/alap'] = KEZDO; k.elore.json = () => VAZLAT; });
+      await kobold('Próba Bölcs itt: BÖLCS-JEGYZET.');
+      nclick('[data-ful="npc"]'); nclick('[data-act="npcSzerkeszt"][data-id="n1"]'); await until(() => q('vazlatKereso').value === '', 3000, 'a keresőmező alapértéke');
+      nclick('[data-act="vazlatSzerkesztoben"]'); await until(() => vazlatHivas(k).length === 1 && !nS().fut, 3000, 'a vázlat');
+      eq(webHivas(k).length, 0); has(vazlatHivas(k)[0].input, 'BÖLCS-JEGYZET');
+      eq([nq('[data-mezo="szerep"]').value, nq('[data-mezo="tud"]').value, nq('[data-mezo="titkok"]').value, nq('[data-mezo="aliasok"]').value, nq('[data-mezo="csapat"]').value], ['VÁZLAT-SZEREP', 'MÁR-VAN', 'VÁZLAT-TITOK', 'Koboldka', 'gyanakvo']);
+      has(q('szerkVazlatSor').textContent, 'szerkesztőbe'); eq(k.irasok, []); eq(k.tar['npc/n1'].szerep, '');
+      nclick('[data-act="npcMent"]'); await until(() => k.tar['npc/n1'].szerep === 'VÁZLAT-SZEREP', 3000, 'a Mentés');
+      eq([k.tar['npc/n1'].tud, k.tar['npc/n1'].kapcsolat.csapat], ['MÁR-VAN', 'gyanakvo']);
+      nclick('[data-act="npcSzerkeszt"][data-id="n1"]'); nset('[data-mezo="nev"]', ''); nclick('[data-act="vazlatSzerkesztoben"]'); has(q('hibaSor').textContent, 'nevét'); eq(vazlatHivas(k).length, 1);
+    });
 
   });
 
