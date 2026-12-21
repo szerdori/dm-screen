@@ -85,7 +85,7 @@ describe('NPC válasz – kontextus és kérések', () => {
       hasNot(k, hosszu(301));
       const friss = k.split('=== A LEGUTÓBBI KÉRDÉSEK ===')[1];
       has(friss, 'KÉRDÉS12'); has(friss, 'KÉRDÉS11'); hasNot(friss, 'KÉRDÉS10');
-      eq(L().KORLAT, {kimondott: 8, friss: 2, jegyzet: 10000, jatekos: 1500, web: 2000, mezo: 4000, dmJegyzet: 8000, idezet: 300});
+      eq(L().KORLAT, {kimondott: 8, friss: 2, jegyzet: 10000, jatekos: 1500, web: 2000, mezo: 4000, dmJegyzet: 8000, idezet: 300, javitas: 5});
     });
     test('jegyzetrészlet és webes összefoglaló kerül be (2000-re vágva), az összevetési szabály mindig ott van', () => {
       const k = L().kontextus(PROFIL, [], [{fajl: 'Összefoglalók/Session 2.md', szoveg: 'RÉSZLET-SZÖVEG'}], 'Q'.repeat(2500));
@@ -116,6 +116,31 @@ describe('NPC válasz – kontextus és kérések', () => {
       eq(L().JAVASLAT_SEMA.properties.javaslatok.items.required, ['mezo', 'uj', 'indok']);
       const e = L().javaslatEllenorzes({javaslatok: [{mezo: 'tud', uj: 'új tudás', indok: 'i'}, {mezo: 'nev', uj: 'tilos', indok: ''}, {mezo: 'akar', uj: '', indok: ''}]});
       eq(e.mezok, {tud: 'új tudás'}); eq(L().javaslatEllenorzes('rossz').ok, false);
+    });
+    test('nevEgyezes: név vagy alias, kis- és nagybetű és a szélső szóköz nem számít; részleges név nem egyezik', () => {
+      const lista = [{id: 'a', nev: 'Próba Bölcs', aliasok: ['Öreg']}, {id: 'b', nev: 'Másik', aliasok: []}];
+      eq(L().nevEgyezes('  próba bölcs ', lista).id, 'a'); eq(L().nevEgyezes('ÖREG', lista).id, 'a'); eq(L().nevEgyezes('másik', lista).id, 'b');
+      eq([L().nevEgyezes('Próba', lista), L().nevEgyezes('   ', lista), L().nevEgyezes('x', null)], [null, null, null]);
+    });
+    test('hasonloNpc: elgépelés, közös előtag, közös szó és ékezethiba hasonló; a távoli név és a rövid eltérés nem', () => {
+      const lista = [{id: 'a', nev: 'Próba Bölcs', aliasok: ['Öreg Remete']}, {id: 'b', nev: 'Katalin', aliasok: []}, {id: 'c', nev: 'Ab', aliasok: []}];
+      const id = n => { const r = L().hasonloNpc(n, lista); return r ? r.id : null; };
+      eq([id('Próba Bölc'), id('Proba Bolcs'), id('Próbo Bölcs'), id('Bölcs'), id('Kata'), id('Remete'), id('Katalín')], ['a', 'a', 'a', 'a', 'b', 'a', 'b']);
+      eq([id('Zsákmány'), id('Ac'), id(''), id('Kitalált Kobold')], [null, null, null, null]);
+      eq(L().hasonloNpc('Kata', null), null);
+    });
+    test('a végleges válasz erősebb a kimondottnál; a megjegyzések „Mesélői javítások” címmel (az utolsó 5, 300 karakterre vágva) a kontextusban és a javaslat kérésében; a webes üzenetben nem', () => {
+      const n = (i, extra = {}) => ({ido: i, kerdes: 'K' + i, kimondott: 0, valaszok: [{cim: 'Alapértelmezett', mondat: 'KÁRTYA' + i}], ...extra});
+      const k = L().kontextus(PROFIL, [n(1, {sajatSzoveg: 'ÁTÍRT1', vegleges: 'VÉGLEGES1'}), n(2)], [], '');
+      has(k, 'VÉGLEGES1'); hasNot(k, 'ÁTÍRT1'); has(k, 'KÁRTYA2'); hasNot(k, 'Mesélői javítások');
+      eq(L().kontextus(PROFIL, [{ido: 1, kerdes: 'K', vegleges: 'CSAK-VÉGLEGES', valaszok: []}], [], '').includes('CSAK-VÉGLEGES'), true);
+      const mind = Array.from({length: 7}, (_, i) => n(i + 1, {megjegyzes: 'JAVÍTÁS' + (i + 1) + '-' + hosszu(400)}));
+      const k2 = L().kontextus(PROFIL, mind, [], ''), sz = k2.split('Mesélői javítások')[1];
+      has(k2, 'Mesélői javítások'); for (const i of [3, 4, 5, 6, 7]) has(sz, 'JAVÍTÁS' + i + '-'); for (const i of [1, 2]) hasNot(sz, 'JAVÍTÁS' + i + '-');
+      hasNot(sz, hosszu(301));
+      const u = L().profilJavaslatUzenet(PROFIL, n(9, {megjegyzes: 'MOSTANI-MEGJEGYZÉS'}), [n(8, {megjegyzes: 'KORÁBBI-MEGJEGYZÉS'})]);
+      has(u, 'Mesélői javítások'); has(u, 'MOSTANI-MEGJEGYZÉS'); has(u, 'KORÁBBI-MEGJEGYZÉS'); has(L().profilJavaslatUzenet(PROFIL, n(9, {vegleges: 'VÉG-9'})), 'Az NPC ezt mondta: VÉG-9');
+      const w = L().webUzenet('Bahamut papsága'); hasNot(w, 'JAVÍTÁS'); hasNot(w, 'Mesélői');
     });
   });
 
@@ -681,6 +706,240 @@ describe('NPC válasz – felület (ál-Kapuval)', () => {
     test('normJavaslat megőrzi az elfogadott jelzőt', () => {
       eq(L().normJavaslat({elfogadott: true}).elfogadott, true); eq(L().normJavaslat({elfogadott: 'igen'}).elfogadott, false);
       const j = L().normJavaslat({npcId: 'a', mezok: {tud: 'x'}, elfogadott: true}); eq(L().normJavaslat(j), j);
+    });
+    // ---------- 11. új NPC a kérdésből ----------
+    const ablak = () => q('ujNpcAblak');
+    const npcDokik = k => Object.keys(k.tar).filter(x => x.startsWith('npc/'));
+    const nevBe = (nev, kerdes = 'Mit tudsz a toronyról?') => { nset('#npcKereso', nev); nset('#kerdes', kerdes); };
+    test('ismeretlen név: ablak „Még nincs ilyen NPC: X. Létrehozzam?”, nincs hibaüzenet, nincs írás és hívás addig', async () => {
+      const k = await nIndit({}, seed);
+      nevBe('Kitalált Kobold'); nclick('#kuldGomb');
+      eq(ablak().hidden, false); eq(q('ujNpcSzoveg').textContent, 'Még nincs ilyen NPC: Kitalált Kobold. Létrehozzam?');
+      eq(q('hibaSor').hidden, true); eq(q('hibaSor').textContent, ''); eq(q('ujNpcHasonlo').hidden, true);
+      eq(k.irasok, []); eq(k.naplo.length, 0);
+    });
+    test('„Létrehozás és kérdés”: npc/* írás csak a névvel (semleges kapcsolat), utána a kérdés a szokásos módon lefut a naplóval', async () => {
+      const k = await nIndit({}, seed);
+      nevBe('Kitalált Kobold', 'KOBOLD-KÉRDÉS'); nclick('#kuldGomb');
+      nclick('[data-act="ujNpcLetrehoz"]'); await until(() => nS().fut || k.naplo.length, 3000, 'a kérdés indul'); await kesz(k);
+      const uj = npcDokik(k).filter(x => x !== 'npc/n1'); eq(uj.length, 1);
+      const p = k.tar[uj[0]]; eq(p.nev, 'Kitalált Kobold'); eq(p.kapcsolat.csapat, 'semleges');
+      eq([p.szerep, p.tud, p.akar, p.szemelyiseg, p.beszedstilus, p.titkok, p.dmJegyzet, p.aliasok, p.kapcsolat.jatekosok], ['', '', '', '', '', '', '', [], []]);
+      eq(k.irasok.filter(x => x.startsWith('set npc/')), ['set ' + uj[0]]);
+      eq(ablak().hidden, true); eq(q('hibaSor').hidden, true);
+      eq(valaszHivas(k).length, 1); has(valaszHivas(k)[0].input, 'KOBOLD-KÉRDÉS'); has(valaszHivas(k)[0].input, 'Kitalált Kobold');
+      const d = naploDokik(k); eq(d.length, 1); eq(k.tar[d[0]].npcId, uj[0].slice(4)); eq(nqa('#eredmeny .kartya').length, 4);
+    });
+    test('„Mégse”: nincs írás, nincs hívás, az ablak bezárul', async () => {
+      const k = await nIndit({}, seed);
+      nevBe('Kitalált Kobold'); nclick('#kuldGomb'); nclick('[data-act="ujNpcMegse"]');
+      eq(ablak().hidden, true); eq(k.irasok, []); eq(k.naplo.length, 0); eq(nS().fut, false); eq(q('hibaSor').hidden, true);
+    });
+    test('hasonló névnél „Erre gondoltál: Y?” – a meglévő NPC-t választja és küld, új NPC nélkül', async () => {
+      const k = await nIndit({}, seed);
+      nevBe('Próba Bölc'); nclick('#kuldGomb');
+      eq(ablak().hidden, false); eq(q('ujNpcHasonlo').hidden, false); eq(q('ujNpcHasonlo').textContent, 'Erre gondoltál: Próba Bölcs?');
+      nclick('#ujNpcHasonlo'); await until(() => k.naplo.length === 1, 3000, 'a kérdés indul'); await kesz(k);
+      eq(npcDokik(k), ['npc/n1']); eq(k.irasok.filter(x => x.includes('npc/')), []); eq(nS().npcId, 'n1'); eq(q('npcKereso').value, 'Próba Bölcs');
+      eq(naploDokik(k).length, 1); eq(k.tar[naploDokik(k)[0]].npcId, 'n1'); eq(ablak().hidden, true);
+    });
+    test('meglévő név (kis- és nagybetű, szélső szóköz nem számít) vagy alias esetén nincs ablak, a kérdés megy', async () => {
+      const k = await nIndit({}, seed);
+      for (const nev of ['  próba bölcs ', 'ÖREG']) {
+        nevBe(nev); nclick('#kuldGomb'); eq(ablak().hidden, true, nev); await kesz(k);
+      }
+      eq(valaszHivas(k).length, 2); eq(npcDokik(k), ['npc/n1']); eq(k.irasok.filter(x => x.includes('npc/')), []);
+      for (const d of naploDokik(k)) eq(k.tar[d].npcId, 'n1');
+    });
+    test('üres NPC-névnél a mostani viselkedés marad („Válassz NPC-t.”), ablak nélkül', async () => {
+      const k = await nIndit({}, seed);
+      nset('#kerdes', 'Valami'); nclick('#kuldGomb');
+      eq(ablak().hidden, true); has(q('hibaSor').textContent, 'Válassz NPC-t'); eq(k.naplo.length, 0);
+    });
+    test('a név átírása bezárja az ablakot; a datalist felkínálja a neveket és az aliasokat', async () => {
+      await nIndit({}, seed);
+      eq(nqa('#npcNevek option').map(o => o.value), ['Próba Bölcs', 'Öreg']);
+      nevBe('Kitalált Kobold'); nclick('#kuldGomb'); eq(ablak().hidden, false);
+      nset('#npcKereso', 'Kitalált Kobol'); eq(ablak().hidden, true);
+    });
+
+    // ---------- 12. végleges válasz és megjegyzés ----------
+    const mondtaKattint = async (k, i) => { const db = hivasok(k, 'json').length; nclick('[data-act="mondta"][data-i="' + i + '"]'); await until(() => hivasok(k, 'json').length > db && !nS().fut, 3000, 'profiljavaslat kész'); };
+    test('végleges válasz: a „✓ Ezt mondta” előtölti, de a DM saját szövegét nem írja felül; a korábbi előtöltést igen', async () => {
+      const k = await nIndit({}, seed);
+      await kerdez(k); nclick('#kuldGomb'); await kesz(k);
+      eq(q('veglegesPanel').hidden, false); eq(q('vegleges').value, '');
+      await mondtaKattint(k, 1);
+      eq(q('vegleges').value, 'Elmondom, amit tudok.');
+      await mondtaKattint(k, 2);
+      eq(q('vegleges').value, 'Erről inkább ne beszéljünk.', 'a korábbi előtöltés cserélődik');
+      nset('#vegleges', 'SAJÁT-VÉGLEGES'); await mondtaKattint(k, 0);
+      eq(q('vegleges').value, 'SAJÁT-VÉGLEGES', 'a saját szöveg marad');
+    });
+    test('végleges válasz és megjegyzés: Mentés csak változásnál, update-tel írja a vegleges és megjegyzes mezőt', async () => {
+      const k = await nIndit({}, seed);
+      await kerdez(k); nclick('#kuldGomb'); await kesz(k);
+      eq(q('veglegesMent').disabled, true); const elotte = k.irasok.length;
+      nset('#vegleges', '  VÉGLEGES-MONDAT '); nset('#megjegyzes', 'MEGJEGYZÉS-SZÖVEG');
+      eq(q('veglegesMent').disabled, false); nclick('#veglegesMent'); await until(() => k.irasok.length > elotte, 3000, 'mentés');
+      const id = naploDokik(k)[0]; eq([k.tar[id].vegleges, k.tar[id].megjegyzes], ['VÉGLEGES-MONDAT', 'MEGJEGYZÉS-SZÖVEG']);
+      eq(k.irasok.at(-1), 'update ' + id); eq(q('veglegesMent').disabled, true);
+      const db = k.irasok.length; nclick('#veglegesMent'); await Promise.resolve(); eq(k.irasok.length, db, 'változatlanul nincs írás');
+      nset('#megjegyzes', 'MÁSIK'); eq(q('veglegesMent').disabled, false);
+    });
+    test('a következő kérés bemenetében a végleges mondat és a „Mesélői javítások” megjegyzés szerepel; a profiljavaslatban is a megjegyzés', async () => {
+      const k = await nIndit({}, seed);
+      await kerdez(k, 'ELSŐ-KÉRDÉS'); nclick('#kuldGomb'); await kesz(k);
+      await mondtaKattint(k, 1);
+      nset('#vegleges', 'VÉGLEGES-MONDAT-X'); nset('#megjegyzes', 'MEGJEGYZÉS-Y'); nclick('#veglegesMent'); await until(() => k.tar[naploDokik(k)[0]].megjegyzes === 'MEGJEGYZÉS-Y');
+      nset('#kerdes', 'MÁSODIK-KÉRDÉS'); nclick('#kuldGomb'); await kesz(k);
+      const v = valaszHivas(k)[1].input;
+      has(v, 'VÉGLEGES-MONDAT-X'); hasNot(v, 'Elmondom, amit tudok.'); has(v, 'Mesélői javítások'); has(v, 'MEGJEGYZÉS-Y');
+      await mondtaKattint(k, 0);
+      const j = k.naplo.filter(x => x.tipus === 'json' && x.input.includes('Módosítható mezők')).at(-1).input;
+      has(j, 'Mesélői javítások'); has(j, 'MEGJEGYZÉS-Y');
+    });
+    test('a webes hívás bemenetében nincs végleges válasz és megjegyzés', async () => {
+      const k = await nIndit({}, k => { seed(k); k.tar['naplo/a'] = {...NAPLO_ELOZO, vegleges: 'RÉGI-VÉGLEGES', megjegyzes: 'RÉGI-MEGJEGYZÉS'}; });
+      await kerdez(k); forras('net'); nclick('#kuldGomb'); await kesz(k); nclick('#kuldGomb'); await kesz(k);
+      const web = hivasok(k, 'sample', n => n.opts.webSearch); eq(web.length, 1);
+      hasNot(web[0].input, 'RÉGI-VÉGLEGES'); hasNot(web[0].input, 'RÉGI-MEGJEGYZÉS'); hasNot(web[0].input, 'Mesélői javítások');
+      has(valaszHivas(k)[0].input, 'RÉGI-MEGJEGYZÉS');
+    });
+    test('a napló fülön a végleges válasz és a megjegyzés is látszik', async () => {
+      await nIndit({}, k => { seed(k); k.tar['naplo/a'] = {...NAPLO_ELOZO, vegleges: 'NAPLÓ-VÉGLEGES', megjegyzes: 'NAPLÓ-MEGJEGYZÉS'}; });
+      nset('#naploNpc', 'n1', 'change');
+      has(q('naploLista').textContent, 'NAPLÓ-VÉGLEGES'); has(q('naploLista').textContent, 'NAPLÓ-MEGJEGYZÉS');
+    });
+    test('XSS: <img onerror> a végleges válaszban és a megjegyzésben sem fut le (napló, mezők, következő kérés)', async () => {
+      NV.__xss = 0;
+      const k = await nIndit({}, k => { seed(k); k.tar['naplo/a'] = {...NAPLO_ELOZO, vegleges: XSS, megjegyzes: XSS}; });
+      nset('#naploNpc', 'n1', 'change'); await kerdez(k); nclick('#kuldGomb'); await kesz(k);
+      await mondtaKattint(k, 0);
+      nset('#vegleges', XSS); nset('#megjegyzes', XSS); nclick('#veglegesMent'); await until(() => k.irasok.some(x => x.startsWith('update naplo/')));
+      nclick('[data-ful="naplo"]'); nset('#naploNpc', 'n1', 'change');
+      eq(NV.__xss, 0); eq(nqa('img').length, 0); eq(nqa('[onerror]').length, 0); has(q('naploLista').textContent, XSS);
+    });
+    test('normNaplo: vegleges és megjegyzes hosszkorláttal, szövegként; kétszer futtatva ugyanaz', () => {
+      const n = L().normNaplo({vegleges: '  ' + hosszu(5000), megjegyzes: hosszu(5000), kerdes: 'k'});
+      eq([n.vegleges.length, n.megjegyzes.length], [L().KORLAT.mezo, L().KORLAT.mezo]); eq(L().normNaplo(n), n);
+      eq([L().normNaplo({vegleges: 5, megjegyzes: {}}).vegleges, L().normNaplo({megjegyzes: null}).megjegyzes], ['', '']);
+    });
+
+    // ---------- javítókör ----------
+    const kuldEsVar = async (k, sel) => { const db = valaszHivas(k).length; nclick(sel); await until(() => valaszHivas(k).length > db && !nS().fut && !nS().mentesFolyik, 4000, 'a kérdés lefutott'); };
+    const jsonJav = szam => input => input.includes('Módosítható mezők') ? {javaslatok: [{mezo: 'tud', uj: 'ÚJ-TUDÁS-' + (++szam.n), indok: 'i'}, {mezo: 'akar', uj: 'ÚJ-AKARÁS-' + szam.n, indok: 'i'}]} : {tema: 'x'};
+    const javDokik = k => Object.keys(k.tar).filter(x => x.startsWith('javaslat/'));
+    test('mentetlen piszkozat nem vész el: Újra kérdezem (✓ után is), új kérdés és NPC-váltás előtt automatikusan mentődik; a fülváltást túléli', async () => {
+      const k = await nIndit({}, k => { seed(k); k.tar['npc/n2'] = {...PROFIL, nev: 'Másik Kitalált', aliasok: []}; });
+      await kerdez(k); await kuldEsVar(k, '#kuldGomb'); const d1 = naploDokik(k)[0];
+      await mondtaKattint(k, 1); nset('#vegleges', 'PISZKOZAT-1'); nset('#megjegyzes', 'JEGYZET-1');
+      nclick('[data-ful="naplo"]'); nclick('[data-ful="kerdes"]'); eq([q('vegleges').value, q('megjegyzes').value], ['PISZKOZAT-1', 'JEGYZET-1']);
+      await kuldEsVar(k, '[data-act="ujra"]');
+      eq([k.tar[d1].vegleges, k.tar[d1].megjegyzes], ['PISZKOZAT-1', 'JEGYZET-1'], '✓ után, Újra kérdezem');
+      const d2 = naploDokik(k).find(x => x !== d1); ok(d2, 'új napló');
+      nset('#vegleges', 'PISZKOZAT-2'); nset('#kerdes', 'ÚJ-KÉRDÉS'); await kuldEsVar(k, '#kuldGomb');
+      eq(k.tar[d2].vegleges, 'PISZKOZAT-2', 'új kérdés'); const d3 = 'naplo/' + nS().naploId; ok(d3 !== d2 && d3 !== d1);
+      nset('#megjegyzes', 'JEGYZET-3'); nset('#npcValaszto', 'n2', 'change');
+      await until(() => k.tar[d3].megjegyzes === 'JEGYZET-3', 3000, 'NPC-váltás előtti mentés');
+      // ✓ nélküli Újra kérdezem: ugyanaz a dokumentum marad, a piszkozat benne van
+      nset('#npcValaszto', 'n1', 'change'); await kerdez(k, 'MÁS'); await kuldEsVar(k, '#kuldGomb'); const d4 = 'naplo/' + nS().naploId;
+      nset('#vegleges', 'PISZKOZAT-4'); await kuldEsVar(k, '[data-act="ujra"]');
+      eq(['naplo/' + nS().naploId, k.tar[d4].vegleges], [d4, 'PISZKOZAT-4']);
+    });
+    test('Mentés után a még teljesen függő profiljavaslat törlődik, és újat kér a mentett végleges válasszal és megjegyzéssel', async () => {
+      const szam = {n: 0}, k = await nIndit({}, k => { seed(k); k.elore.json = jsonJav(szam); });
+      await kerdez(k); await kuldEsVar(k, '#kuldGomb'); await mondtaKattint(k, 0);
+      const j1 = javDokik(k); eq(j1.length, 1);
+      nset('#megjegyzes', 'ÚJ-MEGJEGYZÉS-Q'); nset('#vegleges', 'ÚJ-VÉGLEGES-Q'); const db = hivasok(k, 'json').length; nclick('#veglegesMent');
+      await until(() => hivasok(k, 'json').length > db && !nS().fut && !nS().mentesFolyik, 3000, 'új javaslatkérés');
+      const bemenet = hivasok(k, 'json').at(-1).input; has(bemenet, 'ÚJ-MEGJEGYZÉS-Q'); has(bemenet, 'Mesélői javítások'); has(bemenet, 'ÚJ-VÉGLEGES-Q');
+      const j2 = javDokik(k); eq(j2.length, 1); ok(j2[0] !== j1[0], 'a régi függő javaslat törölve'); eq(k.tar[j2[0]].mezok.tud, 'ÚJ-TUDÁS-2');
+      ok(k.irasok.includes('delete ' + j1[0]));
+    });
+    test('ha az új javaslat kérése elbukik, a régi függő javaslat megmarad (dokumentum és képernyő)', async () => {
+      const szam = {n: 0}, k = await nIndit({}, k => { seed(k); k.elore.json = jsonJav(szam); });
+      await kerdez(k); await kuldEsVar(k, '#kuldGomb'); await mondtaKattint(k, 0);
+      const j1 = javDokik(k); eq(j1.length, 1); const db = hivasok(k, 'json').length;
+      k.elore.hiba = {code: 'upstream_error', message: 'm'};
+      nset('#megjegyzes', 'MEGJ-HIBA'); nclick('#veglegesMent');
+      await until(() => hivasok(k, 'json').length > db && !nS().fut && !nS().mentesFolyik, 3000, 'új kérés bukott');
+      eq(javDokik(k), j1); ok(!k.irasok.includes('delete ' + j1[0]), 'nincs törlés'); eq(nS().javaslat.filter(j => j.allapot === 'var').length, 1);
+    });
+    test('futás közben (profiljavaslat készül) a végleges Mentés gombja tiltott és nem ment', async () => {
+      const szam = {n: 0}, k = await nIndit({}, k => { seed(k); k.elore.json = jsonJav(szam); });
+      await kerdez(k); await kuldEsVar(k, '#kuldGomb');
+      k.elore.lassu = true; nclick('[data-act="mondta"][data-i="0"]');
+      await until(() => nS().fut && hivasok(k, 'json').length > 0, 3000, 'javaslat fut');
+      nset('#megjegyzes', 'KÖZBEN'); eq(q('veglegesMent').disabled, true);
+      const naploIras = () => k.irasok.filter(x => x.startsWith('update naplo/')).length, db = naploIras();
+      q('veglegesMent').disabled = false; nclick('#veglegesMent'); await Promise.resolve(); eq(naploIras(), db, 'futás közben nincs mentés (a kezelő is véd)');
+      nclick('#megallGomb'); await until(() => !nS().fut, 3000, 'vége'); eq(q('veglegesMent').disabled, false);
+    });
+    test('részben elfogadott vagy elvetett javaslatnál a Mentés nem kér újat és nem töröl', async () => {
+      const szam = {n: 0}, k = await nIndit({}, k => { seed(k); k.elore.json = jsonJav(szam); });
+      await kerdez(k); await kuldEsVar(k, '#kuldGomb'); await mondtaKattint(k, 0);
+      const j1 = javDokik(k)[0]; nclick('[data-act="javElvet"][data-mezo="akar"]'); await until(() => Object.keys(k.tar[j1].mezok).length === 1, 3000, 'részleges lezárás');
+      eq(k.tar[j1].mezoDb, 2); const db = hivasok(k, 'json').length;
+      nset('#megjegyzes', 'MEGJEGYZÉS-R'); nclick('#veglegesMent'); await until(() => q('veglegesMent').disabled && !nS().mentesFolyik, 3000, 'mentés');
+      eq(hivasok(k, 'json').length, db); eq(javDokik(k), [j1]); eq(k.tar[naploDokik(k)[0]].megjegyzes, 'MEGJEGYZÉS-R');
+    });
+    test('sikertelen mentés: a memória nem változik, a gomb aktív marad, magyar hibaüzenet, nincs „mentve” szöveg', async () => {
+      const k = await nIndit({}, seed);
+      await kerdez(k); await kuldEsVar(k, '#kuldGomb');
+      k.elore.dbHiba = (mi, ut) => mi === 'update' && ut.startsWith('naplo/') ? {code: 'quota_exceeded'} : null;
+      nset('#megjegyzes', 'NEM-MENTŐDIK'); nclick('#veglegesMent'); await until(() => !q('hibaSor').hidden && !nS().mentesFolyik, 3000, 'hiba');
+      eq(q('veglegesMent').disabled, false); has(q('hibaSor').textContent, 'Betelt'); hasNot(q('allapotUzenet').textContent, 'mentve');
+      eq([nS().naplo.find(n => n.id === nS().naploId).megjegyzes, k.tar[naploDokik(k)[0]].megjegyzes], ['', '']);
+      k.elore.dbHiba = null; nclick('#veglegesMent'); await until(() => q('veglegesMent').disabled, 3000, 'második próba');
+      eq(k.tar[naploDokik(k)[0]].megjegyzes, 'NEM-MENTŐDIK');
+    });
+    test('XSS: <img onerror> az új NPC nevében az ablakban, a „Erre gondoltál” gombon és a datalistben sem fut le', async () => {
+      NV.__xss = 0;
+      const k = await nIndit({}, k => { seed(k, {nev: XSS, aliasok: [XSS + '2']}); });
+      nevBe(XSS + 'x'); nclick('#kuldGomb');
+      eq(ablak().hidden, false); has(q('ujNpcSzoveg').textContent, XSS); has(q('ujNpcHasonlo').textContent, XSS);
+      eq(nqa('#npcNevek option').map(o => o.value), [XSS, XSS + '2']);
+      eq(NV.__xss, 0); eq(nqa('img').length, 0); eq(nqa('[onerror]').length, 0);
+    });
+    test('dupla kattintás a „Létrehozás és kérdés” gombon: csak egy npc/* írás és egy kérdés', async () => {
+      const k = await nIndit({}, seed);
+      nevBe('Kitalált Kobold'); nclick('#kuldGomb'); const g = nq('[data-act="ujNpcLetrehoz"]'); nclick(g); nclick(g);
+      await until(() => valaszHivas(k).length >= 1 && !nS().fut, 3000, 'kérdés'); await until(() => k.irasok.length >= 2);
+      eq(k.irasok.filter(x => x.startsWith('set npc/')).length, 1); eq(valaszHivas(k).length, 1); eq(npcDokik(k).length, 2);
+    });
+    test('új név + üres kérdés: nem jön létre NPC, nincs ablak; belső dupla szóköz nem számít; a „Próba  Bölcs” nem kér ablakot', async () => {
+      const k = await nIndit({}, seed);
+      nevBe('Kitalált Kobold', ''); nclick('#kuldGomb');
+      eq(ablak().hidden, true); has(q('hibaSor').textContent, 'kérdést'); eq(k.irasok, []);
+      nevBe('Próba  Bölcs'); nclick('#kuldGomb'); eq(ablak().hidden, true); await until(() => valaszHivas(k).length === 1 && !nS().fut, 3000, 'kérdés');
+    });
+    test('ha az új NPC mentése elbukik, a profil nem marad meg és a kérdés nem fut', async () => {
+      const k = await nIndit({}, k => { seed(k); k.elore.dbHiba = (mi, ut) => mi === 'set' && ut.startsWith('npc/') ? {code: 'quota_exceeded'} : null; });
+      nevBe('Kitalált Kobold'); nclick('#kuldGomb'); nclick('[data-act="ujNpcLetrehoz"]');
+      await until(() => !q('hibaSor').hidden, 3000, 'hiba'); has(q('hibaSor').textContent, 'Betelt');
+      eq(npcDokik(k), ['npc/n1']); eq(nqa('#npcValaszto option').map(o => o.textContent), ['— válassz NPC-t —', 'Próba Bölcs']);
+      eq([valaszHivas(k).length, nS().npcId, q('npcKereso').value], [0, '', 'Kitalált Kobold']);
+    });
+    test('Újra kérdezem: ha a névmező már nem az aktuális NPC-re oldódik fel, új küldésként fut (ablak / másik NPC)', async () => {
+      const k = await nIndit({}, k => { seed(k); k.tar['npc/n2'] = {...PROFIL, nev: 'Másik Kitalált', aliasok: []}; });
+      await kerdez(k); await kuldEsVar(k, '#kuldGomb'); const db = valaszHivas(k).length;
+      nset('#npcKereso', 'Kitalált Kobold'); nclick('[data-act="ujra"]');
+      eq(ablak().hidden, false); eq(valaszHivas(k).length, db); eq(k.irasok.filter(x => x.startsWith('set npc/')), []);
+      nset('#npcKereso', 'Másik Kitalált'); await kuldEsVar(k, '[data-act="ujra"]');
+      eq(nS().npcId, 'n2'); has(valaszHivas(k).at(-1).input, 'Másik Kitalált'); eq(naploDokik(k).length, 2);
+      eq(naploDokik(k).map(x => k.tar[x].npcId).sort(), ['n1', 'n2']);
+    });
+    test('normJavaslat: az eredeti mezőszám (mezoDb) megmarad, nem lehet kisebb a mostaninál; kétszer futtatva ugyanaz', () => {
+      eq(L().normJavaslat({mezok: {tud: 'x', akar: 'y'}}).mezoDb, 2); eq(L().normJavaslat({mezok: {tud: 'x'}, mezoDb: 3}).mezoDb, 3);
+      eq(L().normJavaslat({mezok: {tud: 'x', akar: 'y'}, mezoDb: 1}).mezoDb, 2); eq(L().normJavaslat({mezok: {}, mezoDb: 'x'}).mezoDb, 0);
+      const j = L().normJavaslat({mezok: {tud: 'x'}, mezoDb: 2}); eq(L().normJavaslat(j), j);
+    });
+    test('nevEgyezes: a belső szóközök összehúzódnak (az ékezet nem); hasonloNpc: a közös címszó nem tesz hasonlóvá', () => {
+      const lista = [{id: 'a', nev: 'Próba Bölcs', aliasok: []}, {id: 'b', nev: 'Lord Másik', aliasok: []}, {id: 'c', nev: 'Kapitány Vas', aliasok: []}];
+      eq([L().nevEgyezes('Próba   Bölcs', lista).id, L().nevEgyezes('Proba Bölcs', lista)], ['a', null]);
+      eq([L().hasonloNpc('Lord Kitalált', lista), L().hasonloNpc('Kapitány Réz', lista)], [null, null]);
+      eq(L().hasonloNpc('Lord Másik', lista).id, 'b'); eq(L().hasonloNpc('Másik', lista).id, 'b');
     });
 
   });

@@ -50,6 +50,8 @@ textarea{resize:vertical}
 .lista li:last-child{border-bottom:0}
 .napl{border-left:3px solid var(--szeg);padding:4px 10px;margin-bottom:10px}
 .napl .mondta{background:var(--kiemel);border-left:3px solid var(--jo);padding:4px 8px;margin:4px 0}
+.ablak{border-color:var(--arany)}
+.napl .vegleges{background:var(--panel2);border-left:3px solid var(--arany);padding:4px 8px;margin:4px 0}
 a{color:var(--arany)}
 @media (max-width:520px){body{padding:8px}.fulek button{flex:1 1 45%}}
 </style>
@@ -76,8 +78,9 @@ a{color:var(--arany)}
       <div class="panel">
         <div class="racs">
           <div>
-            <label class="mezo"><span>NPC keresése</span><input type="search" id="npcKereso" placeholder="név vagy alias"></label>
-            <label class="mezo"><span>Kit kérdeznek?</span><select id="npcValaszto"></select></label>
+            <label class="mezo"><span>Kit kérdeznek? (írd be a nevét; új név esetén létrehozható)</span><input type="search" id="npcKereso" list="npcNevek" placeholder="név vagy alias" autocomplete="off"></label>
+            <datalist id="npcNevek"></datalist>
+            <label class="mezo"><span>Vagy válassz a listából</span><select id="npcValaszto"></select></label>
           </div>
           <label class="mezo"><span>Ki kérdezi? (nem kötelező)</span><input type="text" id="kerdezo" maxlength="200"></label>
         </div>
@@ -132,9 +135,23 @@ a{color:var(--arany)}
         <button type="button" id="megallGomb" data-act="megall" hidden>⏹ Megállítás</button>
       </div>
     </div>
+    <div id="ujNpcAblak" class="panel ablak" role="alertdialog" aria-labelledby="ujNpcSzoveg" hidden>
+      <p id="ujNpcSzoveg"></p>
+      <div class="gombsor">
+        <button type="button" class="fo" id="ujNpcHasonlo" data-act="ujNpcHasonlo" hidden></button>
+        <button type="button" class="fo" data-act="ujNpcLetrehoz">Létrehozás és kérdés</button>
+        <button type="button" data-act="ujNpcMegse">Mégse</button>
+      </div>
+    </div>
     <p id="valaszTiltva" class="hiba" hidden></p>
     <p id="allapotUzenet" class="halk" aria-live="polite"></p>
     <div id="eredmeny"></div>
+    <div id="veglegesPanel" class="panel" hidden>
+      <h2>✍ Végleges válasz</h2>
+      <label class="mezo"><span>Végleges válasz (amit az NPC ténylegesen mondott)</span><textarea id="vegleges" rows="3" maxlength="4000"></textarea></label>
+      <label class="mezo"><span>Megjegyzés (pl. mi volt hibás a generált válaszban, miért finomítottad a stílust)</span><textarea id="megjegyzes" rows="2" maxlength="4000"></textarea></label>
+      <div class="gombsor"><button type="button" class="fo" id="veglegesMent" data-act="veglegesMent">Mentés</button></div>
+    </div>
     <div id="eredmenyGombok" class="gombsor" hidden>
       <button type="button" data-act="ujra">↻ Újra kérdezem</button>
     </div>

@@ -22,6 +22,9 @@ Játék közben a játékosok olyan NPC-t kérdeznek, aki többet tud, mint a DM
 
 10. **Helyi jegyzetek: mappaválasztás** (a felhasználó döntése, 2026-12-20): a 📁 gombbal munkamenetenként egyszer kiválasztott Obsidian-mappa (`webkitdirectory`), a fájlok csak memóriában; „↻ Jegyzetek újraolvasása” gomb; az almappák beállítását az app megjegyzi. **Elvetve:** a desktop app teljes fájlhozzáférése (`full-access`), mert a platformon azzal a webkeresés nem működik, és programfuttatási jogot is ad; a Claude Code projekt (`files`) bizonytalan és bonyolultabb közzétételt kívánna. A 0. lépés próbája ezzel tárgytalan.
 
+11. **Új NPC a kérdésből** (a felhasználó kérése és döntése, 2026-12-20): a kérdés NPC-mezője szabadon írható (a meglévők felajánlásával); ismeretlen névnél küldéskor oldalon belüli ablak: „Még nincs ilyen NPC: X. Létrehozzam?”, hasonló meglévő névnél „Erre gondoltál?” ajánlattal; „Létrehozás és kérdés” / „Mégse”, más hibaüzenet nincs. Az új profil csak a nevet kapja (kapcsolat: semleges).
+12. **Végleges válasz és megjegyzés** (a felhasználó kérése és döntése, 2026-12-20): a kártyák alatt „Végleges válasz” és „Megjegyzés” mező a naplóbejegyzésben (`vegleges`, `megjegyzes`); a „✓ Ezt mondta” előtölti a véglegest. A kontextusban az NPC korábbi mondata a végleges válasz (ha van), és az NPC utolsó néhány megjegyzése „mesélői javítások” címmel bekerül a kérdés- és a profiljavaslat-hívásba is.
+
 ## Architektúra
 - `npc-valasz/index.html` – váz és stílus. Claude nélkül (pl. a GitHub Pages-en) csak egy tájékoztató: „Ez a Claude desktop appban működik.”
 - `npc-valasz/logika.js` – tiszta logika, **DOM és `claude` nélkül**: tisztítók, séma, kontextus, kérés-összeállítás, válasz-ellenőrzés, jegyzetszűrés.
@@ -31,8 +34,8 @@ Játék közben a játékosok olyan NPC-t kérdeznek, aki többet tud, mint a DM
 
 ## Az adattár (`db`)
 - `npc/{id}` – `nev`, `aliasok[]`, `szerep`, `tud`, `akar`, `szemelyiseg`, `beszedstilus`, `titkok`, `dmJegyzet`, `kapcsolat: {csapat: ellenseges|gyanakvo|semleges|baratsagos|szovetseges, szoveg, jatekosok: [{nev, viszony, szoveg}]}`, `alapMennyit`, `letrehozva`, `modositva`. Korlát: szövegmezőnként 4000, a `dmJegyzet` 8000 karakter.
-- `naplo/{id}` – bejegyzésenként külön dokumentum: `npcId`, `ido`, `kerdes`, `kerdezo`, `beallitas: {mennyit, kapcsolat, gyors, forras, netesTema}`, `valaszok[3–4]: {cim, mondat, dmJegyzet, forras}`, `kimondott` (sorszám vagy `null`), `sajatSzoveg`, `jegyzetForrasok` (csak fájlnevek), `webForrasok` (cím + https URL).
-- `javaslat/{id}` – `npcId`, `naploId`, `mezok: {mező: új szöveg}`, `allapot: var|elfogadva|elvetve`.
+- `naplo/{id}` – bejegyzésenként külön dokumentum: `npcId`, `ido`, `kerdes`, `kerdezo`, `beallitas: {mennyit, kapcsolat, gyors, forras, netesTema}`, `valaszok[3–4]: {cim, mondat, dmJegyzet, forras}`, `kimondott` (sorszám vagy `null`), `sajatSzoveg`, `vegleges` (a ténylegesen elmondott válasz), `megjegyzes` (a mesélő javítása, stílusmegjegyzése), `jegyzetForrasok` (csak fájlnevek), `webForrasok` (cím + https URL).
+- `javaslat/{id}` – `npcId`, `naploId`, `mezok: {mező: új szöveg}`, `allapot: var|elfogadva|elvetve`, `elfogadott` (volt-e elfogadott mező), `mezoDb` (az eredeti mezőszám: ebből látszik, hogy a javaslat még teljesen függőben van-e; régi dokumentumnál a mostani mezőszám).
 - `beallitas/alap` – a jegyzetelérés módja (projekt-azonosító vagy MCP-név), a kiválasztott mappák, a kapcsolók, a „⚡ Gyors” alapállása. Titok nincs benne.
 - Minden csak a tulajdonosé. Betöltéskor nincs írás (kezdő adat sem), 10 mp-es időkorlát a betöltésre.
 

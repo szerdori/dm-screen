@@ -134,7 +134,8 @@ const ujAllapot = (opt = {}) => ({
   limit: null, sampleTiltva: '', limitKert: false, dbKezdve: false, desktopKezdve: false, desktop: '',
   npcId: '', szerkId: null, szerk: null, szerkFigyelem: {}, torles: '', futId: 0, fut: false, ac: null, irasSor: {},
   hiba: '', uzenet: '', kartyak: [], megszakadt: false, naploId: '', temaAllapot: '', webTema: null, webOsszefoglalo: '', webForrasok: [],
-  fajlok: [], fajlSzoveg: new Map(), kezi: [], kivett: new Set(), jegyzetek: [], jegyzetToken: 0
+  fajlok: [], fajlSzoveg: new Map(), kezi: [], kivett: new Set(), jegyzetek: [], jegyzetToken: 0,
+  ujNpc: null, veg: {id: '', v: '', m: '', elotolt: ''}, mentesFolyik: false
 });
 
 const $e = id => document.getElementById(id);
@@ -285,11 +286,13 @@ function urlapOlvas() {
 }
 
 function rajzolUrlap() {
-  const kereso = $e('npcKereso').value.trim().toLowerCase();
   const sel = $e('npcValaszto'), regi = S.npcId;
-  const jo = S.npc.filter(n => !kereso || n.id === regi || [n.nev, ...n.aliasok].some(x => x.toLowerCase().includes(kereso)));
+  const jo = S.npc; // a névmező nem szűri a listát: a datalist ajánl, a lista mindig teljes
   sel.replaceChildren(h('option', {value: '', text: S.npc.length ? '— válassz NPC-t —' : '(még nincs NPC – hozz létre egyet az NPC-k fülön)'}), ...jo.map(n => h('option', {value: n.id, text: n.nev})));
   sel.value = regi;
+  const nevek = []; for (const n of S.npc) for (const x of [n.nev, ...n.aliasok]) if (x && !nevek.includes(x)) nevek.push(x);
+  $e('npcNevek').replaceChildren(...nevek.map(x => h('option', {value: x})));
+  rajzolUjNpc();
   $e('mennyitCimke').textContent = MENNYIT_CIM[L.MENNYIT[+$e('mennyit').value]] || '';
   const web = webVan();
   for (const id of ['forras-net', 'forras-mindketto']) $e(id).disabled = !web;
@@ -307,6 +310,17 @@ function rajzolUrlap() {
   $e('megallGomb').hidden = !S.fut;
   $e('allapotUzenet').textContent = S.uzenet;
   rajzolTemaFigyelem();
+}
+
+// az ismeretlen NPC-név ablaka (oldalon belül: a confirm() ebben a nézetben nem működik)
+function rajzolUjNpc() {
+  const c = $e('ujNpcAblak'), j = S.ujNpc;
+  c.hidden = !j;
+  if (!j) return;
+  $e('ujNpcSzoveg').replaceChildren('Még nincs ilyen NPC: ', h('em', {text: j.nev}), '. Létrehozzam?');
+  const hasonlo = S.npc.find(n => n.id === j.hasonlo), g = $e('ujNpcHasonlo');
+  g.hidden = !hasonlo;
+  g.textContent = hasonlo ? 'Erre gondoltál: ' + hasonlo.nev + '?' : '';
 }
 
 function rajzolTemaFigyelem() {
@@ -335,7 +349,51 @@ function rajzolEredmeny() {
   const w = n ? n.webForrasok : S.webForrasok;
   $e('webForrasok').replaceChildren(...(S.kartyak.length ? w : []).map(f => h('li', {}, '🌐 ', h('a', {href: f.url, target: '_blank', rel: 'noopener noreferrer', text: f.cim || f.url}))));
   rajzolUrlapGombok();
+  rajzolVegleges();
 }
+
+function vegBetolt(n) { if (S.veg.id !== n.id) S.veg = {id: n.id, v: n.vegleges, m: n.megjegyzes, elotolt: ''}; }
+function vegValtozott(n) { const d = L.normNaplo({vegleges: S.veg.v, megjegyzes: S.veg.m}); return d.vegleges !== n.vegleges || d.megjegyzes !== n.megjegyzes; }
+// a Végleges válasz / Megjegyzés mezők: a piszkozat az állapotban van, a beírt szöveget a rajzolás nem írja felül
+function rajzolVegleges() {
+  const n = aktNaplo(), c = $e('veglegesPanel');
+  c.hidden = !n || !S.kartyak.length;
+  if (!n) return;
+  vegBetolt(n);
+  if ($e('vegleges').value !== S.veg.v) $e('vegleges').value = S.veg.v;
+  if ($e('megjegyzes').value !== S.veg.m) $e('megjegyzes').value = S.veg.m;
+  $e('veglegesMent').disabled = S.fut || !vegValtozott(n);
+}
+// A végleges válasz és a megjegyzés mentése. A memória csak sikeres írás után változik (hibánál a gomb aktív marad,
+// az irj magyar hibaüzenetet ír). Siker: true.
+async function veglegesMentes(n, javaslatIs = true) {
+  if (!Kapu.db) { hibaMutat('Az adattár nélkül nem menthető.'); return false; }
+  const sajat = S, d = L.normNaplo({vegleges: S.veg.v, megjegyzes: S.veg.m});
+  if (d.vegleges === n.vegleges && d.megjegyzes === n.megjegyzes) return true;
+  const ok = await irj('naplo/' + n.id, () => Kapu.db.doc('naplo/' + n.id).update({vegleges: d.vegleges, megjegyzes: d.megjegyzes}));
+  if (S !== sajat || !ok) return false;
+  n.vegleges = d.vegleges; n.megjegyzes = d.megjegyzes;
+  S.hiba = ''; S.uzenet = 'A végleges válasz és a megjegyzés mentve.'; rajzol();
+  if (javaslatIs) await javaslatUjra(n);
+  return true;
+}
+
+// Ha az adott bejegyzés profiljavaslata még teljesen függőben van (egy mezőjét sem fogadták el vagy vetették el),
+// a régit törli, és újat kér a mentett véglegessel és megjegyzéssel.
+async function javaslatUjra(n) {
+  const mind = S.javaslat.filter(j => j.naploId === n.id);
+  if (!mind.length || mind.some(j => j.allapot !== 'var' || j.elfogadott || Object.keys(j.mezok).length !== j.mezoDb)) return;
+  if ((S.fut && !S.mentesFolyik) || !Kapu.sample || S.sampleTiltva) return;
+  const sajat = S;
+  S.javaslat = S.javaslat.filter(j => j.naploId !== n.id);
+  rajzolJavaslatok();
+  await javaslatKeszit(n);
+  if (S !== sajat) return;
+  // a régi javaslat csak akkor törlődik, ha az új megérkezett; különben (hiba, megszakítás, „nincs változás”) marad
+  if (S.javaslat.some(j => j.naploId === n.id)) { for (const j of mind) irj('javaslat/' + j.id, () => Kapu.db.doc('javaslat/' + j.id).delete()); }
+  else { S.javaslat.push(...mind); rajzolJavaslatok(); }
+}
+
 function rajzolUrlapGombok() { $e('allapotUzenet').textContent = S.uzenet; $e('kuldGomb').hidden = S.fut; $e('megallGomb').hidden = !S.fut; }
 
 function rajzolJavaslatok() {
@@ -395,6 +453,8 @@ function rajzolNaplo() {
       h('div', {class: 'halk', text: new Date(n.ido).toLocaleString('hu-HU') + (n.kerdezo ? ' · ' + n.kerdezo : '') + ' · ' + (FORRAS_CIM[n.beallitas.forras] || '') + (n.beallitas.gyors ? ' · ⚡' : '')}),
       h('div', {}, h('strong', {text: 'Kérdés: '}), n.kerdes),
       mondat ? h('div', {class: 'mondta', text: '✓ ' + mondat}) : h('div', {class: 'halk', text: '(nem választottak ki választ)'}),
+      n.vegleges ? h('div', {class: 'vegleges', text: 'Végleges válasz: ' + n.vegleges}) : null,
+      n.megjegyzes ? h('div', {class: 'halk', text: 'Megjegyzés: ' + n.megjegyzes}) : null,
       n.valaszok.length ? h('details', {}, h('summary', {text: 'A többi javaslat'}), ...n.valaszok.map(v => h('p', {}, h('strong', {text: v.cim + ': '}), v.mondat))) : null,
       n.webForrasok.length ? h('div', {class: 'halk'}, '🌐 ', ...n.webForrasok.flatMap(f => [h('a', {href: f.url, target: '_blank', rel: 'noopener noreferrer', text: f.cim || f.url}), ' '])) : null));
   }
@@ -560,9 +620,33 @@ async function temaJavasol(u) {
   if (S === sajat) futVege();
 }
 
+// A beírt NPC-név feloldása küldéskor: meglévő név / alias → az az NPC lesz a kiválasztott (a csúszkák maradnak).
+// Ismeretlen névnél megnyitja az ablakot, és igazat ad (a küldés megáll); üres névnél a mostani választás marad.
+function npcFeloldas() {
+  const nev = $e('npcKereso').value.trim();
+  if (!nev) return false;
+  const m = L.nevEgyezes(nev, S.npc);
+  if (m) { npcValasztva(m.id, true); return false; }
+  const hasonlo = L.hasonloNpc(nev, S.npc);
+  S.ujNpc = {nev: nev.slice(0, 200), hasonlo: hasonlo ? hasonlo.id : ''}; S.hiba = '';
+  rajzol();
+  return true;
+}
+
 async function kuld(ujra) {
-  if (S.fut || !Kapu.sample || S.sampleTiltva) return;
-  const sajat = S, u = urlapOlvas(), p = aktNpc();
+  if (S.fut || S.mentesFolyik || !Kapu.sample || S.sampleTiltva) return;
+  const sajat = S, nev = $e('npcKereso').value.trim();
+  if (ujra && nev) { const m = L.nevEgyezes(nev, S.npc); if (!m || m.id !== S.npcId) ujra = false; } // más NPC-re oldódik fel: új küldésként fut
+  if (!ujra && nev && !$e('kerdes').value.trim()) return hibaMutat('Írd be a kérdést.'); // ismeretlen névnél se jöjjön létre NPC kérdés nélkül
+  const n0 = aktNaplo();
+  if (n0 && S.veg.id === n0.id && vegValtozott(n0)) { // a mentetlen végleges válasz / megjegyzés előbb mentődik
+    futKezd('A végleges válasz mentése…'); S.mentesFolyik = true; let mentve = false;
+    try { mentve = await veglegesMentes(n0); } finally { if (S === sajat) { S.mentesFolyik = false; S.fut = false; } }
+    if (S !== sajat) return;
+    if (!mentve) return rajzol();
+  }
+  if (!ujra && npcFeloldas()) return; // ismeretlen név: az ablak dönt
+  const u = urlapOlvas(), p = aktNpc();
   if (!p) return hibaMutat('Válassz NPC-t.');
   if (!u.kerdes) return hibaMutat('Írd be a kérdést.');
   const net = u.forras !== 'jegyzet';
@@ -618,7 +702,7 @@ async function naploMent(p, u, tema, webForrasok, valasztott, ujraId) {
   utolsoIdo = Math.max(Date.now(), utolsoIdo + 1);
   const bej = L.normNaplo({npcId: p.id, ido: regi ? regi.ido : utolsoIdo, kerdes: u.kerdes, kerdezo: u.kerdezo,
     beallitas: {mennyit: u.mennyit, kapcsolat: u.kapcsolat, gyors: u.gyors, forras: u.forras, netesTema: u.forras === 'jegyzet' ? '' : tema || S.webTema || ''},
-    valaszok: S.kartyak, kimondott: null, jegyzetForrasok: valasztott.map(r => L.nevFajl(r.fajl)), webForrasok: u.forras === 'jegyzet' ? [] : webForrasok});
+    valaszok: S.kartyak, kimondott: null, vegleges: regi ? regi.vegleges : '', megjegyzes: regi ? regi.megjegyzes : '', jegyzetForrasok: valasztott.map(r => L.nevFajl(r.fajl)), webForrasok: u.forras === 'jegyzet' ? [] : webForrasok});
   const i = S.naplo.findIndex(n => n.id === id);
   if (i >= 0) S.naplo[i] = {id, ...bej}; else S.naplo.push({id, ...bej});
   S.naploId = id;
@@ -632,6 +716,9 @@ async function mondta(i) {
   const sz = kartyaSzoveg(i).trim();
   const regiKi = n.kimondott, regiSz = n.sajatSzoveg;
   n.kimondott = i; n.sajatSzoveg = sz && sz !== k.mondat ? sz.slice(0, L.KORLAT.mezo) : '';
+  vegBetolt(n);
+  // a végleges mezőt előtölti, de a DM saját szövegét nem írja felül (csak az üreset vagy a korábbi előtöltést)
+  if (sz && (S.veg.v === '' || S.veg.v === S.veg.elotolt)) { S.veg.v = sz.slice(0, L.KORLAT.mezo); S.veg.elotolt = S.veg.v; }
   rajzolEredmeny();
   if (regiKi !== i || regiSz !== n.sajatSzoveg) await irj('naplo/' + n.id, () => Kapu.db.doc('naplo/' + n.id).update({kimondott: i, sajatSzoveg: n.sajatSzoveg}));
   if (S !== sajat) return;
@@ -643,7 +730,7 @@ async function javaslatKeszit(n) {
   if (!p || !Kapu.sample || S.sampleTiltva || S.javaslat.some(j => j.naploId === n.id)) return;
   futKezd('Profiljavaslat készül…');
   try {
-    const r = await Kapu.sample.json(L.profilJavaslatUzenet(p, n), {...L.kerdesBeallitas({gyors: n.beallitas.gyors}), signal: ujSignal()});
+    const r = await Kapu.sample.json(L.profilJavaslatUzenet(p, n, S.naplo.filter(x => x.npcId === p.id)), {...L.kerdesBeallitas({gyors: n.beallitas.gyors}), signal: ujSignal()});
     if (S !== sajat) return;
     const e = L.javaslatEllenorzes(r);
     if (!e.ok) { hibaMutat(e.hiba); return futVege(); }
@@ -674,6 +761,39 @@ const AKCIOK = {
   kuld() { return kuld(false); },
   ujra() { return kuld(true); },
   megall() { if (S.ac) S.ac.abort(); },
+  async ujNpcLetrehoz() {
+    const j = S.ujNpc;
+    if (!j || S.fut) return;
+    const sajat = S, id = ujId(), p = L.normProfil({nev: j.nev, letrehozva: Date.now(), modositva: Date.now()});
+    S.ujNpc = null;
+    if (!p.nev) return rajzol();
+    S.npc.push({id, ...p}); S.npc.sort((a, c) => a.nev.localeCompare(c.nev, 'hu'));
+    npcValasztva(id, true);
+    const ok = await irj('npc/' + id, () => Kapu.db.doc('npc/' + id).set(p));
+    if (S !== sajat) return;
+    if (!ok && Kapu.db) { // nem mentődött: a profil nem marad meg, és a kérdés sem fut
+      S.npc = S.npc.filter(x => x.id !== id);
+      const hiba = S.hiba; // az npcValasztva törölné a mentési hibát
+      if (S.npcId === id) { npcValasztva(''); $e('npcKereso').value = p.nev; }
+      S.hiba = hiba; return rajzol();
+    }
+    return kuld(false);
+  },
+  ujNpcHasonlo() {
+    const j = S.ujNpc, n = j && S.npc.find(x => x.id === j.hasonlo);
+    if (!n) return;
+    S.ujNpc = null; npcValasztva(n.id, true);
+    return kuld(false);
+  },
+  ujNpcMegse() { S.ujNpc = null; rajzolUjNpc(); },
+  async veglegesMent() {
+    const n = aktNaplo();
+    if (!n || S.fut || S.mentesFolyik || !vegValtozott(n)) return; // futás közben (pl. profiljavaslat) nem ment: utána mentve a javaslat újra készül
+    const sajat = S;
+    S.mentesFolyik = true;
+    try { await veglegesMentes(n); } finally { if (S === sajat) S.mentesFolyik = false; }
+    if (S === sajat) rajzol();
+  },
   mondta(a) { return mondta(+a.dataset.i); },
   masol(a) {
     const sz = kartyaSzoveg(+a.dataset.i);
@@ -767,11 +887,17 @@ const AKCIOK = {
   megnyit() { return Promise.resolve().then(() => Kapu.desktop.install.open()).catch(() => hibaMutat('A megnyitás nem sikerült.')); }
 };
 
-function npcValasztva(id) {
-  if (id === S.npcId) return;
+// megtart: a csúszkák és a kapcsolat a DM beállításán maradnak (nem a profil alapértékére állnak)
+function npcValasztva(id, megtart) {
+  const uj = S.npc.find(n => n.id === id) || null;
+  $e('npcKereso').value = uj ? uj.nev : '';
+  S.ujNpc = null;
+  if (id === S.npcId) return rajzolUrlap();
+  const n0 = aktNaplo(); // a mentetlen végleges válasz / megjegyzés ne vesszen el a váltáskor
+  if (n0 && S.veg.id === n0.id && vegValtozott(n0)) veglegesMentes(n0, false); // háttérmentés: a régi NPC javaslatát nem kéri újra
   S.npcId = id;
   const p = aktNpc();
-  if (p) { $e('mennyit').value = Math.max(0, L.MENNYIT.indexOf(p.alapMennyit)); $e('kapcsolat').value = p.kapcsolat.csapat; }
+  if (p && !megtart) { $e('mennyit').value = Math.max(0, L.MENNYIT.indexOf(p.alapMennyit)); $e('kapcsolat').value = p.kapcsolat.csapat; }
   S.kartyak = []; S.naploId = ''; S.megszakadt = false; S.temaAllapot = ''; S.webTema = null; S.webOsszefoglalo = ''; S.webForrasok = []; S.uzenet = ''; S.hiba = '';
   S.kivett = new Set();
   rajzol(); jegyzetFrissit();
@@ -788,7 +914,8 @@ function npcValaszEsemenyek() {
   document.addEventListener('input', e => {
     if (!S) return;
     const t = e.target;
-    if (t.id === 'npcKereso') rajzolUrlap();
+    if (t.id === 'npcKereso') { S.ujNpc = null; rajzolUrlap(); }
+    else if (t.id === 'vegleges' || t.id === 'megjegyzes') { S.veg[t.id === 'vegleges' ? 'v' : 'm'] = t.value; rajzolVegleges(); }
     else if (t.id === 'mennyit') $e('mennyitCimke').textContent = MENNYIT_CIM[L.MENNYIT[+t.value]] || '';
     else if (t.id === 'tema' || t.id === 'kerdezo') rajzolTemaFigyelem();
     else if (t.classList && t.classList.contains('kartya-szoveg')) { const k = S.kartyak[+t.dataset.i]; if (k) k.sajat = t.value; }
@@ -798,6 +925,7 @@ function npcValaszEsemenyek() {
     if (!S) return;
     const t = e.target;
     if (t.id === 'npcValaszto' || t.id === 'naploNpc') npcValasztva(t.value);
+    else if (t.id === 'npcKereso') { const m = L.nevEgyezes(t.value, S.npc); if (m) npcValasztva(m.id); }
     else if (t.name === 'forras') { S.temaAllapot = ''; rajzol(); jegyzetFrissit(); }
     else if (t.id === 'mappaInput') fajlokBetolt([...t.files]);
     else if (t.id === 'mdInput') { mdFeltoltes([...t.files]); t.value = ''; }

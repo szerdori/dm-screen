@@ -3,7 +3,7 @@
 // A mappanevek a beállításokból jönnek (az artifact ⚙ Beállításai), a kódban nincs mappanév vagy útvonal.
 'use strict';
 
-const KORLAT = {kimondott: 8, friss: 2, jegyzet: 10000, jatekos: 1500, web: 2000, mezo: 4000, dmJegyzet: 8000, idezet: 300};
+const KORLAT = {kimondott: 8, friss: 2, jegyzet: 10000, jatekos: 1500, web: 2000, mezo: 4000, dmJegyzet: 8000, idezet: 300, javitas: 5};
 const KAPCSOLATOK = ['ellenseges', 'gyanakvo', 'semleges', 'baratsagos', 'szovetseges'];
 const MENNYIT = ['semmit', 'keveset', 'amennyit', 'sokat'];
 const FORRASOK = ['jegyzet', 'net', 'profil', 'kitalalt'];
@@ -57,6 +57,7 @@ function normNaplo(n) {
       forras: _enum(b.forras, KERDES_FORRAS, 'jegyzet'), netesTema: _sz(b.netesTema, 200)},
     valaszok: (Array.isArray(n.valaszok) ? n.valaszok : []).slice(0, 4).map(normValasz),
     kimondott: ki, sajatSzoveg: _sz(n.sajatSzoveg, KORLAT.mezo),
+    vegleges: _sz(n.vegleges, KORLAT.mezo), megjegyzes: _sz(n.megjegyzes, KORLAT.mezo),
     jegyzetForrasok: _lista(n.jegyzetForrasok, 50, 300),
     webForrasok: (Array.isArray(n.webForrasok) ? n.webForrasok : []).filter(_o).slice(0, 10)
       .map(w => ({cim: _sz(w.cim, 200), url: _https(w.url)})).filter(w => w.url)
@@ -67,7 +68,8 @@ function normJavaslat(j) {
   j = _o(j) ? j : {};
   const mezok = {};
   if (_o(j.mezok)) for (const m of [...PROFIL_SZOVEG_MEZOK, 'dmJegyzet']) if (typeof j.mezok[m] === 'string' && _sz(j.mezok[m], 1)) mezok[m] = _sz(j.mezok[m], m === 'dmJegyzet' ? KORLAT.dmJegyzet : KORLAT.mezo);
-  return {npcId: _sz(j.npcId, 100), naploId: _sz(j.naploId, 100), mezok, allapot: _enum(j.allapot, ['var', 'elfogadva', 'elvetve'], 'var'), elfogadott: j.elfogadott === true};
+  const db = Object.keys(mezok).length; // az eredeti mezőszám: ebből látszik, hogy a javaslat még teljesen függőben van
+  return {npcId: _sz(j.npcId, 100), naploId: _sz(j.naploId, 100), mezok, mezoDb: Number.isInteger(j.mezoDb) && j.mezoDb >= db && j.mezoDb <= 20 ? j.mezoDb : db, allapot: _enum(j.allapot, ['var', 'elfogadva', 'elvetve'], 'var'), elfogadott: j.elfogadott === true};
 }
 
 function normBeallitas(b) {
@@ -139,18 +141,25 @@ function _profilSzoveg(p) {
   return c.join('\n');
 }
 
-// amit az NPC tényleg mondott: a DM saját szövege, ha átírta a kártyát, különben a kártya mondata
+// amit az NPC tényleg mondott: a végleges válasz, ha van; különben a DM saját szövege, ha átírta a kártyát; különben a kártya mondata
 function _kimondottSzoveg(n) {
   const k = n.kimondott !== null ? n.valaszok[n.kimondott] : null;
-  return n.sajatSzoveg || (k ? k.mondat : '');
+  return n.vegleges || n.sajatSzoveg || (k ? k.mondat : '');
 }
+
+// az NPC utolsó néhány nem üres megjegyzése (a legrégebbi elöl), egyenként levágva
+function _javitasok(naplo) {
+  return (Array.isArray(naplo) ? naplo : []).map(normNaplo).sort((a, b) => a.ido - b.ido).filter(n => n.megjegyzes)
+    .slice(-KORLAT.javitas).map(n => '- ' + _sz(n.megjegyzes, KORLAT.idezet));
+}
+const JAVITAS_CIM = '=== Mesélői javítások (a mesélő megjegyzései az NPC korábbi válaszairól – vedd figyelembe) ===';
 
 function _elozmeny(naplo) {
   const l = (Array.isArray(naplo) ? naplo : []).map(normNaplo).sort((a, b) => a.ido - b.ido);
-  const mondott = l.filter(n => n.kimondott !== null && n.valaszok[n.kimondott]).slice(-KORLAT.kimondott)
+  const mondott = l.filter(n => n.vegleges || (n.kimondott !== null && n.valaszok[n.kimondott])).slice(-KORLAT.kimondott)
     .map(n => '- Kérdés: ' + _sz(n.kerdes, KORLAT.idezet) + '\n  Amit mondott: ' + _sz(_kimondottSzoveg(n), KORLAT.idezet));
   const friss = l.slice(-KORLAT.friss).map(n => '- ' + _sz(n.kerdes, KORLAT.idezet));
-  return {mondott, friss};
+  return {mondott, friss, javitas: _javitasok(naplo)};
 }
 
 // A rendszerszöveg: szerep, szabályok, profil, előzmények, jegyzetrészletek, webes összefoglaló.
@@ -169,6 +178,7 @@ function kontextus(profil, naplo, reszletek, webOsszefoglalo) {
   ];
   if (e.mondott.length) s.push('', '=== EDDIG KIMONDOTT VÁLASZAI (a legrégebbi elöl) ===', ...e.mondott);
   if (e.friss.length) s.push('', '=== A LEGUTÓBBI KÉRDÉSEK ===', ...e.friss);
+  if (e.javitas.length) s.push('', JAVITAS_CIM, ...e.javitas);
   if (rs.length) { s.push('', '=== KAMPÁNYJEGYZETEK ==='); for (const r of rs) s.push('[' + (r.fajl || 'jegyzet') + ']', r.szoveg); }
   if (web) s.push('', '=== WEBES LORE-ÖSSZEFOGLALÓ ===', web);
   return s.join('\n');
@@ -245,16 +255,74 @@ function webUzenet(tema) {
   return 'Keress webes forrásokat erről a D&D-lore témáról: „' + _sz(tema, 200) + '”. Adj rövid, magyar összefoglalót (legfeljebb ' + KORLAT.web + ' karakter) a fontos tényekről, és sorold fel a forrásokat (cím és https cím).';
 }
 
-function profilJavaslatUzenet(profil, naploBejegyzes) {
+// naplo (nem kötelező): az NPC többi bejegyzése, hogy a korábbi megjegyzések is bekerüljenek
+function profilJavaslatUzenet(profil, naploBejegyzes, naplo) {
   const n = normNaplo(naploBejegyzes), p = normProfil(profil);
   const mondat = _kimondottSzoveg(n);
+  const l = (Array.isArray(naplo) ? naplo : []).filter(x => _o(x) && x.ido !== n.ido);
+  const javitas = _javitasok([...l, n]);
   return [
     'Egy NPC profilja és egy most lezajlott beszélgetés alább. Javasolj mezőnként, mit érdemes átírni a profilban a beszélgetés alapján (pl. „most már tudja, hogy…”, a kapcsolat javult). Csak indokolt változást javasolj, a mező teljes új szövegével; ha nincs mit, üres listát adj.',
     'Módosítható mezők: ' + [...PROFIL_SZOVEG_MEZOK, 'dmJegyzet'].join(', ') + '.',
     'A válasz kizárólag egy JSON objektum legyen, más szöveg nélkül: {"javaslatok":[{"mezo":"tud","uj":"a mező teljes új szövege","indok":"rövid indok"}]}; ha nincs javaslat: {"javaslatok":[]}',
     '', '=== PROFIL ===', _profilSzoveg(p),
+    ...(javitas.length ? ['', JAVITAS_CIM, ...javitas] : []),
     '', '=== A BESZÉLGETÉS ===', 'Kérdező: ' + n.kerdezo, 'Kérdés: ' + n.kerdes, 'Az NPC ezt mondta: ' + mondat
   ].join('\n');
+}
+
+// ---------- NPC neve a kérdésben ----------
+const _nevek = p => [p.nev, ...(Array.isArray(p.aliasok) ? p.aliasok : [])].filter(x => typeof x === 'string' && x.trim());
+const _kisNev = s => _sz(s, 200).toLowerCase();
+// ékezet nélküli, kisbetűs, egy szóközös alak a hasonlóság méréséhez
+const _folt = s => _kisNev(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+const _egyNev = s => _kisNev(s).replace(/\s+/g, ' '); // a belső szóközök egyre húzva, az ékezet marad
+// címszavak (ékezet nélkül): a közös címszó még nem teszi hasonlóvá a két nevet
+const CIMSZAVAK = ['lord', 'lady', 'sir', 'dame', 'captain', 'kapitany', 'sister', 'brother', 'nover', 'testver', 'mester', 'master', 'ur', 'asszony', 'kiraly', 'kiralyno', 'king', 'queen'];
+
+// a beírt név egy meglévő NPC neve vagy aliasa (kis- és nagybetű, a szélső szóköz nem számít) → az NPC, különben null
+function nevEgyezes(nev, npcLista) {
+  const n = _egyNev(nev);
+  if (!n) return null;
+  return (Array.isArray(npcLista) ? npcLista : []).find(p => _o(p) && _nevek(p).some(x => _egyNev(x) === n)) || null;
+}
+
+function _tavolsag(a, b) {
+  let elozo = Array.from({length: b.length + 1}, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const mostani = [i];
+    for (let j = 1; j <= b.length; j++) mostani[j] = Math.min(elozo[j] + 1, mostani[j - 1] + 1, elozo[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    elozo = mostani;
+  }
+  return elozo[b.length];
+}
+
+// hasonló-e két (már lecsupaszított) név: azonos, egyik a másik előtagja (legalább 3 betű), közös szó (legalább 4 betű) vagy kis szerkesztési távolság
+function _hasonloNev(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) >= 3 && (a.startsWith(b) || b.startsWith(a))) return true;
+  const bs = b.split(' ');
+  if (a.split(' ').some(w => w.length >= 4 && !CIMSZAVAK.includes(w) && bs.includes(w))) return true;
+  const hossz = Math.max(a.length, b.length);
+  return _tavolsag(a, b) <= (hossz <= 3 ? 0 : hossz <= 6 ? 1 : 2);
+}
+
+// a beírt névhez leginkább hasonló meglévő NPC (a neve vagy valamelyik aliasa alapján), vagy null
+function hasonloNpc(nev, npcLista) {
+  const a = _folt(nev);
+  if (!a) return null;
+  let jo = null, legjobb = Infinity;
+  for (const p of Array.isArray(npcLista) ? npcLista : []) {
+    if (!_o(p)) continue;
+    for (const x of _nevek(p)) {
+      const b = _folt(x);
+      if (!_hasonloNev(a, b)) continue;
+      const t = _tavolsag(a, b);
+      if (t < legjobb) { legjobb = t; jo = p; }
+    }
+  }
+  return jo;
 }
 
 // A sample opciói: alapból az alapértelmezett modellszint, gyors módban Haiku
@@ -388,6 +456,6 @@ window.NpcLogika = {
   KORLAT, KAPCSOLATOK, MENNYIT, CIMEK, FORRASOK, PROFIL_SZOVEG_MEZOK, MODELL_GYORS, VALASZ_SEMA, TEMA_SEMA, JAVASLAT_SEMA,
   normProfil, normNaplo, normJavaslat, normBeallitas, normTema, valaszEllenorzes, javaslatEllenorzes,
   kontextus, kerdesUzenet, valaszBemenet, bemenetMeret, sorokVagas, kartyaSorbol, netesTemaUzenet, webUzenet, profilJavaslatUzenet, kerdesBeallitas, webBeallitas,
-  profilNevek, temaFigyelmeztetes, profilAlkalmaz, biztosUrl: _https, nevFajl: _nevFajl,
+  nevEgyezes, hasonloNpc, profilNevek, temaFigyelmeztetes, profilAlkalmaz, biztosUrl: _https, nevFajl: _nevFajl,
   jegyzetForrasok, sajatJegyzet, frontmatterAliasok, sessionSorrend, reszletKivagas, reszletekEpites, reszletValogatas
 };
