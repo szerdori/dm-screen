@@ -86,7 +86,7 @@ describe('NPC válasz – kontextus és kérések', () => {
       hasNot(k, hosszu(301));
       const friss = k.split('=== A LEGUTÓBBI KÉRDÉSEK ===')[1];
       has(friss, 'KÉRDÉS12'); has(friss, 'KÉRDÉS11'); hasNot(friss, 'KÉRDÉS10');
-      eq(L().KORLAT, {kimondott: 8, friss: 2, jegyzet: 10000, jatekos: 1500, web: 2000, mezo: 4000, dmJegyzet: 8000, idezet: 300, javitas: 5});
+      eq(L().KORLAT, {kimondott: 8, friss: 2, jegyzet: 10000, jatekos: 1500, web: 2000, mezo: 4000, dmJegyzet: 8000, idezet: 300, javitas: 5, jelenetKor: 12, jelenetKorHossz: 300, jelenetOsszes: 4000});
     });
     test('jegyzetrészlet és webes összefoglaló kerül be (2000-re vágva), az összevetési szabály mindig ott van', () => {
       const k = L().kontextus(PROFIL, [], [{fajl: 'Összefoglalók/Session 2.md', szoveg: 'RÉSZLET-SZÖVEG'}], 'Q'.repeat(2500));
@@ -260,6 +260,69 @@ describe('NPC válasz – egyetlen bemenet, streaming, témaellenőrzés', () =>
       eq(r.map(x => x.fajl), ['NPC-k/Próba Bölcs.md', 'Összefoglalók/Session 10.md', 'Összefoglalók/Session 2.md', 'Beillesztett: x']);
       eq(r[0].szoveg, 'SAJÁT-JEGYZET.'); has(r[1].szoveg, 'ÖSSZEFOGLALÓ-TÍZ'); eq(r.map(x => x.id)[0], 'NPC-k/Próba Bölcs.md#0');
       eq(L().reszletekEpites([{fajl: 'x', tipus: 'rossz', szoveg: 'a'}, null, {fajl: 'y.md'}], ['a']), []);
+    });
+  });
+
+describe('NPC válasz – beszélgetések (jelenetek): logika', () => {
+    const kor = (i, extra = {}) => ({id: 'k' + i, ido: i, npcId: 'a', npcNev: 'Próba Bölcs', kerdezo: 'Hős' + i, kerdes: 'KÉRDÉS' + i + 'Z', kimondott: 0, valaszok: [{cim: 'Alapértelmezett', mondat: 'MONDAT' + i + 'Z'}], ...extra});
+    const sorok = s => s.split('\n').filter(x => x.startsWith('- ') || x.startsWith('  Elhangzott'));
+    test('normBeszelgetes és a naplóbejegyzés beszelgetesId-ja: csak ismert mező, hosszkorlát; kétszer futtatva ugyanaz', () => {
+      const b = L().normBeszelgetes({cim: '  ' + hosszu(300), letrehozva: 5, extra: 'x', kor: 3});
+      eq([b.cim.length, b.letrehozva, b.extra, b.kor], [200, 5, undefined, undefined]); eq(L().normBeszelgetes(b), b);
+      eq(L().normBeszelgetes(null), {cim: '', letrehozva: 0}); eq(L().normBeszelgetes({cim: 5, letrehozva: 'x'}), {cim: '', letrehozva: 0});
+      const n = L().normNaplo({beszelgetesId: hosszu(300), kerdes: 'k'}); eq(n.beszelgetesId.length, 100); eq(L().normNaplo(n), n);
+      eq([L().normNaplo({}).beszelgetesId, L().normNaplo({beszelgetesId: 5}).beszelgetesId], ['', '']);
+    });
+    test('beszelgetesCim: „MM. DD. – az első kérdés eleje (40 karakter)”', () => {
+      const ido = new Date(2026, 11, 5, 10, 0).getTime();
+      eq(L().beszelgetesCim('Mit tudsz a toronyról?', ido), '12. 05. – Mit tudsz a toronyról?');
+      eq(L().beszelgetesCim(hosszu(60), ido), '12. 05. – ' + hosszu(40) + '…'); eq(L().beszelgetesCim('  Egy\n\nkét  sor ', ido), '12. 05. – Egy két sor');
+      ok(L().beszelgetesCim('k', ido).length <= 200);
+    });
+    test('beszelgetesKontextus: minden kör minden NPC-től, a legrégebbi elöl, a mostani kör nélkül; a „nem hangzott el” és a végleges / kimondott szöveg is', () => {
+      const s = L().beszelgetesKontextus([kor(2, {npcNev: 'Másik Kitalált', kerdezo: 'Második Hős', vegleges: 'VÉGLEGES-2Z'}), kor(1), kor(3, {kimondott: null}), kor(4)], 'k4');
+      has(s, '=== EBBEN A JELENETBEN EDDIG (a legrégebbi elöl) ==='); has(s, 'Minden NPC hallja'); hasNot(s, 'KÉRDÉS4Z'); hasNot(s, 'MONDAT4Z');
+      has(s, '- Hős1 → Próba Bölcs: KÉRDÉS1Z'); has(s, 'Elhangzott: MONDAT1Z'); has(s, '- Második Hős → Másik Kitalált: KÉRDÉS2Z'); has(s, 'Elhangzott: VÉGLEGES-2Z'); hasNot(s, 'MONDAT2Z');
+      has(s, 'KÉRDÉS3Z\n  Elhangzott: (nem hangzott el válasz)'); ok(s.indexOf('KÉRDÉS1Z') < s.indexOf('KÉRDÉS2Z') && s.indexOf('KÉRDÉS2Z') < s.indexOf('KÉRDÉS3Z'), 'sorrend');
+      eq([L().beszelgetesKontextus([], ''), L().beszelgetesKontextus(null), L().beszelgetesKontextus([kor(1)], 'k1')], ['', '', '']);
+    });
+    test('a jelenet korlátai: legfeljebb 12 kör, körönként 300 karakter, összesen 4000; a legrégebbiek esnek ki elsőként', () => {
+      const sok = Array.from({length: 15}, (_, i) => kor(i + 1));
+      const s = L().beszelgetesKontextus(sok);
+      eq(sorok(s).filter(x => x.startsWith('- ')).length, 12); hasNot(s, 'KÉRDÉS3Z'); has(s, 'KÉRDÉS4Z'); has(s, 'KÉRDÉS15Z');
+      const hosszuak = Array.from({length: 12}, (_, i) => kor(i + 1, {kerdes: 'Q' + (i + 1) + 'Z' + hosszu(400), valaszok: [{cim: 'Alapértelmezett', mondat: 'A' + (i + 1) + 'Z' + 'y'.repeat(400)}]}));
+      const h2 = L().beszelgetesKontextus(hosszuak);
+      hasNot(h2, hosszu(301)); hasNot(h2, 'y'.repeat(301));
+      const db = sorok(h2).filter(x => x.startsWith('- ')).length;
+      ok(db > 1 && db < 12, 'a 4000 karakteres korlát elhagy köröket: ' + db); eq(sorok(h2).reduce((a, x) => a + x.length, 0) <= L().KORLAT.jelenetOsszes, true);
+      has(h2, 'Q12Z'); hasNot(h2, 'Q1Z');
+      eq([L().KORLAT.jelenetKor, L().KORLAT.jelenetKorHossz, L().KORLAT.jelenetOsszes], [12, 300, 4000]);
+    });
+    test('kontextus: a jelenet a bemenetben van; az NPC-nkénti előzményből kimaradnak a jelenet körei (nincs kétszer), a megjegyzés viszont megmarad; jelenet nélkül nincs szakasz', () => {
+      const n = (i, extra = {}) => ({id: 'k' + i, ido: i, npcId: 'a', kerdes: 'KÉRDÉS' + i + 'Z', kimondott: 0, valaszok: [{cim: 'Alapértelmezett', mondat: 'MONDAT' + i + 'Z'}], ...extra});
+      const naplo = [n(1, {megjegyzes: 'JAVÍTÁS-1Z'}), n(2), n(3)];
+      const k = L().kontextus(PROFIL, naplo, [], '', false, {korok: [{...naplo[0], npcNev: 'Próba Bölcs'}, {...naplo[1], npcNev: 'Próba Bölcs'}], kihagyId: ''});
+      has(k, 'EBBEN A JELENETBEN'); eq((k.match(/KÉRDÉS1Z/g) || []).length, 1); eq((k.match(/MONDAT2Z/g) || []).length, 1); eq((k.match(/KÉRDÉS3Z/g) || []).length, 2, 'a jeleneten kívüli kör az előzményben (mondott + friss)');
+      has(k, 'JAVÍTÁS-1Z'); hasNot(L().kontextus(PROFIL, naplo, [], ''), 'EBBEN A JELENETBEN'); hasNot(L().kontextus(PROFIL, naplo, [], '', false, {korok: []}), 'EBBEN A JELENETBEN');
+      const b = L().valaszBemenet(PROFIL, naplo, [], '', 'MOSTANI-KÉRDÉS', 'Hős', {mennyit: 'amennyit', kapcsolat: 'semleges'}, false, {korok: [{...naplo[0], npcNev: 'X'}]});
+      has(b, 'EBBEN A JELENETBEN'); ok(b.indexOf('EBBEN A JELENETBEN') < b.indexOf('MOSTANI-KÉRDÉS'), 'sorrend');
+    });
+    test('a webes, a témajavaslat, a vázlat és a profiljavaslat kérésébe nem kerül jelenet (a függvények nem is kapnak ilyet)', () => {
+      const f = [L().webUzenet, L().netesTemaUzenet, L().profilVazlatUzenet, L().profilJavaslatUzenet].map(x => x.length);
+      eq(f, [1, 1, 4, 3], 'a paramétereik között nincs jelenet'); hasNot(L().webUzenet('T'), 'JELENETBEN'); hasNot(L().netesTemaUzenet('K'), 'JELENETBEN');
+    });
+    test('legutobbiBeszelgetes és beszelgetesLista: a legutóbbi kör szerint, a régi bejegyzések virtuális csoportja a végén, NPC-nevekkel; kétszer futtatva ugyanaz', () => {
+      const bs = [{id: 'b1', cim: 'Régebbi', letrehozva: 1}, {id: 'b2', cim: 'Újabb', letrehozva: 2}, {id: 'b3', cim: 'Üres', letrehozva: 50}];
+      const nl = [{id: 'a', ido: 10, npcId: 'n1', beszelgetesId: 'b2'}, {id: 'b', ido: 30, npcId: 'n2', beszelgetesId: 'b1'}, {id: 'c', ido: 20, npcId: 'n1', beszelgetesId: 'b1'}, {id: 'd', ido: 99, npcId: 'n1'}, {id: 'e', ido: 5, npcId: 'n2', beszelgetesId: 'nincsIlyen'}];
+      eq(L().legutobbiBeszelgetes(bs, nl), 'b1'); eq(L().legutobbiBeszelgetes([], nl), 'b1', 'az árva (dokumentum nélküli) beszélgetés is számít'); eq(L().legutobbiBeszelgetes(bs, [{id: 'd', ido: 99}]), ''); eq(L().legutobbiBeszelgetes(bs, [{id: 'z', ido: 99, beszelgetesId: 'arva'}]), 'arva'); eq(L().legutobbiBeszelgetes(null, null), '');
+      const l = L().beszelgetesLista(bs, nl, [{id: 'n1', nev: 'Egy'}, {id: 'n2', nev: 'Kettő'}]);
+      eq(l.map(x => x.id), ['b1', 'b2', 'nincsIlyen', ''], 'a 0 körös beszélgetés (b3) nem kerül a listába');
+      eq(l.map(x => x.korok), [2, 1, 1, 1]); eq(l[0].npcNevek, ['Egy', 'Kettő']); eq(l[0].utolso, 30); eq([l[3].regi, l[3].cim, l[0].regi], [true, 'Korábbi kérdések', false]);
+      eq(L().beszelgetesLista(bs, [], []), []); eq(L().beszelgetesLista(null, null, null), []);
+    });
+    test('kimondottSzoveg: végleges → saját szöveg → a kimondott kártya mondata → üres', () => {
+      const n = {kimondott: 0, valaszok: [{mondat: 'KÁRTYA'}]};
+      eq([L().kimondottSzoveg({...n, vegleges: 'V', sajatSzoveg: 'S'}), L().kimondottSzoveg({...n, sajatSzoveg: 'S'}), L().kimondottSzoveg(n), L().kimondottSzoveg({valaszok: [{mondat: 'x'}]}), L().kimondottSzoveg(null)], ['V', 'S', 'KÁRTYA', '', '']);
     });
   });
 
@@ -1176,6 +1239,188 @@ describe('NPC válasz – felület (ál-Kapuval)', () => {
       nclick('[data-act="npcMent"]'); await until(() => k.tar['npc/n1'].szerep === 'VÁZLAT-SZEREP', 3000, 'a Mentés');
       eq([k.tar['npc/n1'].tud, k.tar['npc/n1'].kapcsolat.csapat], ['MÁR-VAN', 'gyanakvo']);
       nclick('[data-act="npcSzerkeszt"][data-id="n1"]'); nset('[data-mezo="nev"]', ''); nclick('[data-act="vazlatSzerkesztoben"]'); has(q('hibaSor').textContent, 'nevét'); eq(vazlatHivas(k).length, 1);
+    });
+
+    // ---------- 15. beszélgetések (jelenetek), chatnézet ----------
+    const beszDokik = k => Object.keys(k.tar).filter(x => x.startsWith('beszelgetes/'));
+    const korok = () => nqa('#idovonal .kor');
+    const TOBB = k => { seed(k); k.tar['npc/n2'] = {...PROFIL, nev: 'Másik Kitalált', aliasok: []}; k.tar['npc/n3'] = {...PROFIL, nev: 'Harmadik Kitalált', aliasok: []}; };
+    test('az első kérdés létrehozza a beszelgetes/* dokumentumot az automatikus címmel (csak cim és letrehozva), a napló megkapja a beszelgetesId-t; a cím a Kérdés fül tetején', async () => {
+      const k = await nIndit({}, seed);
+      eq(beszDokik(k), []); eq(q('beszCim').disabled, true); has(q('beszCim').placeholder, 'első kérdésnél');
+      await kerdez(k, 'ELSŐ-KÉRDÉS-SZÖVEG'); nset('#kerdezo', 'Próba Hős'); await kuldEsVar(k, '#kuldGomb');
+      const bd = beszDokik(k); eq(bd.length, 1); const b = k.tar[bd[0]];
+      has(b.cim, 'ELSŐ-KÉRDÉS-SZÖVEG'); ok(/^\d\d\. \d\d\. – /.test(b.cim), b.cim); eq(typeof b.letrehozva, 'number'); eq(Object.keys(b).sort(), ['cim', 'letrehozva']);
+      eq(k.tar[naploDokik(k)[0]].beszelgetesId, bd[0].slice('beszelgetes/'.length)); eq(k.irasok.filter(x => x.startsWith('set beszelgetes/')), ['set ' + bd[0]]);
+      eq([q('beszCim').value, q('beszCim').disabled], [b.cim, false]); eq(nS().beszId, bd[0].slice('beszelgetes/'.length));
+      nset('#kerdes', 'MÁSODIK'); await kuldEsVar(k, '#kuldGomb'); eq(beszDokik(k).length, 1, 'a második kérdés nem hoz létre újat'); eq(k.irasok.filter(x => x.startsWith('set beszelgetes/')).length, 1);
+    });
+    test('más NPC vagy más kérdező nem indít új beszélgetést; a következő kérdés bemenetében benne van az első kör (a másik NPC-é is), az idővonalon mindkét kör', async () => {
+      const k = await nIndit({}, TOBB);
+      await kerdez(k, 'ELSŐ-KÉRDÉS'); nset('#kerdezo', 'Első Hős'); await kuldEsVar(k, '#kuldGomb'); await mondtaKattint(k, 1);
+      await kerdez(k, 'MÁSODIK-KÉRDÉS', 'n2'); nset('#kerdezo', 'Második Hős'); eq(korok().length, 1, 'az előző kör az NPC-váltás után is az idővonalon marad');
+      await kuldEsVar(k, '#kuldGomb');
+      eq(beszDokik(k).length, 1); eq(new Set(naploDokik(k).map(x => k.tar[x].beszelgetesId)).size, 1); eq(korok().length, 2);
+      const b = valaszHivas(k)[1].input;
+      has(b, L().JELENET_CIM); has(b, 'Első Hős → Próba Bölcs: ELSŐ-KÉRDÉS'); has(b, 'Elhangzott: Elmondom, amit tudok.'); has(b, 'Minden NPC hallja'); hasNot(b, 'Második Hős → Másik Kitalált: MÁSODIK-KÉRDÉS\n  Elhangzott');
+      hasNot(valaszHivas(k)[0].input, L().JELENET_CIM, 'az első kérdésnél még nincs jelenet');
+    });
+    test('az NPC-nkénti előzményben nincs kétszer ugyanaz a kör; a beszélgetésen kívüli (régi) kör az előzményben marad', async () => {
+      const k = await nIndit({}, k => { seed(k); k.tar['naplo/a'] = NAPLO_ELOZO; });
+      await kerdez(k, 'ELSŐ-JELENET-KÉRDÉS'); await kuldEsVar(k, '#kuldGomb'); await mondtaKattint(k, 1);
+      nset('#kerdes', 'MÁSODIK-KÉRDÉS'); await kuldEsVar(k, '#kuldGomb');
+      const b = valaszHivas(k)[1].input;
+      eq((b.match(/ELSŐ-JELENET-KÉRDÉS/g) || []).length, 1); eq((b.match(/Elmondom, amit tudok\./g) || []).length, 1);
+      eq((b.match(/RÉGI-KÉRDÉS-A/g) || []).length, 2, 'a régi kör nincs a jelenetben: az előzményben marad (mondott + friss)'); has(b, 'RÉGI-MONDAT-A');
+    });
+    test('a webes hívásban, a témajavaslatban, a vázlatban és a profiljavaslatban nincs korábbi kör; a válaszhívásban igen', async () => {
+      const k = await nIndit({}, k => { seed(k); k.tar['beallitas/alap'] = KEZDO; k.elore.json = input => input.includes('keresési témát') ? {tema: 'Általános téma'} : input.includes(L().VAZLAT_JEL) ? VAZLAT : {javaslatok: []}; });
+      await kerdez(k, 'ELSŐ-JELENET-KÉRDÉS'); await kuldEsVar(k, '#kuldGomb'); await mondtaKattint(k, 1);
+      nset('#kerdes', 'MÁSODIK-KÉRDÉS'); forras('net'); nclick('#kuldGomb'); await kesz(k); nclick('#kuldGomb'); await kesz(k);
+      for (const n of k.naplo.filter(x => x.tipus === 'json' && x.input.includes('keresési témát') || x.opts.webSearch)) { hasNot(n.input, 'ELSŐ-JELENET-KÉRDÉS'); hasNot(n.input, 'Elmondom, amit tudok.'); hasNot(n.input, 'JELENETBEN'); }
+      eq(hivasok(k, 'sample', n => n.opts.webSearch).length, 1); has(valaszHivas(k)[1].input, 'ELSŐ-JELENET-KÉRDÉS'); has(valaszHivas(k)[1].input, 'Elmondom, amit tudok.');
+      await mondtaKattint(k, 0);
+      const j = k.naplo.filter(x => x.tipus === 'json' && x.input.includes('Módosítható mezők')).at(-1).input; has(j, 'MÁSODIK-KÉRDÉS'); hasNot(j, 'ELSŐ-JELENET-KÉRDÉS'); hasNot(j, 'Elmondom, amit tudok.'); hasNot(j, 'JELENETBEN');
+      forras('jegyzet'); nevBe('Kitalált Kobold', 'HARMADIK'); nclick('#kuldGomb'); await until(() => nS().ujNpc, 3000, 'ablak'); await nS().ujNpc.alap; nclick('[data-act="ujNpcLetrehoz"]'); await kesz(k);
+      eq(vazlatHivas(k).length, 1); hasNot(vazlatHivas(k)[0].input, 'ELSŐ-JELENET-KÉRDÉS'); hasNot(vazlatHivas(k)[0].input, 'JELENETBEN'); has(valaszHivas(k).at(-1).input, 'ELSŐ-JELENET-KÉRDÉS');
+    });
+    test('„＋ Új beszélgetés”: az idővonal kiürül, a következő kérdés új dokumentumot kap és nem viszi a régi köröket; „Folytatás” után a régi körök visszajönnek; a mentetlen végleges válasz előbb mentődik', async () => {
+      const k = await nIndit({}, TOBB);
+      await kerdez(k, 'A-KÉRDÉS'); await kuldEsVar(k, '#kuldGomb'); await mondtaKattint(k, 1);
+      const a = nS().beszId, naploA = naploDokik(k)[0]; ok(a);
+      nset('#vegleges', 'PISZKOZAT-A'); nclick('[data-act="ujBeszelgetes"]');
+      await until(() => k.tar[naploA].vegleges === 'PISZKOZAT-A', 3000, 'a piszkozat mentése');
+      eq([nS().beszId, korok().length, q('beszCim').disabled, q('veglegesPanel').hidden, nqa('#eredmeny .kartya').length], ['', 0, true, true, 0]); eq(beszDokik(k).length, 1, 'a dokumentum csak az első kérdésnél jön létre');
+      await kerdez(k, 'B-KÉRDÉS', 'n2'); await kuldEsVar(k, '#kuldGomb');
+      const b = nS().beszId; ok(b && b !== a); eq(beszDokik(k).length, 2); eq(korok().length, 1);
+      hasNot(valaszHivas(k)[1].input, 'A-KÉRDÉS'); hasNot(valaszHivas(k)[1].input, 'JELENETBEN');
+      nclick('[data-act="beszLista"]'); eq(nqa('#beszLista [data-act="beszFolytat"]').length, 2);
+      nclick('[data-act="beszFolytat"][data-id="' + a + '"]'); eq([nS().beszId, korok().length, q('beszListaPanel').hidden], [a, 1, true]); has(korok()[0].textContent, 'A-KÉRDÉS');
+      await kerdez(k, 'C-KÉRDÉS', 'n3'); await kuldEsVar(k, '#kuldGomb');
+      const c = valaszHivas(k)[2].input; has(c, 'A-KÉRDÉS'); has(c, 'Elhangzott: PISZKOZAT-A'); hasNot(c, 'B-KÉRDÉS');
+      eq(beszDokik(k).length, 2); eq(k.tar[naploDokik(k).find(x => k.tar[x].kerdes === 'C-KÉRDÉS')].beszelgetesId, a); eq(korok().length, 2);
+    });
+    test('a 🗂 lista: cím, körök száma, érintett NPC-k, folytatás; a folyamatban lévő nem folytatható; futás közben az Új / Folytatás tiltott', async () => {
+      const k = await nIndit({}, TOBB);
+      await kerdez(k, 'A-KÉRDÉS'); await kuldEsVar(k, '#kuldGomb'); await kerdez(k, 'A2-KÉRDÉS', 'n2'); await kuldEsVar(k, '#kuldGomb');
+      nclick('[data-act="beszLista"]'); eq(q('beszListaPanel').hidden, false);
+      const li = nqa('#beszLista li'); eq(li.length, 1); has(li[0].textContent, 'A-KÉRDÉS'); has(li[0].textContent, '2 kör'); has(li[0].textContent, 'Próba Bölcs, Másik Kitalált'); has(li[0].textContent, '✓ Folyamatban');
+      eq(nq('[data-act="beszFolytat"]').disabled, true);
+      nclick('[data-act="beszLista"]'); eq(q('beszListaPanel').hidden, true);
+      k.elore.lassu = true; nset('#kerdes', 'LASSÚ'); nclick('#kuldGomb'); await until(() => nS().fut, 3000, 'fut');
+      eq(q('ujBeszGomb').disabled, true); nclick('[data-act="ujBeszelgetes"]'); ok(nS().beszId, 'futás közben nem vált');
+      nclick('#megallGomb'); await kesz(k);
+    });
+    test('átnevezés: set (a hiányzó dokumentumot is pótolja), a cím a listában és a Napló fülön is megjelenik, a következő kérdés nem írja felül; az üres cím visszaáll; hiba esetén a régi marad', async () => {
+      const k = await nIndit({}, seed);
+      await kerdez(k, 'ELSŐ'); await kuldEsVar(k, '#kuldGomb'); const bd = beszDokik(k)[0], id = bd.slice('beszelgetes/'.length), eredeti = k.tar[bd].cim;
+      nset('#beszCim', '  Saját cím  ', 'change'); await until(() => k.tar[bd].cim === 'Saját cím', 3000, 'átnevezés');
+      eq(k.irasok.filter(x => x === 'set ' + bd).length, 2); eq(q('beszCim').value, 'Saját cím'); eq(k.tar[bd].letrehozva > 0, true);
+      nset('#kerdes', 'MÁSODIK'); await kuldEsVar(k, '#kuldGomb'); eq(k.tar[bd].cim, 'Saját cím'); eq(k.irasok.filter(x => x === 'set ' + bd).length, 2, 'a második kérdés nem ír a beszélgetésbe');
+      nset('#beszCim', '   ', 'change'); eq(q('beszCim').value, 'Saját cím'); eq(k.irasok.filter(x => x === 'set ' + bd).length, 2, 'üres címre nincs írás');
+      nset('#beszCim', 'Saját cím', 'change'); eq(k.irasok.filter(x => x === 'set ' + bd).length, 2, 'változatlan címre nincs írás');
+      nclick('[data-ful="naplo"]'); nset('#naploNpc', 'n1', 'change'); has(q('naploLista').textContent, 'Saját cím'); hasNot(q('naploLista').textContent, eredeti);
+      nclick('[data-ful="kerdes"]'); nclick('[data-act="beszLista"]'); has(q('beszLista').textContent, 'Saját cím');
+      k.elore.dbHiba = (mi, ut) => mi === 'set' && ut.startsWith('beszelgetes/') ? {code: 'quota_exceeded'} : null;
+      nset('#beszCim', 'NEM-MENTŐDIK', 'change'); await until(() => !q('hibaSor').hidden, 3000, 'hiba'); eq([k.tar[bd].cim, q('beszCim').value, nS().beszelgetes.find(b => b.id === id).cim], ['Saját cím', 'Saját cím', 'Saját cím']);
+    });
+    test('betöltéskor nincs írás; induláskor a legutóbbi körrel rendelkező beszélgetés aktív; a régi, beszélgetés nélküli bejegyzés a csak olvasható „Korábbi kérdések” csoportban, és nem íródik át', async () => {
+      const k = await nIndit({}, k => { seed(k);
+        k.tar['beszelgetes/b1'] = {cim: 'RÉGEBBI-BESZ', letrehozva: 1}; k.tar['beszelgetes/b2'] = {cim: 'ÚJABB-BESZ', letrehozva: 2};
+        k.tar['naplo/x1'] = {...NAPLO_ELOZO, ido: 5, kerdes: 'B1-KÉRDÉS', beszelgetesId: 'b1'}; k.tar['naplo/x2'] = {...NAPLO_ELOZO, ido: 9, kerdes: 'B2-KÉRDÉS', beszelgetesId: 'b2'}; k.tar['naplo/a'] = NAPLO_ELOZO; });
+      const elotte = JSON.stringify(k.tar);
+      eq(k.irasok, []); eq(nS().beszId, 'b2'); eq(q('beszCim').value, 'ÚJABB-BESZ'); eq(korok().length, 1); has(korok()[0].textContent, 'B2-KÉRDÉS'); hasNot(q('idovonal').textContent, 'RÉGI-KÉRDÉS-A');
+      nclick('[data-act="beszLista"]');
+      const li = nqa('#beszLista > li'); eq(li.length, 3); has(li[2].textContent, 'Korábbi kérdések'); has(li[2].textContent, 'csak olvasható'); eq(li[2].querySelector('[data-act="beszFolytat"]'), null);
+      has(li[2].textContent, 'RÉGI-KÉRDÉS-A'); has(li[2].textContent, 'RÉGI-MONDAT-A'); eq(nqa('#beszLista [data-act="beszFolytat"]').length, 2);
+      nclick('[data-ful="naplo"]'); nset('#naploNpc', 'n1', 'change'); has(q('naploLista').textContent, 'Korábbi kérdések'); has(q('naploLista').textContent, 'ÚJABB-BESZ');
+      eq(k.irasok, []); eq(JSON.stringify(k.tar), elotte);
+      const k2 = await nIndit({}, k => { seed(k); k.tar['naplo/a'] = NAPLO_ELOZO; }); eq(nS().beszId, ''); eq(korok().length, 0); eq(k2.irasok, []);
+    });
+    test('az „Újra kérdezem” nem kimondott körnél ugyanabban a körben marad (nem duplikál), kimondott kör után új kör lesz ugyanabban a beszélgetésben', async () => {
+      const k = await nIndit({}, seed);
+      await kerdez(k, 'ELSŐ-KÉRDÉS'); await kuldEsVar(k, '#kuldGomb'); const bId = nS().beszId;
+      await kuldEsVar(k, '[data-act="ujra"]');
+      eq([naploDokik(k).length, beszDokik(k).length, korok().length, nS().beszId], [1, 1, 1, bId]); hasNot(valaszHivas(k)[1].input, 'JELENETBEN');
+      await mondtaKattint(k, 1); await kuldEsVar(k, '[data-act="ujra"]');
+      eq([naploDokik(k).length, beszDokik(k).length, korok().length, nS().beszId], [2, 1, 2, bId]); has(valaszHivas(k)[2].input, 'JELENETBEN'); has(valaszHivas(k)[2].input, 'Elmondom, amit tudok.');
+      eq(naploDokik(k).map(x => k.tar[x].beszelgetesId), [bId, bId]);
+    });
+    test('chatnézet: „Kérdező → NPC: kérdés” buborék, alatta a végleges / kimondott / „(még nincs kiválasztva)”; azonnal frissül a ✓ és a Végleges mentés után; többi javaslat és megjegyzés lenyitható', async () => {
+      const k = await nIndit({}, seed);
+      await kerdez(k, 'CHAT-KÉRDÉS'); nset('#kerdezo', 'Próba Hős'); await kuldEsVar(k, '#kuldGomb');
+      eq(nq('#idovonal .buborek.kerdes').textContent, 'Próba Hős → Próba Bölcs: CHAT-KÉRDÉS');
+      eq(nq('#idovonal .buborek.valasz').textContent, '(még nincs kiválasztva)'); eq(nqa('#idovonal details p').length, 4); has(nq('#idovonal details summary').textContent, 'többi javaslat');
+      await mondtaKattint(k, 1); eq(nq('#idovonal .buborek.valasz').textContent, 'Próba Bölcs: Elmondom, amit tudok.');
+      nset('#vegleges', 'CHAT-VÉGLEGES'); nset('#megjegyzes', 'CHAT-MEGJEGYZÉS'); nclick('#veglegesMent'); await until(() => q('veglegesMent').disabled, 3000, 'mentés');
+      eq(nq('#idovonal .buborek.valasz').textContent, 'Próba Bölcs: CHAT-VÉGLEGES'); has(korok()[0].textContent, 'Megjegyzés: CHAT-MEGJEGYZÉS');
+      eq(nS().kartyak.length, 4, 'a legutolsó kör kártyái és a Végleges panel az idővonal alatt maradnak');
+      ok(nq('#idovonal').compareDocumentPosition(q('eredmeny')) & 4, 'az idővonal a kártyák felett'); ok(q('veglegesPanel').compareDocumentPosition(q('valaszBlokk')) & 4, 'az űrlap alul');
+      nq('#idovonal details').open = true; nset('#vegleges', 'MÁS'); nclick('#veglegesMent'); await until(() => q('veglegesMent').disabled, 3000, 'második mentés'); eq(nq('#idovonal details').open, true, 'a lenyitott rész megmarad');
+      eq(NV.getComputedStyle(nq('#idovonal .buborek')).overflowWrap, 'anywhere');
+    });
+    test('újraindítás után a beszélgetés legutolsó köre aktív: a kártyák, a kérdés és a végleges mező visszajön (írás nélkül); a ✓ és a Végleges mentés a betöltött körre ír, az Újra kérdezem ugyanazt a kört cseréli', async () => {
+      const k0 = await nIndit({}, seed); await kerdez(k0, 'BETÖLTÖTT-KÉRDÉS'); nset('#kerdezo', 'Próba Hős'); nset('#mennyit', '3'); await kuldEsVar(k0, '#kuldGomb');
+      const adat = structuredClone(k0.tar), nd = naploDokik(k0)[0];
+      const k = await nIndit({}, kk => { Object.assign(kk.tar, structuredClone(adat)); });
+      eq(k.irasok, []); eq([nS().npcId, nS().naploId, nqa('#eredmeny .kartya').length, q('kerdes').value, q('kerdezo').value, q('veglegesPanel').hidden], ['n1', nd.slice(6), 4, 'BETÖLTÖTT-KÉRDÉS', 'Próba Hős', false]);
+      eq([q('npcKereso').value, q('mennyit').value, q('eredmenyGombok').hidden], ['Próba Bölcs', '3', false]);
+      await mondtaKattint(k, 1); eq(k.tar[nd].kimondott, 1); eq(k.irasok.filter(x => x === 'update ' + nd).length, 1); eq(naploDokik(k).length, 1);
+      nset('#vegleges', 'BETÖLTÖTT-VÉGLEGES'); nclick('#veglegesMent'); await until(() => k.tar[nd].vegleges === 'BETÖLTÖTT-VÉGLEGES', 3000, 'mentés');
+      eq(naploDokik(k).length, 1); eq(beszDokik(k).length, 1);
+      const k2 = await nIndit({}, kk => { Object.assign(kk.tar, structuredClone(adat)); }); eq(k2.irasok, []);
+      await kuldEsVar(k2, '[data-act="ujra"]');
+      has(valaszHivas(k2)[0].input, 'BETÖLTÖTT-KÉRDÉS'); eq(naploDokik(k2), [nd]); eq(k2.tar[nd].beszelgetesId, adat[nd].beszelgetesId); eq(korok().length, 1);
+    });
+    test('újraindítás után 🌐 módban az Újra kérdezem előbb témát javasol, majd a keresés ugyanazt a (nem kimondott) kört cseréli – nincs dupla kör', async () => {
+      const k0 = await nIndit({}, seed); await kerdez(k0, 'WEB-ÚJRA-KÉRDÉS'); await kuldEsVar(k0, '#kuldGomb');
+      const adat = structuredClone(k0.tar), nd = naploDokik(k0)[0];
+      const k = await nIndit({}, kk => { Object.assign(kk.tar, structuredClone(adat)); });
+      eq(nS().naploId, nd.slice(6)); forras('net');
+      const db = hivasok(k, 'json').length; nclick('[data-act="ujra"]');
+      await until(() => hivasok(k, 'json').length > db && !nS().fut, 3000, 'témajavaslat'); eq(naploDokik(k), [nd]);
+      nset('#tema', 'Általános téma'); await kuldEsVar(k, '#kuldGomb');
+      eq(naploDokik(k), [nd], 'ugyanaz a kör cserélődött'); eq(korok().length, 1); eq(nS().csereId, '');
+    });
+    test('félig sikerült írás (a beszelgetes/* bukik, a napló sikerül): újraindítás után az árva beszélgetés aktív, folytatható és átnevezhető (set); a 0 körös beszélgetés nincs a listában', async () => {
+      const k0 = await nIndit({}, k => { seed(k); k.elore.dbHiba = (mi, ut) => mi === 'set' && ut.startsWith('beszelgetes/') ? {code: 'quota_exceeded'} : null; });
+      await kerdez(k0, 'ÁRVA-KÉRDÉS'); await kuldEsVar(k0, '#kuldGomb');
+      eq([beszDokik(k0).length, naploDokik(k0).length], [0, 1]); const bid = k0.tar[naploDokik(k0)[0]].beszelgetesId; ok(bid);
+      const adat = structuredClone(k0.tar);
+      const k = await nIndit({}, kk => { Object.assign(kk.tar, structuredClone(adat)); kk.tar['beszelgetes/ures'] = {cim: 'ÜRES-BESZ', letrehozva: 1}; });
+      eq(k.irasok, []); eq([nS().beszId, korok().length, q('beszCim').disabled, q('beszCim').value], [bid, 1, false, '']);
+      nset('#beszCim', 'Pótolt cím', 'change'); await until(() => k.tar['beszelgetes/' + bid], 3000, 'átnevezés');
+      eq(k.tar['beszelgetes/' + bid].cim, 'Pótolt cím'); eq(k.tar['beszelgetes/' + bid].letrehozva > 0, true); eq(k.irasok.filter(x => x === 'set beszelgetes/' + bid).length, 1);
+      const k2 = await nIndit({}, kk => { Object.assign(kk.tar, structuredClone(adat)); kk.tar['beszelgetes/ures'] = {cim: 'ÜRES-BESZ', letrehozva: 1}; });
+      nclick('[data-act="ujBeszelgetes"]'); eq(korok().length, 0); nclick('[data-act="beszLista"]');
+      eq(nqa('#beszLista > li').length, 1); hasNot(q('beszLista').textContent, 'ÜRES-BESZ');
+      nclick('[data-ful="kerdes"]'); nclick('[data-act="beszFolytat"][data-id="' + bid + '"]'); eq([nS().beszId, korok().length], [bid, 1]);
+      eq(k2.irasok, []);
+    });
+    test('„Folytatás”: a kiválasztott beszélgetés legutolsó köre lesz aktív (kártyák, kérdés); a nem aktív árva beszélgetés is folytatható és átnevezhető', async () => {
+      const k = await nIndit({}, k => { seed(k); k.tar['beszelgetes/b1'] = {cim: 'EGY-BESZ', letrehozva: 1};
+        k.tar['naplo/x1'] = {...NAPLO_ELOZO, ido: 9, kerdes: 'B1-KÉRDÉS', beszelgetesId: 'b1'}; k.tar['naplo/x2'] = {...NAPLO_ELOZO, ido: 5, kerdes: 'ÁRVA-RÉGI', beszelgetesId: 'arva'};
+        k.tar['naplo/x3'] = {...NAPLO_ELOZO, ido: 6, kerdes: 'ÁRVA-UTOLSÓ', beszelgetesId: 'arva'}; });
+      eq([nS().beszId, q('kerdes').value], ['b1', 'B1-KÉRDÉS']);
+      nclick('[data-act="beszLista"]'); nclick('[data-act="beszFolytat"][data-id="arva"]');
+      eq([nS().beszId, korok().length, q('kerdes').value, nS().naploId, nqa('#eredmeny .kartya').length], ['arva', 2, 'ÁRVA-UTOLSÓ', 'x3', 1]); eq(k.irasok, []);
+      nset('#beszCim', 'Árva cím', 'change'); await until(() => k.tar['beszelgetes/arva'], 3000, 'átnevezés'); eq(k.tar['beszelgetes/arva'].cim, 'Árva cím');
+    });
+    test('XSS: <img onerror> a beszélgetés címében, a buborékokban, a listában és a Napló fülön sem fut le', async () => {
+      NV.__xss = 0;
+      const k = await nIndit({}, k => { seed(k, {nev: XSS}); k.tar['beszelgetes/b1'] = {cim: XSS, letrehozva: 1};
+        k.tar['naplo/x1'] = {...NAPLO_ELOZO, kerdes: XSS, kerdezo: XSS, vegleges: XSS, megjegyzes: XSS, beszelgetesId: 'b1', valaszok: [{cim: 'Alapértelmezett', mondat: XSS, dmJegyzet: XSS, forras: 'net'}]};
+        k.tar['naplo/a'] = {...NAPLO_ELOZO, ido: 2, kerdes: XSS, kimondott: null}; });
+      has(q('beszCim').value, XSS); has(q('idovonal').textContent, XSS); nclick('[data-act="beszLista"]'); has(q('beszLista').textContent, XSS);
+      nclick('[data-ful="naplo"]'); nset('#naploNpc', 'n1', 'change'); has(q('naploLista').textContent, XSS);
+      nset('#beszCim', XSS + '2', 'change'); await until(() => k.tar['beszelgetes/b1'].cim === XSS + '2', 3000, 'átnevezés');
+      eq(NV.__xss, 0); eq(nqa('img').length, 0); eq(nqa('[onerror]').length, 0);
+    });
+    test('NPC törlése: a körei kiesnek az idővonalról, a beszélgetés dokumentuma megmarad', async () => {
+      const k = await nIndit({}, seed);
+      await kerdez(k, 'TÖRLENDŐ'); await kuldEsVar(k, '#kuldGomb'); const bd = beszDokik(k)[0]; eq(korok().length, 1);
+      nclick('[data-ful="npc"]'); nclick('[data-act="npcTorol"][data-id="n1"]'); nclick('[data-act="npcTorol"][data-id="n1"]');
+      await until(() => !k.tar['npc/n1'] && naploDokik(k).length === 0, 3000, 'törlés'); eq(korok().length, 0); ok(k.tar[bd], 'a beszélgetés megmarad');
     });
 
   });

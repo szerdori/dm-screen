@@ -136,6 +136,7 @@ const ujAllapot = (opt = {}) => ({
   npcId: '', szerkId: null, szerk: null, szerkFigyelem: {}, torles: '', futId: 0, fut: false, ac: null, irasSor: {},
   hiba: '', uzenet: '', kartyak: [], megszakadt: false, naploId: '', temaAllapot: '', webTema: null, webOsszefoglalo: '', webForrasok: [], webForrasNelkul: false,
   fajlok: [], fajlSzoveg: new Map(), kezi: [], kivett: new Set(), jegyzetek: [], jegyzetToken: 0,
+  beszelgetes: [], beszId: '', beszNyitva: false,
   ujNpc: null, veg: {id: '', v: '', m: '', elotolt: ''}, mentesFolyik: false,
   vazlatUzenet: '', szerkKereso: '', szerkKeresoSajat: false, szerkKeresoAlap: null, leall: false
 });
@@ -217,13 +218,16 @@ async function adatBetolt() {
   const t = setTimeout(() => { if (S === sajat && S.betoltes === 'var') { S.betoltes = 'ido'; rajzol(); } }, S.idokorlat);
   try {
     const db = Kapu.db;
-    const [n, nl, j, b] = await dbMuvelet(() => Promise.all([db.collection('npc').get(), db.collection('naplo').orderBy('ido', 'asc').get(), db.collection('javaslat').get(), db.doc('beallitas/alap').get()]));
+    const [n, nl, j, b, bs] = await dbMuvelet(() => Promise.all([db.collection('npc').get(), db.collection('naplo').orderBy('ido', 'asc').get(), db.collection('javaslat').get(), db.doc('beallitas/alap').get(), db.collection('beszelgetes').get()]));
     if (S !== sajat) return;
     S.npc = n.docs.map(d => ({id: d.id, ...L.normProfil(d.data())})).sort((a, c) => a.nev.localeCompare(c.nev, 'hu'));
     S.naplo = nl.docs.map(d => ({id: d.id, ...L.normNaplo(d.data())}));
     S.javaslat = j.docs.map(d => ({id: d.id, ...L.normJavaslat(d.data())})).filter(x => x.allapot === 'var');
+    S.beszelgetes = bs.docs.map(d => ({id: d.id, ...L.normBeszelgetes(d.data())}));
+    S.beszId = L.legutobbiBeszelgetes(S.beszelgetes, S.naplo); // induláskor a legutóbbi beszélgetés folytatódik
     S.beall = L.normBeallitas(b.exists ? b.data() : {});
     S.beallMentett = JSON.stringify(S.beall);
+    beszFelvesz(S.beszId); utolsoKorAktival(true); // (csak memória: betöltéskor nincs írás; a beállítás után, hogy a jegyzetszűrés a mentett mappákkal fusson)
     S.betoltes = 'kesz';
   } catch (e) {
     if (S !== sajat) return;
@@ -258,7 +262,7 @@ async function desktopFrissit() {
 // ---------- rajzolás ----------
 function rajzol() {
   if (!S) return;
-  rajzolFejlec(); rajzolHiba(); rajzolFulek(); rajzolUrlap(); rajzolEredmeny(); rajzolJavaslatok(); rajzolElonezet(); rajzolNpcLista(); rajzolNaplo(); rajzolBeall();
+  rajzolFejlec(); rajzolHiba(); rajzolFulek(); rajzolBeszelgetes(); rajzolUrlap(); rajzolEredmeny(); rajzolJavaslatok(); rajzolElonezet(); rajzolNpcLista(); rajzolNaplo(); rajzolBeall();
 }
 
 function rajzolFejlec() {
@@ -345,6 +349,89 @@ function rajzolTemaFigyelem() {
   c.textContent = nevek.length ? 'Ebben kampánynév lehet – kimegy a keresőbe: ' + nevek.join(', ') + '. Írd át általánosabbra.' : '';
 }
 
+// ---------- beszélgetések (jelenetek) ----------
+const aktBeszelgetes = () => S.beszelgetes.find(b => b.id === S.beszId) || null;
+const npcNev = id => { const p = S.npc.find(n => n.id === id); return p ? p.nev : ''; };
+const beszKorok = id => id ? S.naplo.filter(n => n.beszelgetesId === id).sort((a, b) => a.ido - b.ido) : [];
+
+// egy kör a chatnézetben: kérdés-buborék, az NPC válasza (végleges → kimondott → „még nincs kiválasztva”), a többi javaslat és a megjegyzés
+function korElem(n) {
+  const nev = npcNev(n.npcId) || 'NPC', mondat = L.kimondottSzoveg(n);
+  return h('div', {class: 'kor'},
+    h('div', {class: 'buborek kerdes', text: (n.kerdezo || '(ismeretlen kérdező)') + ' → ' + nev + ': ' + n.kerdes}),
+    h('div', {class: 'buborek valasz' + (mondat ? '' : ' fuggo'), text: mondat ? nev + ': ' + mondat : '(még nincs kiválasztva)'}),
+    n.valaszok.length ? h('details', {'data-kor': n.id}, h('summary', {text: 'A többi javaslat'}), ...n.valaszok.map(v => h('p', {}, h('strong', {text: v.cim + ': '}), v.mondat))) : null,
+    n.megjegyzes ? h('div', {class: 'halk', text: 'Megjegyzés: ' + n.megjegyzes}) : null);
+}
+
+function rajzolIdovonal() {
+  const c = $e('idovonal'), k = beszKorok(S.beszId);
+  const nyitva = new Set([...c.querySelectorAll('details[open]')].map(d => d.dataset.kor));
+  c.replaceChildren(...(k.length ? k.map(korElem) : [h('p', {class: 'halk', text: S.beszId ? 'Ebben a beszélgetésben még nincs kör.' : 'Új beszélgetés: az első kérdésnél jön létre.'})]));
+  for (const d of c.querySelectorAll('details')) if (nyitva.has(d.dataset.kor)) d.open = true;
+}
+
+function rajzolBeszelgetes() {
+  const b = aktBeszelgetes(), inp = $e('beszCim');
+  inp.disabled = !b; inp.placeholder = b ? (b.cim ? '' : 'Írd be a beszélgetés címét') : 'Új beszélgetés – az első kérdésnél jön létre';
+  if (document.activeElement !== inp) inp.value = b ? b.cim : '';
+  $e('ujBeszGomb').disabled = S.fut || S.mentesFolyik || !S.beszId;
+  const p = $e('beszListaPanel'); p.hidden = !S.beszNyitva;
+  if (!S.beszNyitva) return;
+  const lista = L.beszelgetesLista(S.beszelgetes, S.naplo, S.npc);
+  $e('beszLista').replaceChildren(...(lista.length ? lista.map(g => {
+    const aktiv = !g.regi && g.id === S.beszId;
+    return h('li', {},
+      h('strong', {text: g.cim || (g.regi ? '' : '(névtelen beszélgetés)')}), ' ',
+      h('span', {class: 'halk', text: g.korok + ' kör · ' + (g.npcNevek.join(', ') || '–') + (g.utolso ? ' · ' + new Date(g.utolso).toLocaleString('hu-HU') : '') + (g.regi ? ' · csak olvasható' : '')}), ' ',
+      g.regi ? null : h('button', {type: 'button', 'data-act': 'beszFolytat', 'data-id': g.id, disabled: aktiv || S.fut || S.mentesFolyik, text: aktiv ? '✓ Folyamatban' : 'Folytatás'}),
+      g.regi ? h('details', {}, h('summary', {text: 'Megnézem'}), ...S.naplo.filter(n => !n.beszelgetesId).sort((x, y) => x.ido - y.ido).map(korElem)) : null);
+  }) : [h('li', {class: 'halk', text: 'Még nincs beszélgetés.'})]));
+}
+
+// Az árva beszélgetés (vannak körei, de a dokumentuma hiányzik, pl. félig sikerült írás után) bekerül a memóriába, hogy folytatható és átnevezhető legyen
+function beszFelvesz(id) {
+  if (!id || S.beszelgetes.some(b => b.id === id)) return;
+  const k = beszKorok(id);
+  if (k.length) S.beszelgetes.push({id, cim: '', letrehozva: k[0].ido});
+}
+
+// A beszélgetés legutolsó köre lesz az aktív (NPC, kérdés, kérdező, csúszkák, kártyák, végleges válasz), hogy a ✓, a Végleges mentés és az Újra kérdezem működjön.
+// Írás nélkül. Betöltéskor (betoltes) csak akkor, ha a DM még nem kezdett semmit.
+function utolsoKorAktival(betoltes) {
+  const k = beszKorok(S.beszId).at(-1), p = k && S.npc.find(x => x.id === k.npcId);
+  if (!k || !p || (betoltes && (S.npcId || $e('kerdes').value.trim()))) return;
+  S.npcId = p.id; S.ujNpc = null; $e('npcKereso').value = p.nev;
+  $e('kerdes').value = k.kerdes; $e('kerdezo').value = k.kerdezo;
+  $e('mennyit').value = Math.max(0, L.MENNYIT.indexOf(k.beallitas.mennyit)); $e('kapcsolat').value = k.beallitas.kapcsolat;
+  S.kartyak = k.valaszok.map(v => ({...v})); S.naploId = k.id; S.webForrasNelkul = k.beallitas.webForrasNelkul;
+  if (k.kimondott !== null && S.kartyak[k.kimondott] && k.sajatSzoveg) S.kartyak[k.kimondott].sajat = k.sajatSzoveg;
+  S.veg = {id: k.id, v: k.vegleges, m: k.megjegyzes, elotolt: ''};
+  jegyzetFrissit();
+}
+
+// beszélgetésváltás (új vagy folytatás): a mentetlen végleges válasz / megjegyzés előbb mentődik, az idővonal a kiválasztott beszélgetésé lesz
+function beszValtas(id) {
+  const n0 = aktNaplo();
+  if (n0 && S.veg.id === n0.id && vegValtozott(n0)) veglegesMentes(n0, false);
+  S.beszId = id; S.beszNyitva = false;
+  S.kartyak = []; S.naploId = ''; S.csereId = ''; S.megszakadt = false; S.temaAllapot = ''; S.webTema = null; S.webOsszefoglalo = ''; S.webForrasok = []; S.webForrasNelkul = false; S.uzenet = ''; S.hiba = '';
+  beszFelvesz(id); if (id) utolsoKorAktival(false);
+  rajzol();
+}
+
+// a cím átírása (csak a change-re; az automatikus cím később nem íródik felül)
+async function beszAtnevez(ertek) {
+  const b = aktBeszelgetes(), inp = $e('beszCim');
+  if (!b) return;
+  const cim = L.normBeszelgetes({cim: ertek}).cim, sajat = S;
+  if (!cim || cim === b.cim) { inp.value = b.cim; return; }
+  const ok = await irj('beszelgetes/' + b.id, () => Kapu.db.doc('beszelgetes/' + b.id).set({cim, letrehozva: b.letrehozva})); // set: a hiányzó dokumentumot is pótolja
+  if (S !== sajat) return;
+  if (ok) b.cim = cim;
+  inp.value = b.cim; rajzol();
+}
+
 function kartyaSzoveg(i) { const k = S.kartyak[i]; return k ? (k.sajat !== undefined ? k.sajat : k.mondat) : ''; }
 
 function rajzolEredmeny() {
@@ -366,6 +453,7 @@ function rajzolEredmeny() {
   $e('webNelkulSor').hidden = !(S.kartyak.length && (n ? n.beallitas.webForrasNelkul : urlapOlvas().forras !== 'jegyzet' && S.webForrasNelkul));
   rajzolUrlapGombok();
   rajzolVegleges();
+  rajzolIdovonal();
 }
 
 function vegBetolt(n) { if (S.veg.id !== n.id) S.veg = {id: n.id, v: n.vegleges, m: n.megjegyzes, elotolt: ''}; }
@@ -466,7 +554,8 @@ function rajzolNaplo() {
   for (const n of l) {
     const mondat = n.kimondott !== null && n.valaszok[n.kimondott] ? (n.sajatSzoveg || n.valaszok[n.kimondott].mondat) : '';
     c.append(h('article', {class: 'napl'},
-      h('div', {class: 'halk', text: new Date(n.ido).toLocaleString('hu-HU') + (n.kerdezo ? ' · ' + n.kerdezo : '') + ' · ' + (FORRAS_CIM[n.beallitas.forras] || '') + (n.beallitas.webForrasNelkul ? ' · 🌐 források nélkül' : '')}),
+      h('div', {class: 'halk', text: new Date(n.ido).toLocaleString('hu-HU') + (n.kerdezo ? ' · ' + n.kerdezo : '') + ' · ' + (FORRAS_CIM[n.beallitas.forras] || '') + (n.beallitas.webForrasNelkul ? ' · 🌐 források nélkül' : '')
+        + ' · ' + (n.beszelgetesId ? ((S.beszelgetes.find(b => b.id === n.beszelgetesId) || {}).cim || 'Beszélgetés') : 'Korábbi kérdések')}),
       h('div', {}, h('strong', {text: 'Kérdés: '}), n.kerdes),
       mondat ? h('div', {class: 'mondta', text: '✓ ' + mondat}) : h('div', {class: 'halk', text: '(nem választottak ki választ)'}),
       n.vegleges ? h('div', {class: 'vegleges', text: 'Végleges válasz: ' + n.vegleges}) : null,
@@ -760,7 +849,11 @@ async function kuld(ujra) {
   if (!u.kerdes) return hibaMutat('Írd be a kérdést.');
   const net = u.forras !== 'jegyzet';
   S.hiba = '';
-  if (net && (ujra ? S.webTema === null : S.temaAllapot !== 'javaslat')) return temaJavasol(u);
+  if (net && (ujra ? S.webTema === null : S.temaAllapot !== 'javaslat')) {
+    // Újra kérdezem webes téma nélkül (pl. Folytatás után): előbb témajavaslat, de a nem kimondott kör cseréje megmarad (nem lesz dupla kör)
+    if (ujra) { const r0 = aktNaplo(); S.csereId = r0 && r0.kimondott === null ? r0.id : ''; }
+    return temaJavasol(u);
+  }
   let tema = '';
   if (net && !ujra) {
     tema = L.normTema($e('tema').value);
@@ -779,10 +872,13 @@ async function kuld(ujra) {
       $e('tema').value = tema;
     }
     const valasztott = u.forras === 'net' ? [] : L.reszletValogatas(S.jegyzetek, undefined, [...S.kivett]);
-    const regi = ujra ? aktNaplo() : null, ujraId = regi && regi.kimondott === null ? regi.id : '';
+    const regi = ujra || (S.csereId && S.csereId === S.naploId) ? aktNaplo() : null, ujraId = regi && regi.kimondott === null ? regi.id : '';
+    S.csereId = '';
     const naploEloz = S.naplo.filter(n => n.npcId === p.id && n.id !== ujraId);
+    // a jelenet: a beszélgetés korábbi körei, minden NPC-é; a webes hívásba, a témajavaslatba, a vázlatba és a profiljavaslatba nem kerül be
+    const jelenet = {korok: beszKorok(S.beszId).map(n => ({...n, npcNev: npcNev(n.npcId)})), kihagyId: ujraId};
     const bemenet = L.valaszBemenet(p, naploEloz, valasztott.map(r => ({fajl: L.nevFajl(r.fajl), szoveg: r.szoveg})), u.forras === 'jegyzet' ? '' : web,
-      u.kerdes, u.kerdezo, {mennyit: u.mennyit, kapcsolat: u.kapcsolat}, u.forras !== 'jegyzet' && S.webForrasNelkul);
+      u.kerdes, u.kerdezo, {mennyit: u.mennyit, kapcsolat: u.kapcsolat}, u.forras !== 'jegyzet' && S.webForrasNelkul, jelenet);
     if (S.limit && S.limit.maxPromptBytes && L.bemenetMeret(bemenet) > S.limit.maxPromptBytes) { hibaMutat('A kérés túl hosszú: vegyél ki jegyzetrészletet.'); return futVege(); }
     S.kartyak = []; S.megszakadt = false; S.uzenet = 'Gondolkodik…'; if (!ujraId) S.naploId = '';
     rajzol();
@@ -808,13 +904,22 @@ async function naploMent(p, u, tema, webForrasok, valasztott, ujraId) {
   const id = ujraId || ujId();
   const regi = ujraId ? S.naplo.find(n => n.id === ujraId) : null;
   utolsoIdo = Math.max(Date.now(), utolsoIdo + 1);
-  const bej = L.normNaplo({npcId: p.id, ido: regi ? regi.ido : utolsoIdo, kerdes: u.kerdes, kerdezo: u.kerdezo,
+  const ido = regi ? regi.ido : utolsoIdo, iras = [];
+  let bId = regi && regi.beszelgetesId ? regi.beszelgetesId : S.beszId;
+  if (!bId) { // az első kérdés hozza létre a beszélgetést (automatikus cím; később csak kézzel íródik át)
+    bId = ujId();
+    const b = L.normBeszelgetes({cim: L.beszelgetesCim(u.kerdes, ido), letrehozva: ido});
+    S.beszelgetes.push({id: bId, ...b}); S.beszId = bId;
+    iras.push(irj('beszelgetes/' + bId, () => Kapu.db.doc('beszelgetes/' + bId).set(b)));
+  }
+  const bej = L.normNaplo({npcId: p.id, ido, beszelgetesId: bId, kerdes: u.kerdes, kerdezo: u.kerdezo,
     beallitas: {mennyit: u.mennyit, kapcsolat: u.kapcsolat, webForrasNelkul: u.forras !== 'jegyzet' && S.webForrasNelkul, forras: u.forras, netesTema: u.forras === 'jegyzet' ? '' : tema || S.webTema || ''},
     valaszok: S.kartyak, kimondott: null, vegleges: regi ? regi.vegleges : '', megjegyzes: regi ? regi.megjegyzes : '', jegyzetForrasok: valasztott.map(r => L.nevFajl(r.fajl)), webForrasok: u.forras === 'jegyzet' ? [] : webForrasok});
   const i = S.naplo.findIndex(n => n.id === id);
   if (i >= 0) S.naplo[i] = {id, ...bej}; else S.naplo.push({id, ...bej});
   S.naploId = id;
-  await irj('naplo/' + id, () => Kapu.db.doc('naplo/' + id).set(bej));
+  iras.push(irj('naplo/' + id, () => Kapu.db.doc('naplo/' + id).set(bej)));
+  await Promise.all(iras);
 }
 
 async function mondta(i) {
@@ -928,6 +1033,9 @@ const AKCIOK = {
     S.ujNpc = null; npcValasztva(n.id, true);
     return kuld(false);
   },
+  ujBeszelgetes() { if (!S.fut && !S.mentesFolyik && S.beszId) beszValtas(''); },
+  beszFolytat(a) { if (!S.fut && !S.mentesFolyik && (S.beszelgetes.some(b => b.id === a.dataset.id) || beszKorok(a.dataset.id).length)) beszValtas(a.dataset.id); },
+  beszLista() { S.beszNyitva = !S.beszNyitva; rajzolBeszelgetes(); },
   ujNpcMegse() { S.ujNpc = null; rajzolUjNpc(); },
   async veglegesMent() {
     const n = aktNaplo();
@@ -1051,7 +1159,7 @@ function npcValasztva(id, megtart) {
   S.npcId = id;
   const p = aktNpc();
   if (p && !megtart) { $e('mennyit').value = Math.max(0, L.MENNYIT.indexOf(p.alapMennyit)); $e('kapcsolat').value = p.kapcsolat.csapat; }
-  S.kartyak = []; S.naploId = ''; S.megszakadt = false; S.temaAllapot = ''; S.webTema = null; S.webOsszefoglalo = ''; S.webForrasok = []; S.webForrasNelkul = false; S.uzenet = ''; S.hiba = ''; S.vazlatUzenet = '';
+  S.kartyak = []; S.naploId = ''; S.csereId = ''; S.megszakadt = false; S.temaAllapot = ''; S.webTema = null; S.webOsszefoglalo = ''; S.webForrasok = []; S.webForrasNelkul = false; S.uzenet = ''; S.hiba = ''; S.vazlatUzenet = '';
   S.kivett = new Set();
   rajzol(); jegyzetFrissit();
 }
@@ -1079,7 +1187,8 @@ function npcValaszEsemenyek() {
   document.addEventListener('change', e => {
     if (!S) return;
     const t = e.target;
-    if (t.id === 'npcValaszto' || t.id === 'naploNpc') npcValasztva(t.value);
+    if (t.id === 'beszCim') beszAtnevez(t.value);
+    else if (t.id === 'npcValaszto' || t.id === 'naploNpc') npcValasztva(t.value);
     else if (t.id === 'npcKereso') { const m = L.nevEgyezes(t.value, S.npc); if (m) npcValasztva(m.id); }
     else if (t.name === 'forras') { S.temaAllapot = ''; rajzol(); jegyzetFrissit(); }
     else if (t.id === 'mappaInput') fajlokBetolt([...t.files]);

@@ -53,7 +53,16 @@ textarea{resize:vertical}
 .ablak{border-color:var(--arany)}
 .napl .vegleges{background:var(--panel2);border-left:3px solid var(--arany);padding:4px 8px;margin:4px 0}
 a{color:var(--arany)}
-@media (max-width:520px){body{padding:8px}.fulek button{flex:1 1 45%}}
+.beszsor{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.beszsor input{flex:1 1 180px;min-width:0;width:auto}
+#beszListaPanel{margin-top:10px}
+.kor{margin-bottom:10px}
+.buborek{border-radius:10px;padding:6px 10px;margin:4px 0;max-width:92%;overflow-wrap:anywhere;white-space:pre-wrap}
+.buborek.kerdes{background:var(--panel2);border:1px solid var(--szeg)}
+.buborek.valasz{background:var(--kiemel);border:1px solid var(--jo);margin-left:auto}
+.buborek.valasz.fuggo{background:var(--panel);border-color:var(--szeg);color:var(--halk);font-style:italic}
+.kor details{margin:2px 0;overflow-wrap:anywhere}
+@media (max-width:520px){body{padding:8px}.buborek{max-width:100%}.fulek button{flex:1 1 45%}}
 </style>
 </head>
 <body>
@@ -74,6 +83,32 @@ a{color:var(--arany)}
   <p id="betoltesSor" class="halk" hidden></p>
 
   <section id="ful-kerdes">
+    <div class="panel" id="beszFej">
+      <div class="beszsor">
+        <input type="text" id="beszCim" maxlength="200" autocomplete="off" aria-label="A beszélgetés címe" disabled>
+        <button type="button" data-act="ujBeszelgetes" id="ujBeszGomb">＋ Új beszélgetés</button>
+        <button type="button" data-act="beszLista" id="beszGomb">🗂 Beszélgetések</button>
+      </div>
+      <div id="beszListaPanel" hidden>
+        <h2>🗂 Beszélgetések</h2>
+        <ul id="beszLista" class="lista"></ul>
+      </div>
+    </div>
+    <div id="idovonal"></div>
+    <div id="eredmeny"></div>
+    <div id="veglegesPanel" class="panel" hidden>
+      <h2>✍ Végleges válasz</h2>
+      <label class="mezo"><span>Végleges válasz (amit az NPC ténylegesen mondott)</span><textarea id="vegleges" rows="3" maxlength="4000"></textarea></label>
+      <label class="mezo"><span>Megjegyzés (pl. mi volt hibás a generált válaszban, miért finomítottad a stílust)</span><textarea id="megjegyzes" rows="2" maxlength="4000"></textarea></label>
+      <div class="gombsor"><button type="button" class="fo" id="veglegesMent" data-act="veglegesMent">Mentés</button></div>
+    </div>
+    <div id="eredmenyGombok" class="gombsor" hidden>
+      <button type="button" data-act="ujra">↻ Újra kérdezem</button>
+    </div>
+    <p id="webNelkulSor" class="figyelem" hidden>Nem volt valódi webes keresés: Claude a saját tudásából válaszolt, források nélkül.</p>
+    <ul id="webForrasok" class="lista"></ul>
+    <div id="javaslatPanel"></div>
+
     <div id="valaszBlokk">
       <div class="panel">
         <div class="racs">
@@ -147,19 +182,6 @@ a{color:var(--arany)}
     <p id="valaszTiltva" class="hiba" hidden></p>
     <p id="allapotUzenet" class="halk" aria-live="polite"></p>
     <p id="vazlatSor" class="figyelem" hidden></p>
-    <div id="eredmeny"></div>
-    <div id="veglegesPanel" class="panel" hidden>
-      <h2>✍ Végleges válasz</h2>
-      <label class="mezo"><span>Végleges válasz (amit az NPC ténylegesen mondott)</span><textarea id="vegleges" rows="3" maxlength="4000"></textarea></label>
-      <label class="mezo"><span>Megjegyzés (pl. mi volt hibás a generált válaszban, miért finomítottad a stílust)</span><textarea id="megjegyzes" rows="2" maxlength="4000"></textarea></label>
-      <div class="gombsor"><button type="button" class="fo" id="veglegesMent" data-act="veglegesMent">Mentés</button></div>
-    </div>
-    <div id="eredmenyGombok" class="gombsor" hidden>
-      <button type="button" data-act="ujra">↻ Újra kérdezem</button>
-    </div>
-    <p id="webNelkulSor" class="figyelem" hidden>Nem volt valódi webes keresés: Claude a saját tudásából válaszolt, források nélkül.</p>
-    <ul id="webForrasok" class="lista"></ul>
-    <div id="javaslatPanel"></div>
   </section>
 
   <section id="ful-npc" hidden>

@@ -3,7 +3,7 @@
 // A mappanevek a beállításokból jönnek (az artifact ⚙ Beállításai), a kódban nincs mappanév vagy útvonal.
 'use strict';
 
-const KORLAT = {kimondott: 8, friss: 2, jegyzet: 10000, jatekos: 1500, web: 2000, mezo: 4000, dmJegyzet: 8000, idezet: 300, javitas: 5};
+const KORLAT = {kimondott: 8, friss: 2, jegyzet: 10000, jatekos: 1500, web: 2000, mezo: 4000, dmJegyzet: 8000, idezet: 300, javitas: 5, jelenetKor: 12, jelenetKorHossz: 300, jelenetOsszes: 4000};
 const KAPCSOLATOK = ['ellenseges', 'gyanakvo', 'semleges', 'baratsagos', 'szovetseges'];
 const MENNYIT = ['semmit', 'keveset', 'amennyit', 'sokat'];
 const FORRASOK = ['jegyzet', 'net', 'profil', 'kitalalt'];
@@ -56,11 +56,17 @@ function normNaplo(n) {
       forras: _enum(b.forras, KERDES_FORRAS, 'jegyzet'), netesTema: _sz(b.netesTema, 200)},
     valaszok: (Array.isArray(n.valaszok) ? n.valaszok : []).slice(0, 4).map(normValasz),
     kimondott: ki, sajatSzoveg: _sz(n.sajatSzoveg, KORLAT.mezo),
-    vegleges: _sz(n.vegleges, KORLAT.mezo), megjegyzes: _sz(n.megjegyzes, KORLAT.mezo),
+    vegleges: _sz(n.vegleges, KORLAT.mezo), megjegyzes: _sz(n.megjegyzes, KORLAT.mezo), beszelgetesId: _sz(n.beszelgetesId, 100),
     jegyzetForrasok: _lista(n.jegyzetForrasok, 50, 300),
     webForrasok: (Array.isArray(n.webForrasok) ? n.webForrasok : []).filter(_o).slice(0, 10)
       .map(w => ({cim: _sz(w.cim, 200), url: _https(w.url)})).filter(w => w.url)
   };
+}
+
+// beszélgetés (jelenet) dokumentuma: csak a cím és a létrehozás ideje; a körök a naplóbejegyzésekben vannak (beszelgetesId)
+function normBeszelgetes(b) {
+  b = _o(b) ? b : {};
+  return {cim: _sz(b.cim, 200), letrehozva: _szam(b.letrehozva)};
 }
 
 function normJavaslat(j) {
@@ -153,17 +159,42 @@ function _javitasok(naplo) {
 }
 const JAVITAS_CIM = '=== Mesélői javítások (a mesélő megjegyzései az NPC korábbi válaszairól – vedd figyelembe) ===';
 
-function _elozmeny(naplo) {
-  const l = (Array.isArray(naplo) ? naplo : []).map(normNaplo).sort((a, b) => a.ido - b.ido);
+// kihagy (nem kötelező): azoknak a bejegyzéseknek az azonosítói (a nyers elem `id` mezője), amelyek már a jelenetben szerepelnek;
+// a mondottakból és a legutóbbi kérdésekből kimaradnak, a mesélői javítások (megjegyzések) viszont az összesből jönnek
+function _elozmeny(naplo, kihagy) {
+  const nyers = Array.isArray(naplo) ? naplo : [];
+  const l = nyers.filter(x => !(kihagy && _o(x) && kihagy.has(x.id))).map(normNaplo).sort((a, b) => a.ido - b.ido);
   const mondott = l.filter(n => n.vegleges || (n.kimondott !== null && n.valaszok[n.kimondott])).slice(-KORLAT.kimondott)
     .map(n => '- Kérdés: ' + _sz(n.kerdes, KORLAT.idezet) + '\n  Amit mondott: ' + _sz(_kimondottSzoveg(n), KORLAT.idezet));
   const friss = l.slice(-KORLAT.friss).map(n => '- ' + _sz(n.kerdes, KORLAT.idezet));
   return {mondott, friss, javitas: _javitasok(naplo)};
 }
 
-// A rendszerszöveg: szerep, szabályok, profil, előzmények, jegyzetrészletek, webes összefoglaló.
-function kontextus(profil, naplo, reszletek, webOsszefoglalo, webNelkul) {
-  const p = normProfil(profil), e = _elozmeny(naplo);
+// ---------- beszélgetés (jelenet) ----------
+const JELENET_CIM = '=== EBBEN A JELENETBEN EDDIG (a legrégebbi elöl) ===';
+
+// A jelenet sorai: a beszélgetés körei (korok: naplóbejegyzések `id`-vel és `npcNev`-vel), a legrégebbi elöl, a mostani kör (kihagyId) nélkül;
+// legfeljebb jelenetKor kör és jelenetOsszes karakter, a legrégebbiek esnek ki elsőként. Elem: {id, szoveg}.
+function _jelenetSorok(korok, kihagyId) {
+  const l = (Array.isArray(korok) ? korok : []).filter(k => _o(k) && !(kihagyId && k.id === kihagyId))
+    .map(k => ({id: typeof k.id === 'string' ? k.id : '', n: normNaplo(k), nev: _sz(k.npcNev, 200)}))
+    .sort((a, b) => a.n.ido - b.n.ido).slice(-KORLAT.jelenetKor);
+  const ki = l.map(r => ({id: r.id, szoveg: '- ' + (r.n.kerdezo || 'ismeretlen kérdező') + ' → ' + (r.nev || 'NPC') + ': ' + _sz(r.n.kerdes, KORLAT.jelenetKorHossz)
+    + '\n  Elhangzott: ' + (_sz(_kimondottSzoveg(r.n), KORLAT.jelenetKorHossz) || '(nem hangzott el válasz)')}));
+  let ossz = ki.reduce((s, x) => s + x.szoveg.length, 0);
+  while (ki.length && ossz > KORLAT.jelenetOsszes) ossz -= ki.shift().szoveg.length;
+  return ki;
+}
+const _jelenetSzoveg = sorok => sorok.length ? [JELENET_CIM, 'Minden NPC hallja, ami a jelenetben elhangzott, hacsak a kérdés mást nem mond.', ...sorok.map(x => x.szoveg)].join('\n') : '';
+
+// A jelenet szövege a kérdés bemenetébe (üres, ha még nincs korábbi kör)
+function beszelgetesKontextus(korok, kihagyId) { return _jelenetSzoveg(_jelenetSorok(korok, kihagyId)); }
+
+// jelenet (nem kötelező): {korok, kihagyId}. Az itt szereplő körök kimaradnak az NPC-nkénti előzményekből, hogy ne legyenek benne kétszer.
+// A rendszerszöveg: szerep, szabályok, profil, előzmények, jelenet, jegyzetrészletek, webes összefoglaló.
+function kontextus(profil, naplo, reszletek, webOsszefoglalo, webNelkul, jelenet) {
+  const j = _o(jelenet) ? jelenet : {}, sorok = _jelenetSorok(j.korok, j.kihagyId);
+  const p = normProfil(profil), e = _elozmeny(naplo, new Set(sorok.map(x => x.id).filter(Boolean)));
   const rs = (Array.isArray(reszletek) ? reszletek : []).filter(r => _o(r) && typeof r.szoveg === 'string' && r.szoveg);
   const web = _sz(webOsszefoglalo, KORLAT.web);
   const s = [
@@ -178,6 +209,7 @@ function kontextus(profil, naplo, reszletek, webOsszefoglalo, webNelkul) {
   if (e.mondott.length) s.push('', '=== EDDIG KIMONDOTT VÁLASZAI (a legrégebbi elöl) ===', ...e.mondott);
   if (e.friss.length) s.push('', '=== A LEGUTÓBBI KÉRDÉSEK ===', ...e.friss);
   if (e.javitas.length) s.push('', JAVITAS_CIM, ...e.javitas);
+  if (sorok.length) s.push('', _jelenetSzoveg(sorok));
   if (rs.length) { s.push('', '=== KAMPÁNYJEGYZETEK ==='); for (const r of rs) s.push('[' + (r.fajl || 'jegyzet') + ']', r.szoveg); }
   if (web) s.push('', webNelkul ? '=== LORE-ÖSSZEFOGLALÓ (Claude saját tudásából, nem webes keresésből) ===' : '=== WEBES LORE-ÖSSZEFOGLALÓ ===', web);
   return s.join('\n');
@@ -202,8 +234,8 @@ const SOROS_FORMATUM = [
 ];
 
 // Az EGYETLEN bemenet a válaszhíváshoz: utasítás + profil + előzmények + jegyzet + web + a mostani kérdés + a kimenet formája.
-function valaszBemenet(profil, naplo, reszletek, webOsszefoglalo, kerdes, kerdezo, beallitas, webNelkul) {
-  return [kontextus(profil, naplo, reszletek, webOsszefoglalo, webNelkul), '', '=== A MOSTANI KÉRDÉS ===', kerdesUzenet(kerdes, kerdezo, beallitas),
+function valaszBemenet(profil, naplo, reszletek, webOsszefoglalo, kerdes, kerdezo, beallitas, webNelkul, jelenet) {
+  return [kontextus(profil, naplo, reszletek, webOsszefoglalo, webNelkul, jelenet), '', '=== A MOSTANI KÉRDÉS ===', kerdesUzenet(kerdes, kerdezo, beallitas),
     '', '=== A KIMENET FORMÁJA ===', ...SOROS_FORMATUM].join('\n');
 }
 
@@ -500,7 +532,52 @@ function reszletekEpites(fajlok, nevek) {
   return ki;
 }
 
+// ---------- beszélgetések listája ----------
+const _ketjegy = n => String(n).padStart(2, '0');
+// a beszélgetés automatikus címe: „MM. DD. – az első kérdés eleje (40 karakter)”
+function beszelgetesCim(kerdes, ido) {
+  const d = new Date(_szam(ido) || Date.now());
+  const k = Array.from(_sz(String(kerdes || '').replace(/\s+/g, ' '), KORLAT.mezo));
+  return _sz(_ketjegy(d.getMonth() + 1) + '. ' + _ketjegy(d.getDate()) + '. – ' + k.slice(0, 40).join('').trim() + (k.length > 40 ? '…' : ''), 200);
+}
+
+// A legutóbbi körrel rendelkező beszélgetés azonosítója, vagy '' (a régi, beszélgetés nélküli bejegyzések nem számítanak; az árva, dokumentum nélküli beszélgetés is számít)
+function legutobbiBeszelgetes(beszelgetesek, naplo) {
+  let id = '', ido = -1;
+  for (const n of Array.isArray(naplo) ? naplo : []) {
+    const x = normNaplo(n);
+    if (x.beszelgetesId && x.ido > ido) { ido = x.ido; id = x.beszelgetesId; }
+  }
+  return id;
+}
+
+// A beszélgetések listája, a legutóbbi tevékenység szerint (az utolsó időpont a bejegyzések idejéből jön, a dokumentumba nem írunk körönként).
+// Elem: {id, cim, korok, npcNevek, utolso, regi}; a beszélgetés nélküli régi bejegyzések egy virtuális, csak olvasható csoportot adnak (id '', regi: true, a lista végén).
+function beszelgetesLista(beszelgetesek, naplo, npcLista) {
+  const nevek = new Map((Array.isArray(npcLista) ? npcLista : []).filter(p => _o(p) && typeof p.id === 'string').map(p => [p.id, _sz(p.nev, 200)]));
+  const csoport = new Map(), regi = {id: '', cim: 'Korábbi kérdések', korok: 0, npcNevek: [], utolso: 0, regi: true};
+  const fel = (g, n) => { g.korok++; g.utolso = Math.max(g.utolso, n.ido); const nev = nevek.get(n.npcId); if (nev && !g.npcNevek.includes(nev)) g.npcNevek.push(nev); };
+  for (const b of Array.isArray(beszelgetesek) ? beszelgetesek : []) {
+    if (!_o(b) || typeof b.id !== 'string' || !b.id) continue;
+    const x = normBeszelgetes(b);
+    csoport.set(b.id, {id: b.id, cim: x.cim, korok: 0, npcNevek: [], utolso: x.letrehozva, regi: false});
+  }
+  const rendezett = (Array.isArray(naplo) ? naplo : []).map(normNaplo).sort((a, b) => a.ido - b.ido);
+  for (const n of rendezett) {
+    if (!n.beszelgetesId) { fel(regi, n); continue; }
+    if (!csoport.has(n.beszelgetesId)) csoport.set(n.beszelgetesId, {id: n.beszelgetesId, cim: '', korok: 0, npcNevek: [], utolso: 0, regi: false});
+    fel(csoport.get(n.beszelgetesId), n);
+  }
+  const ki = [...csoport.values()].filter(g => g.korok > 0).sort((a, b) => b.utolso - a.utolso);
+  if (regi.korok) ki.push(regi);
+  return ki;
+}
+
+// amit az NPC tényleg mondott: a végleges válasz; különben a DM saját szövege; különben a kimondott kártya mondata; különben ''
+function kimondottSzoveg(naploBejegyzes) { return _kimondottSzoveg(normNaplo(naploBejegyzes)); }
+
 window.NpcLogika = {
+  normBeszelgetes, beszelgetesCim, legutobbiBeszelgetes, beszelgetesLista, beszelgetesKontextus, JELENET_CIM, kimondottSzoveg,
   KORLAT, KAPCSOLATOK, MENNYIT, CIMEK, FORRASOK, PROFIL_SZOVEG_MEZOK, VALASZ_SEMA, TEMA_SEMA, JAVASLAT_SEMA,
   normProfil, normNaplo, normJavaslat, normBeallitas, normTema, valaszEllenorzes, javaslatEllenorzes,
   kontextus, kerdesUzenet, valaszBemenet, bemenetMeret, sorokVagas, kartyaSorbol, netesTemaUzenet, webUzenet, profilJavaslatUzenet, kerdesBeallitas, webBeallitas,
