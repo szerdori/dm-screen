@@ -53,7 +53,7 @@ function alKapu(opt = {}) {
     if (input.includes('Módosítható mezők')) return {javaslatok: []};
     return {};
   };
-  sample.limits = async () => elore.limits || {maxPromptBytes: 262144, webSearch: true, modelTiers: ['quick', 'default', 'complex']};
+  sample.limits = async () => { if (elore.limitsHiba) throw elore.limitsHiba; return elore.limits || {maxPromptBytes: 262144, webSearch: true, modelTiers: ['quick', 'default', 'complex']}; };
 
   const fagy = o => { if (o && typeof o === 'object') { Object.values(o).forEach(fagy); Object.freeze(o); } return o; };
   const pillanat = (ut, d) => ({id: ut.split('/').pop(), exists: d !== undefined, data: () => d === undefined ? undefined : fagy(structuredClone(d)), metadata: {fromCache: false, hasPendingWrites: false}});
@@ -133,7 +133,7 @@ const ujAllapot = (opt = {}) => ({
   ful: 'kerdes', betoltes: 'var', betoltesHiba: '', npc: [], naplo: [], javaslat: [], beall: L.normBeallitas({}), beallMentett: '',
   limit: null, sampleTiltva: '', limitKert: false, dbKezdve: false, desktopKezdve: false, desktop: '',
   npcId: '', szerkId: null, szerk: null, szerkFigyelem: {}, torles: '', futId: 0, fut: false, ac: null, irasSor: {},
-  hiba: '', uzenet: '', kartyak: [], megszakadt: false, naploId: '', temaAllapot: '', webTema: null, webOsszefoglalo: '', webForrasok: [],
+  hiba: '', uzenet: '', kartyak: [], megszakadt: false, naploId: '', temaAllapot: '', webTema: null, webOsszefoglalo: '', webForrasok: [], webForrasNelkul: false,
   fajlok: [], fajlSzoveg: new Map(), kezi: [], kivett: new Set(), jegyzetek: [], jegyzetToken: 0,
   ujNpc: null, veg: {id: '', v: '', m: '', elotolt: ''}, mentesFolyik: false
 });
@@ -142,7 +142,10 @@ const $e = id => document.getElementById(id);
 const ujId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const aktNpc = () => S.npc.find(n => n.id === S.npcId) || null;
 const aktNaplo = () => S.naplo.find(n => n.id === S.naploId) || null;
-const webVan = () => !!(S.limit && S.limit.webSearch === true);
+const webValaszthato = () => !!Kapu.sample && !S.sampleTiltva;
+// mit mond a platform: 'igen' (true), 'nem' (false), 'nincs' (hiányzik, a limits() elbukott, vagy még töltődik)
+const webAllapot = () => !S.limit || typeof S.limit.webSearch !== 'boolean' ? 'nincs' : S.limit.webSearch ? 'igen' : 'nem';
+const WEB_ALLAPOT_CIM = {igen: 'elérhető', nincs: 'nem jelzett', nem: 'nem elérhető'};
 
 function h(tag, attr, ...gyerek) {
   const e = document.createElement(tag);
@@ -220,7 +223,6 @@ async function adatBetolt() {
     S.beall = L.normBeallitas(b.exists ? b.data() : {});
     S.beallMentett = JSON.stringify(S.beall);
     S.betoltes = 'kesz';
-    $e('gyors').checked = S.beall.gyors;
   } catch (e) {
     if (S !== sajat) return;
     S.betoltes = 'hiba'; S.betoltesHiba = dbHibaSzoveg(e);
@@ -282,7 +284,7 @@ function rajzolFulek() {
 function urlapOlvas() {
   const f = document.querySelector('input[name="forras"]:checked');
   return {kerdes: $e('kerdes').value.trim(), kerdezo: $e('kerdezo').value.trim(), mennyit: L.MENNYIT[+$e('mennyit').value] || 'amennyit',
-    kapcsolat: $e('kapcsolat').value, gyors: $e('gyors').checked, forras: f ? f.value : 'jegyzet'};
+    kapcsolat: $e('kapcsolat').value, forras: f ? f.value : 'jegyzet'};
 }
 
 function rajzolUrlap() {
@@ -294,11 +296,13 @@ function rajzolUrlap() {
   $e('npcNevek').replaceChildren(...nevek.map(x => h('option', {value: x})));
   rajzolUjNpc();
   $e('mennyitCimke').textContent = MENNYIT_CIM[L.MENNYIT[+$e('mennyit').value]] || '';
-  const web = webVan();
+  const web = webValaszthato(), wa = webAllapot();
   for (const id of ['forras-net', 'forras-mindketto']) $e(id).disabled = !web;
   if (!web && urlapOlvas().forras !== 'jegyzet') $e('forras-jegyzet').checked = true;
-  $e('forrasMagyarazat').textContent = web ? 'A 🌐 és a ⚖ módban először egy általános keresési témát javasol az app; csak az megy a webes keresésbe.'
-    : 'A webes keresés (🌐, ⚖) ebben a nézetben nem érhető el' + (S.limit ? '.' : ' (a korlátok még töltődnek).');
+  $e('forrasMagyarazat').textContent = !web ? 'A webes keresés (🌐, ⚖) most nem elérhető: nincs Claude-kapcsolat, vagy a válaszadás tiltva van.' : !S.limit ? ''
+    : 'A 🌐 és a ⚖ módban először egy általános keresési témát javasol az app; csak az megy a webes keresésbe.'
+    + (wa === 'nem' ? ' ⚠ A platform szerint itt nincs webes keresés: Claude valószínűleg a saját tudásából válaszol.'
+      : wa === 'nincs' ? ' ⚠ A platform nem jelezte, hogy itt van webes keresés. Ha nincs, Claude a saját tudásából válaszol, források nélkül; ezt jelezni fogom.' : '');
   const forras = urlapOlvas().forras;
   $e('jegyzetPanel').hidden = forras === 'net';
   $e('temaPanel').hidden = S.temaAllapot !== 'javaslat';
@@ -348,6 +352,7 @@ function rajzolEredmeny() {
   $e('eredmenyGombok').hidden = S.fut || !(S.kartyak.length || S.megszakadt);
   const w = n ? n.webForrasok : S.webForrasok;
   $e('webForrasok').replaceChildren(...(S.kartyak.length ? w : []).map(f => h('li', {}, '🌐 ', h('a', {href: f.url, target: '_blank', rel: 'noopener noreferrer', text: f.cim || f.url}))));
+  $e('webNelkulSor').hidden = !(S.kartyak.length && (n ? n.beallitas.webForrasNelkul : urlapOlvas().forras !== 'jegyzet' && S.webForrasNelkul));
   rajzolUrlapGombok();
   rajzolVegleges();
 }
@@ -450,7 +455,7 @@ function rajzolNaplo() {
   for (const n of l) {
     const mondat = n.kimondott !== null && n.valaszok[n.kimondott] ? (n.sajatSzoveg || n.valaszok[n.kimondott].mondat) : '';
     c.append(h('article', {class: 'napl'},
-      h('div', {class: 'halk', text: new Date(n.ido).toLocaleString('hu-HU') + (n.kerdezo ? ' · ' + n.kerdezo : '') + ' · ' + (FORRAS_CIM[n.beallitas.forras] || '') + (n.beallitas.gyors ? ' · ⚡' : '')}),
+      h('div', {class: 'halk', text: new Date(n.ido).toLocaleString('hu-HU') + (n.kerdezo ? ' · ' + n.kerdezo : '') + ' · ' + (FORRAS_CIM[n.beallitas.forras] || '') + (n.beallitas.webForrasNelkul ? ' · 🌐 források nélkül' : '')}),
       h('div', {}, h('strong', {text: 'Kérdés: '}), n.kerdes),
       mondat ? h('div', {class: 'mondta', text: '✓ ' + mondat}) : h('div', {class: 'halk', text: '(nem választottak ki választ)'}),
       n.vegleges ? h('div', {class: 'vegleges', text: 'Végleges válasz: ' + n.vegleges}) : null,
@@ -471,7 +476,7 @@ function rajzolBeall() {
   c.replaceChildren(
     h('h2', {text: 'Beállítások'}),
     beallZarolt() ? h('p', {class: 'figyelem', text: 'A beállítások csak az adatok betöltése után módosíthatók (így nem íródik felül a mentett beállítás).'}) : null,
-    h('label', {class: 'mezo'}, h('input', {type: 'checkbox', 'data-beall': 'gyors', checked: S.beall.gyors, disabled: beallZarolt()}), ' ⚡ Gyors (Haiku) legyen az alapállás'),
+    h('p', {class: 'halk', id: 'webDiag', text: 'Webes keresés a platform szerint: ' + WEB_ALLAPOT_CIM[webAllapot()]}),
     h('h2', {text: 'Jegyzet-mappák'}),
     h('p', {class: 'halk', text: 'Mappa NEVÉT kell megadni (pl. egy almappa neve), nem útvonalat. A nevek a kiválasztott mappa almappái közül is választhatók (kattints rájuk); vesszővel több is megadható.'}),
     ...Object.keys(MAPPA_CIM).map(t => h('div', {class: 'mezo'}, h('span', {text: MAPPA_CIM[t]}),
@@ -650,7 +655,6 @@ async function kuld(ujra) {
   if (!p) return hibaMutat('Válassz NPC-t.');
   if (!u.kerdes) return hibaMutat('Írd be a kérdést.');
   const net = u.forras !== 'jegyzet';
-  if (net && !webVan()) return hibaMutat('A webes keresés ebben a nézetben nem érhető el: válaszd a Jegyzet forrást.');
   S.hiba = '';
   if (net && (ujra ? S.webTema === null : S.temaAllapot !== 'javaslat')) return temaJavasol(u);
   let tema = '';
@@ -663,18 +667,18 @@ async function kuld(ujra) {
     let web = '', webForrasok = [];
     if (net && ujra) { web = S.webOsszefoglalo; webForrasok = S.webForrasok; }
     else if (net) {
-      const r = await Kapu.sample(L.webUzenet(tema), {...L.webBeallitas({gyors: u.gyors}), signal: ujSignal()});
+      const r = await Kapu.sample(L.webUzenet(tema), {...L.webBeallitas(), signal: ujSignal()});
       if (S !== sajat) return;
       web = typeof r.text === 'string' ? r.text : '';
       webForrasok = L.normNaplo({webForrasok: (Array.isArray(r.sources) ? r.sources : []).map(f => ({cim: f && f.title, url: f && f.url}))}).webForrasok;
-      S.webTema = tema; S.webOsszefoglalo = web; S.webForrasok = webForrasok; S.temaAllapot = '';
+      S.webTema = tema; S.webOsszefoglalo = web; S.webForrasok = webForrasok; S.webForrasNelkul = !webForrasok.length; S.temaAllapot = '';
       $e('tema').value = tema;
     }
     const valasztott = u.forras === 'net' ? [] : L.reszletValogatas(S.jegyzetek, undefined, [...S.kivett]);
     const regi = ujra ? aktNaplo() : null, ujraId = regi && regi.kimondott === null ? regi.id : '';
     const naploEloz = S.naplo.filter(n => n.npcId === p.id && n.id !== ujraId);
     const bemenet = L.valaszBemenet(p, naploEloz, valasztott.map(r => ({fajl: L.nevFajl(r.fajl), szoveg: r.szoveg})), u.forras === 'jegyzet' ? '' : web,
-      u.kerdes, u.kerdezo, {mennyit: u.mennyit, kapcsolat: u.kapcsolat});
+      u.kerdes, u.kerdezo, {mennyit: u.mennyit, kapcsolat: u.kapcsolat}, u.forras !== 'jegyzet' && S.webForrasNelkul);
     if (S.limit && S.limit.maxPromptBytes && L.bemenetMeret(bemenet) > S.limit.maxPromptBytes) { hibaMutat('A kérés túl hosszú: vegyél ki jegyzetrészletet.'); return futVege(); }
     S.kartyak = []; S.megszakadt = false; S.uzenet = 'Gondolkodik…'; if (!ujraId) S.naploId = '';
     rajzol();
@@ -682,7 +686,7 @@ async function kuld(ujra) {
     const nyers = [];
     const sorFel = sor => { const k = L.kartyaSorbol(sor); if (k) { nyers.push(k); S.kartyak = nyers.map(x => ({...x})); S.uzenet = 'Válaszol…'; rajzolEredmeny(); } };
     const onText = ({delta}) => { const v = L.sorokVagas(maradek, delta); maradek = v.maradek; v.sorok.forEach(sorFel); };
-    const r = await Kapu.sample(bemenet, {...L.kerdesBeallitas({gyors: u.gyors}), ...(ujra ? {cache: false} : {}), onText, signal: ujSignal()});
+    const r = await Kapu.sample(bemenet, {...L.kerdesBeallitas(), ...(ujra ? {cache: false} : {}), onText, signal: ujSignal()});
     if (S !== sajat) return;
     if (maradek.trim()) sorFel(maradek);
     if (!nyers.length && typeof r.text === 'string') r.text.split('\n').forEach(sorFel);
@@ -701,7 +705,7 @@ async function naploMent(p, u, tema, webForrasok, valasztott, ujraId) {
   const regi = ujraId ? S.naplo.find(n => n.id === ujraId) : null;
   utolsoIdo = Math.max(Date.now(), utolsoIdo + 1);
   const bej = L.normNaplo({npcId: p.id, ido: regi ? regi.ido : utolsoIdo, kerdes: u.kerdes, kerdezo: u.kerdezo,
-    beallitas: {mennyit: u.mennyit, kapcsolat: u.kapcsolat, gyors: u.gyors, forras: u.forras, netesTema: u.forras === 'jegyzet' ? '' : tema || S.webTema || ''},
+    beallitas: {mennyit: u.mennyit, kapcsolat: u.kapcsolat, webForrasNelkul: u.forras !== 'jegyzet' && S.webForrasNelkul, forras: u.forras, netesTema: u.forras === 'jegyzet' ? '' : tema || S.webTema || ''},
     valaszok: S.kartyak, kimondott: null, vegleges: regi ? regi.vegleges : '', megjegyzes: regi ? regi.megjegyzes : '', jegyzetForrasok: valasztott.map(r => L.nevFajl(r.fajl)), webForrasok: u.forras === 'jegyzet' ? [] : webForrasok});
   const i = S.naplo.findIndex(n => n.id === id);
   if (i >= 0) S.naplo[i] = {id, ...bej}; else S.naplo.push({id, ...bej});
@@ -730,7 +734,7 @@ async function javaslatKeszit(n) {
   if (!p || !Kapu.sample || S.sampleTiltva || S.javaslat.some(j => j.naploId === n.id)) return;
   futKezd('Profiljavaslat készül…');
   try {
-    const r = await Kapu.sample.json(L.profilJavaslatUzenet(p, n, S.naplo.filter(x => x.npcId === p.id)), {...L.kerdesBeallitas({gyors: n.beallitas.gyors}), signal: ujSignal()});
+    const r = await Kapu.sample.json(L.profilJavaslatUzenet(p, n, S.naplo.filter(x => x.npcId === p.id)), {...L.kerdesBeallitas(), signal: ujSignal()});
     if (S !== sajat) return;
     const e = L.javaslatEllenorzes(r);
     if (!e.ok) { hibaMutat(e.hiba); return futVege(); }
@@ -898,7 +902,7 @@ function npcValasztva(id, megtart) {
   S.npcId = id;
   const p = aktNpc();
   if (p && !megtart) { $e('mennyit').value = Math.max(0, L.MENNYIT.indexOf(p.alapMennyit)); $e('kapcsolat').value = p.kapcsolat.csapat; }
-  S.kartyak = []; S.naploId = ''; S.megszakadt = false; S.temaAllapot = ''; S.webTema = null; S.webOsszefoglalo = ''; S.webForrasok = []; S.uzenet = ''; S.hiba = '';
+  S.kartyak = []; S.naploId = ''; S.megszakadt = false; S.temaAllapot = ''; S.webTema = null; S.webOsszefoglalo = ''; S.webForrasok = []; S.webForrasNelkul = false; S.uzenet = ''; S.hiba = '';
   S.kivett = new Set();
   rajzol(); jegyzetFrissit();
 }
@@ -930,7 +934,6 @@ function npcValaszEsemenyek() {
     else if (t.id === 'mappaInput') fajlokBetolt([...t.files]);
     else if (t.id === 'mdInput') { mdFeltoltes([...t.files]); t.value = ''; }
     else if (t.dataset && t.dataset.kivesz) { if (t.checked) S.kivett.delete(t.dataset.kivesz); else S.kivett.add(t.dataset.kivesz); rajzolElonezet(); }
-    else if (t.dataset && t.dataset.beall === 'gyors') { S.beall.gyors = t.checked; beallMent(); }
     else if (t.dataset && t.dataset.kapcsolo) { S.beall.kapcsolok[t.dataset.kapcsolo] = t.checked; beallMent(); }
     else if (t.dataset && t.dataset.mappa) {
       const nevek = t.value.split(',').map(x => x.trim()).filter(Boolean);
@@ -949,7 +952,7 @@ function indit(kapu, opt = {}) {
   if (S && S.ac) S.ac.abort();
   Kapu = kapu; S = ujAllapot(opt);
   for (const id of ['npcKereso', 'kerdezo', 'kerdes', 'beillesztes', 'beillesztesNev', 'tema']) $e(id).value = '';
-  $e('mennyit').value = 2; $e('kapcsolat').value = 'semleges'; $e('gyors').checked = false; $e('forras-jegyzet').checked = true;
+  $e('mennyit').value = 2; $e('kapcsolat').value = 'semleges'; $e('forras-jegyzet').checked = true;
   $e('tajekoztato').hidden = true; $e('app').hidden = false;
   $e('npcSzerkeszto').replaceChildren(); $e('npcSzerkeszto').hidden = true;
   kapuValtozott();

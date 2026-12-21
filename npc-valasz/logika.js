@@ -10,7 +10,6 @@ const FORRASOK = ['jegyzet', 'net', 'profil', 'kitalalt'];
 const KERDES_FORRAS = ['jegyzet', 'net', 'mindketto'];
 const CIMEK = ['Alapértelmezett', 'Őszinte', 'Kitérő', 'Alkut kínál'];
 const PROFIL_SZOVEG_MEZOK = ['szerep', 'tud', 'akar', 'szemelyiseg', 'beszedstilus', 'titkok'];
-const MODELL_GYORS = 'claude-haiku-5-5';
 
 // ---------- tisztítók ----------
 const _o = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -53,7 +52,7 @@ function normNaplo(n) {
   const ki = Number.isInteger(n.kimondott) && n.kimondott >= 0 && n.kimondott < 4 ? n.kimondott : null;
   return {
     npcId: _sz(n.npcId, 100), ido: _szam(n.ido), kerdes: _sz(n.kerdes, KORLAT.mezo), kerdezo: _sz(n.kerdezo, 200),
-    beallitas: {mennyit: _enum(b.mennyit, MENNYIT, 'amennyit'), kapcsolat: _enum(b.kapcsolat, KAPCSOLATOK, 'semleges'), gyors: b.gyors === true,
+    beallitas: {mennyit: _enum(b.mennyit, MENNYIT, 'amennyit'), kapcsolat: _enum(b.kapcsolat, KAPCSOLATOK, 'semleges'), webForrasNelkul: b.webForrasNelkul === true,
       forras: _enum(b.forras, KERDES_FORRAS, 'jegyzet'), netesTema: _sz(b.netesTema, 200)},
     valaszok: (Array.isArray(n.valaszok) ? n.valaszok : []).slice(0, 4).map(normValasz),
     kimondott: ki, sajatSzoveg: _sz(n.sajatSzoveg, KORLAT.mezo),
@@ -77,7 +76,7 @@ function normBeallitas(b) {
   const m = _o(b.mappak) ? b.mappak : {}, k = _o(b.kapcsolok) ? b.kapcsolok : {};
   const mappak = {};
   for (const t of ['npc', 'session', 'felvonas', 'jatekos', 'regi']) mappak[t] = _lista(m[t], 10, 100);
-  return {eleres: _sz(b.eleres, 300), mappak, kapcsolok: {felvonas: k.felvonas === true, jatekos: k.jatekos === true, regi: k.regi === true}, gyors: b.gyors === true};
+  return {eleres: _sz(b.eleres, 300), mappak, kapcsolok: {felvonas: k.felvonas === true, jatekos: k.jatekos === true, regi: k.regi === true}};
 }
 
 // ---------- séma és ellenőrzés ----------
@@ -163,7 +162,7 @@ function _elozmeny(naplo) {
 }
 
 // A rendszerszöveg: szerep, szabályok, profil, előzmények, jegyzetrészletek, webes összefoglaló.
-function kontextus(profil, naplo, reszletek, webOsszefoglalo) {
+function kontextus(profil, naplo, reszletek, webOsszefoglalo, webNelkul) {
   const p = normProfil(profil), e = _elozmeny(naplo);
   const rs = (Array.isArray(reszletek) ? reszletek : []).filter(r => _o(r) && typeof r.szoveg === 'string' && r.szoveg);
   const web = _sz(webOsszefoglalo, KORLAT.web);
@@ -180,7 +179,7 @@ function kontextus(profil, naplo, reszletek, webOsszefoglalo) {
   if (e.friss.length) s.push('', '=== A LEGUTÓBBI KÉRDÉSEK ===', ...e.friss);
   if (e.javitas.length) s.push('', JAVITAS_CIM, ...e.javitas);
   if (rs.length) { s.push('', '=== KAMPÁNYJEGYZETEK ==='); for (const r of rs) s.push('[' + (r.fajl || 'jegyzet') + ']', r.szoveg); }
-  if (web) s.push('', '=== WEBES LORE-ÖSSZEFOGLALÓ ===', web);
+  if (web) s.push('', webNelkul ? '=== LORE-ÖSSZEFOGLALÓ (Claude saját tudásából, nem webes keresésből) ===' : '=== WEBES LORE-ÖSSZEFOGLALÓ ===', web);
   return s.join('\n');
 }
 
@@ -203,8 +202,8 @@ const SOROS_FORMATUM = [
 ];
 
 // Az EGYETLEN bemenet a válaszhíváshoz: utasítás + profil + előzmények + jegyzet + web + a mostani kérdés + a kimenet formája.
-function valaszBemenet(profil, naplo, reszletek, webOsszefoglalo, kerdes, kerdezo, beallitas) {
-  return [kontextus(profil, naplo, reszletek, webOsszefoglalo), '', '=== A MOSTANI KÉRDÉS ===', kerdesUzenet(kerdes, kerdezo, beallitas),
+function valaszBemenet(profil, naplo, reszletek, webOsszefoglalo, kerdes, kerdezo, beallitas, webNelkul) {
+  return [kontextus(profil, naplo, reszletek, webOsszefoglalo, webNelkul), '', '=== A MOSTANI KÉRDÉS ===', kerdesUzenet(kerdes, kerdezo, beallitas),
     '', '=== A KIMENET FORMÁJA ===', ...SOROS_FORMATUM].join('\n');
 }
 
@@ -325,9 +324,9 @@ function hasonloNpc(nev, npcLista) {
   return jo;
 }
 
-// A sample opciói: alapból az alapértelmezett modellszint, gyors módban Haiku
-function kerdesBeallitas({gyors} = {}) { return gyors ? {model: MODELL_GYORS} : {modelTier: 'default'}; }
-function webBeallitas({gyors} = {}) { return {...kerdesBeallitas({gyors}), webSearch: true}; }
+// A sample opciói: minden válasz az alapértelmezett modellszinten; a webes hívás webSearch-ös
+function kerdesBeallitas() { return {modelTier: 'default'}; }
+function webBeallitas() { return {...kerdesBeallitas(), webSearch: true}; }
 
 // ---------- jegyzetszűrés ----------
 const _nevFajl = f => String(f).split('/').pop();
@@ -453,7 +452,7 @@ function reszletekEpites(fajlok, nevek) {
 }
 
 window.NpcLogika = {
-  KORLAT, KAPCSOLATOK, MENNYIT, CIMEK, FORRASOK, PROFIL_SZOVEG_MEZOK, MODELL_GYORS, VALASZ_SEMA, TEMA_SEMA, JAVASLAT_SEMA,
+  KORLAT, KAPCSOLATOK, MENNYIT, CIMEK, FORRASOK, PROFIL_SZOVEG_MEZOK, VALASZ_SEMA, TEMA_SEMA, JAVASLAT_SEMA,
   normProfil, normNaplo, normJavaslat, normBeallitas, normTema, valaszEllenorzes, javaslatEllenorzes,
   kontextus, kerdesUzenet, valaszBemenet, bemenetMeret, sorokVagas, kartyaSorbol, netesTemaUzenet, webUzenet, profilJavaslatUzenet, kerdesBeallitas, webBeallitas,
   nevEgyezes, hasonloNpc, profilNevek, temaFigyelmeztetes, profilAlkalmaz, biztosUrl: _https, nevFajl: _nevFajl,

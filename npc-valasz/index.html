@@ -94,7 +94,6 @@ a{color:var(--arany)}
             </select></label>
         </div>
         <div class="sor">
-          <label><input type="checkbox" id="gyors"> ⚡ Gyors (Haiku)</label>
           <span class="halk">Forrás:</span>
           <label><input type="radio" name="forras" id="forras-jegyzet" value="jegyzet" checked> 📓 Jegyzet</label>
           <label><input type="radio" name="forras" id="forras-net" value="net"> 🌐 Net</label>
@@ -155,6 +154,7 @@ a{color:var(--arany)}
     <div id="eredmenyGombok" class="gombsor" hidden>
       <button type="button" data-act="ujra">↻ Újra kérdezem</button>
     </div>
+    <p id="webNelkulSor" class="figyelem" hidden>Nem volt valódi webes keresés: Claude a saját tudásából válaszolt, források nélkül.</p>
     <ul id="webForrasok" class="lista"></ul>
     <div id="javaslatPanel"></div>
   </section>

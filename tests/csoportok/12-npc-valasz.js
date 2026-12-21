@@ -21,18 +21,19 @@ describe('NPC válasz – tisztítók', () => {
       eq(L().normProfil(p), p); eq(L().normProfil(null).kapcsolat.csapat, 'semleges');
     });
     test('normNaplo: kártyák, kimondott, csak https webcím; kétszer futtatva ugyanaz', () => {
-      const n = L().normNaplo({npcId: 'a', ido: 5, kerdes: 'k', beallitas: {mennyit: 'rossz', forras: 'net', gyors: 'igen', x: 1},
+      const n = L().normNaplo({npcId: 'a', ido: 5, kerdes: 'k', beallitas: {mennyit: 'rossz', forras: 'net', gyors: 'igen', webForrasNelkul: 'igen', x: 1},
         valaszok: [{cim: 'A', mondat: 'm', forras: 'rossz', x: 1}, 1, {}, {}, {}], kimondott: 9, ujMezo: 1,
         webForrasok: [{cim: 'jó', url: 'https://pelda.hu/a'}, {cim: 'rossz', url: 'javascript:alert(1)'}, {cim: 'http', url: 'http://pelda.hu'}]});
-      eq([n.ujMezo, n.kimondott, n.valaszok.length, n.valaszok[0].forras, n.beallitas.mennyit, n.beallitas.gyors, n.beallitas.forras], [undefined, null, 4, 'kitalalt', 'amennyit', false, 'net']);
+      eq([n.ujMezo, n.kimondott, n.valaszok.length, n.valaszok[0].forras, n.beallitas.mennyit, n.beallitas.gyors, n.beallitas.webForrasNelkul, n.beallitas.forras], [undefined, null, 4, 'kitalalt', 'amennyit', undefined, false, 'net']);
       eq(n.webForrasok, [{cim: 'jó', url: 'https://pelda.hu/a'}]);
       eq(L().normNaplo(n), n); eq(L().normNaplo({kimondott: 2}).kimondott, 2);
+      eq(L().normNaplo({beallitas: {webForrasNelkul: true}}).beallitas.webForrasNelkul, true);
     });
     test('normJavaslat és normBeallitas: csak ismert mezők; kétszer futtatva ugyanaz', () => {
       const j = L().normJavaslat({npcId: 'a', mezok: {tud: 'új', nev: 'tilos', szerep: '', ismeretlen: 'x'}, allapot: 'rossz'});
       eq(j.mezok, {tud: 'új'}); eq(j.allapot, 'var'); eq(L().normJavaslat(j), j);
       const b = L().normBeallitas({eleres: 'e', mappak: {npc: ['A', 'A', 'B'], ismeretlen: ['x']}, kapcsolok: {jatekos: true, regi: 'igen'}, gyors: true, titok: 'x'});
-      eq([b.mappak.npc, b.mappak.ismeretlen, b.kapcsolok, b.gyors, b.titok], [['A', 'B'], undefined, {felvonas: false, jatekos: true, regi: false}, true, undefined]);
+      eq([b.mappak.npc, b.mappak.ismeretlen, b.kapcsolok, b.gyors, b.titok], [['A', 'B'], undefined, {felvonas: false, jatekos: true, regi: false}, undefined, undefined]);
       eq(L().normBeallitas(b), b);
     });
     test('XSS-szerű szöveg a tisztítón szövegként megmarad (a kiírás textContent-tel történik)', () => {
@@ -145,12 +146,11 @@ describe('NPC válasz – kontextus és kérések', () => {
   });
 
 describe('NPC válasz – modell', () => {
-    test('kerdesBeallitas: alapból default szint, gyors módban Haiku; a webes hívás webSearch-ös', () => {
-      eq(L().kerdesBeallitas({gyors: false}), {modelTier: 'default'});
+    test('kerdesBeallitas: mindig default szint, nincs model (Haiku megszűnt); a webes hívás webSearch-ös', () => {
       eq(L().kerdesBeallitas(), {modelTier: 'default'});
-      eq(L().kerdesBeallitas({gyors: true}), {model: 'claude-haiku-5-5'});
-      eq(L().webBeallitas({gyors: true}), {model: 'claude-haiku-5-5', webSearch: true});
-      eq(L().webBeallitas({}), {modelTier: 'default', webSearch: true});
+      eq(L().kerdesBeallitas({gyors: true}), {modelTier: 'default'});
+      eq(L().webBeallitas(), {modelTier: 'default', webSearch: true});
+      eq(L().MODELL_GYORS, undefined);
     });
   });
 
@@ -270,15 +270,15 @@ describe('NPC válasz – ál-Kapu (?test=1)', () => {
     });
     test('sample és sample.json: a valódi API alakja ({text, truncated, sources?}, limits), előre megírt válasz, naplózva', async () => {
       const K = NV.NpcFelulet.alKapu(), L1 = L(); const tartalom = [];
-      const r = await K.sample('üzenet-1', {...L1.kerdesBeallitas({gyors: true}), onText: x => tartalom.push(x)});
+      const r = await K.sample('üzenet-1', {...L1.kerdesBeallitas(), onText: x => tartalom.push(x)});
       eq([typeof r.text, r.truncated, r.sources], ['string', false, undefined]);
       eq(r.text.split('\n').map(s => L1.kartyaSorbol(s).cim), ['Alapértelmezett', 'Őszinte', 'Kitérő', 'Alkut kínál']);
       eq(tartalom.length > 4, true); eq(tartalom.at(-1).text, r.text); eq(tartalom.map(x => x.delta).join(''), r.text);
-      const w = await K.sample('üzenet-2', L1.webBeallitas({})); eq(w.sources, [{url: 'https://pelda.hu/lore', title: 'Próba forrás'}]);
+      const w = await K.sample('üzenet-2', L1.webBeallitas()); eq(w.sources, [{url: 'https://pelda.hu/lore', title: 'Próba forrás'}]);
       eq((await K.sample.json('mi a keresési témát', {modelTier: 'quick'})).tema.length > 0, true);
       eq((await K.sample.limits()).webSearch, true);
       eq(K.naplo.map(n => n.tipus), ['sample', 'sample', 'json']);
-      eq([K.naplo[0].input, K.naplo[0].opts.model, K.naplo[1].opts, K.naplo[2].opts], ['üzenet-1', 'claude-haiku-5-5', {modelTier: 'default', webSearch: true}, {modelTier: 'quick'}]);
+      eq([K.naplo[0].input, K.naplo[0].opts.model, K.naplo[1].opts, K.naplo[2].opts], ['üzenet-1', undefined, {modelTier: 'default', webSearch: true}, {modelTier: 'quick'}]);
     });
     test('hibakódok: a megadott objektummal utasít el, a megszakítás is; a lassú hívás a signalra vár', async () => {
       const K = NV.NpcFelulet.alKapu();
@@ -379,12 +379,18 @@ describe('NPC válasz – felület (ál-Kapuval)', () => {
       await kerdez(k); nclick('#kuldGomb'); await kesz(k);
       eq(figyelt.includes(1) && figyelt.includes(2) && figyelt.includes(3), true, JSON.stringify(figyelt)); eq(figyelt.at(-1), 3); eq(nS().kartyak.length, 4);
     });
-    test('⚡ Gyors: a Haikut kéri; nélküle a default szint (model nélkül)', async () => {
-      const k = await nIndit({}, seed);
-      await kerdez(k); nbe('#gyors'); nclick('#kuldGomb'); await kesz(k);
-      eq(k.naplo[0].opts.model, 'claude-haiku-5-5'); eq(k.naplo[0].opts.modelTier, undefined);
-      nbe('#gyors', false); nclick('#kuldGomb'); await kesz(k);
-      eq([k.naplo[1].opts.model, k.naplo[1].opts.modelTier], [undefined, 'default']);
+    test('nincs Haiku: minden válasz- és javaslathívás modelTier: default, model nélkül; a témajavaslat quick; nincs ⚡ kapcsoló', async () => {
+      const k = await nIndit({}, k => { seed(k); k.elore.json = (input) => input.includes('keresési témát') ? {tema: 'Téma'} : {javaslatok: []}; });
+      eq(ND().getElementById('gyors'), null);
+      await kerdez(k); nclick('#kuldGomb'); await kesz(k);
+      eq([k.naplo[0].opts.model, k.naplo[0].opts.modelTier], [undefined, 'default']);
+      nclick('[data-act="mondta"][data-i="0"]'); await until(() => k.naplo.some(x => x.tipus === 'json') && !nS().fut, 3000, 'javaslat');
+      const j = hivasok(k, 'json')[0]; eq([j.opts.model, j.opts.modelTier], [undefined, 'default']);
+      forras('net'); nclick('#kuldGomb'); await kesz(k);
+      const t = hivasok(k, 'json').at(-1); eq(t.opts.modelTier, 'quick'); eq(t.opts.model, undefined);
+      nclick('#kuldGomb'); await kesz(k);
+      for (const n of hivasok(k, 'sample')) eq([n.opts.model, n.opts.modelTier], [undefined, 'default']);
+      eq(k.naplo.some(n => JSON.stringify(n.opts).includes('haiku')), false);
     });
     test('a „mennyit árul el” és a kapcsolat alapja a profilból jön, felülírható, és a bemenetbe kerül', async () => {
       const k = await nIndit({}, seed);
@@ -426,12 +432,61 @@ describe('NPC válasz – felület (ál-Kapuval)', () => {
       nset('#tema', 'Próba Hős sorsa'); has(q('temaFigyelem').textContent, 'Próba Hős');
       nset('#tema', 'Bahamut papsága'); eq(q('temaFigyelem').hidden, true);
     });
-    test('webSearch nélküli korlátnál a 🌐 és a ⚖ nem választható; a webes hívás nem indul; üres téma nem megy', async () => {
-      const k = await nIndit({limits: {maxPromptBytes: 262144, webSearch: false}}, seed);
-      eq([q('forras-net').disabled, q('forras-mindketto').disabled, q('forras-jegyzet').disabled], [true, true, false]);
+    test('webSearch nélkül, false-szal és elutasító limits()-szel is választható a 🌐 és a ⚖; figyelmeztetés; a webes hívás elindul, csak a témát viszi; üres téma nem megy', async () => {
+      const esetek = [['nem jelzett', {maxPromptBytes: 262144, modelTiers: ['default']}, 'nem jelezte'], ['nem elérhető', {maxPromptBytes: 262144, webSearch: false}, 'nincs webes keresés'], ['nem jelzett', null, 'nem jelezte']];
+      for (const [cim, lim, szoveg] of esetek) {
+        const k = await nIndit(lim ? {limits: lim} : {}, k => { seed(k); if (!lim) k.elore.limitsHiba = {code: 'x', message: 'm'}; });
+        eq([q('forras-net').disabled, q('forras-mindketto').disabled, q('forras-jegyzet').disabled], [false, false, false], cim);
+        has(q('forrasMagyarazat').textContent, '⚠'); has(q('forrasMagyarazat').textContent, szoveg);
+        await kerdez(k, 'KÉRDÉS-SZÖVEG'); forras('net'); nclick('#kuldGomb'); await kesz(k);
+        eq(q('hibaSor').hidden, true); nset('#tema', 'Bahamut papsága'); nclick('#kuldGomb'); await kesz(k);
+        const web = hivasok(k, 'sample', n => n.opts.webSearch); eq(web.length, 1, cim);
+        eq(web[0].input, L().webUzenet('Bahamut papsága')); hasNot(web[0].input, 'KÉRDÉS-SZÖVEG');
+      }
       const k2 = await nIndit({}, seed); await kerdez(k2); forras('net'); nclick('#kuldGomb'); await kesz(k2);
+      has(q('forrasMagyarazat').textContent, 'csak az megy'); hasNot(q('forrasMagyarazat').textContent, '⚠');
       nset('#tema', '   '); nclick('#kuldGomb'); await kesz(k2);
       eq(hivasok(k2, 'sample').length, 0); has(q('hibaSor').textContent, 'témát');
+      const k3 = await nIndit({sample: false}, seed); eq([q('forras-net').disabled, q('forras-mindketto').disabled], [true, true]);
+    });
+    test('források nélküli webes hívás (nincs / üres sources): figyelmeztető sor, „saját tudásából” cím, webForrasNelkul a naplóban és a Napló fülön; sources-szal egyik sem', async () => {
+      for (const web of [{text: 'WEB-SZÖVEG'}, {text: 'WEB-SZÖVEG', sources: []}]) {
+        const k = await nIndit({}, k => { seed(k); k.elore.web = web; });
+        await kerdez(k); forras('net'); nclick('#kuldGomb'); await kesz(k); nclick('#kuldGomb'); await kesz(k);
+        eq(q('webNelkulSor').hidden, false); has(q('webNelkulSor').textContent, 'Nem volt valódi webes keresés: Claude a saját tudásából válaszolt, források nélkül.');
+        const v = valaszHivas(k)[0].input; has(v, 'LORE-ÖSSZEFOGLALÓ (Claude saját tudásából, nem webes keresésből)'); hasNot(v, 'WEBES LORE-ÖSSZEFOGLALÓ'); has(v, 'WEB-SZÖVEG');
+        eq(k.tar[naploDokik(k)[0]].beallitas.webForrasNelkul, true);
+        nclick('[data-ful="naplo"]'); nset('#naploNpc', 'n1', 'change'); has(q('naploLista').textContent, '🌐 források nélkül');
+      }
+      const k = await nIndit({}, k => { seed(k); k.elore.web = {text: 'WEB-SZÖVEG', sources: [{url: 'https://pelda.hu/a', title: 'A'}]}; });
+      await kerdez(k); forras('net'); nclick('#kuldGomb'); await kesz(k); nclick('#kuldGomb'); await kesz(k);
+      eq(q('webNelkulSor').hidden, true); hasNot(valaszHivas(k)[0].input, 'saját tudásából'); has(valaszHivas(k)[0].input, 'WEBES LORE-ÖSSZEFOGLALÓ');
+      eq(k.tar[naploDokik(k)[0]].beallitas.webForrasNelkul, false);
+      nclick('[data-ful="naplo"]'); nset('#naploNpc', 'n1', 'change'); hasNot(q('naploLista').textContent, 'források nélkül');
+      const k4 = await nIndit({}, seed); await kerdez(k4); nclick('#kuldGomb'); await kesz(k4);
+      eq(q('webNelkulSor').hidden, true); eq(k4.tar[naploDokik(k4)[0]].beallitas.webForrasNelkul, false);
+    });
+    test('forrás nélküli jelző: 🌐 forrás nélkül → 📓 → 🌐 Újra: a cím „saját tudásából”, a naplóban true; 📓 kérdésnél és NPC-váltás után rejtve; a hálós Újra megtartja; a magyarázat töltés közben üres, sample nélkül „nem elérhető”', async () => {
+      const k = await nIndit({}, k => { seed(k); k.tar['npc/n2'] = {...PROFIL, nev: 'Másik Próba'}; k.elore.web = {text: 'WEB-SZÖVEG', sources: []}; });
+      await kerdez(k); forras('net'); nclick('#kuldGomb'); await kesz(k); nclick('#kuldGomb'); await kesz(k);
+      eq(q('webNelkulSor').hidden, false);
+      forras('jegyzet'); nclick('#kuldGomb'); await kesz(k);
+      eq(q('webNelkulSor').hidden, true);
+      eq(Object.values(k.tar).filter(x => x && x.valaszok && x.beallitas.forras === 'jegyzet').map(x => x.beallitas.webForrasNelkul), [false]);
+      forras('net'); nclick('[data-act="ujra"]'); await kesz(k);
+      has(valaszHivas(k).at(-1).input, 'LORE-ÖSSZEFOGLALÓ (Claude saját tudásából, nem webes keresésből)'); hasNot(valaszHivas(k).at(-1).input, 'WEBES LORE-ÖSSZEFOGLALÓ');
+      eq(q('webNelkulSor').hidden, false);
+      eq(Object.values(k.tar).filter(x => x && x.valaszok && x.beallitas.forras === 'net').every(x => x.beallitas.webForrasNelkul === true), true);
+      nset('#npcValaszto', 'n2', 'change'); eq(q('webNelkulSor').hidden, true);
+      const k2 = await nIndit({sample: false}, seed); has(q('forrasMagyarazat').textContent, 'nem elérhető');
+      const k3 = F().alKapu(); F().indit(k3, {ujraKeses: 1}); eq(q('forrasMagyarazat').textContent, '');
+      await until(() => nS().limit, 3000, 'limits');
+    });
+    test('⚙ Beállítások: a webes keresés állapota a platform szerint (elérhető / nem jelzett / nem elérhető)', async () => {
+      await nIndit({}, seed); nclick('[data-ful="beall"]'); has(q('beallTartalom').textContent, 'Webes keresés a platform szerint: elérhető');
+      await nIndit({limits: {maxPromptBytes: 1}}, seed); has(q('beallTartalom').textContent, 'a platform szerint: nem jelzett');
+      await nIndit({limits: {webSearch: false}}, seed); has(q('beallTartalom').textContent, 'a platform szerint: nem elérhető');
+      await nIndit({}, k => { seed(k); k.elore.limitsHiba = {code: 'x'}; }); has(q('beallTartalom').textContent, 'a platform szerint: nem jelzett');
     });
     test('✓ Ezt mondta: kimondott a naplóban, az elmondott kártya kiemelve, a következő kérés bemenetében ott a mondat (az átírt is)', async () => {
       const k = await nIndit({}, seed);
@@ -571,9 +626,9 @@ describe('NPC válasz – felület (ál-Kapuval)', () => {
       eq(nS().jegyzetek.map(x => x.fajl)[0], 'Feltöltött/Próba Bölcs.md');
       nclick('[data-act="keziTorol"][data-i="0"]'); await until(() => nS().jegyzetek.length === 2, 3000, 'törlés');
     });
-    test('beállítások: a mappanév csak név (útvonal nem), a gombok a kiválasztott mappa almappáit kínálják, a változás mentve; ⚡ alapállás', async () => {
+    test('beállítások: a mappanév csak név (útvonal nem), a gombok a kiválasztott mappa almappáit kínálják, a változás mentve; a régi ⚡ mező eltűnik', async () => {
       const k = await nIndit({}, k => { seed(k); k.tar['beallitas/alap'] = {gyors: true}; });
-      eq(q('gyors').checked, true);
+      eq([ND().getElementById('gyors'), nq('[data-beall="gyors"]'), nS().beall.gyors], [null, null, undefined]);
       await F().fajlokBetolt([fakeFile('NPC-k/a.md', 'x'), fakeFile('Összefoglalók/b.md', 'y'), fakeFile('.rejtett/c.md', 'z'), fakeFile('gyoker.md', 'w')]);
       eq(nqa('[data-act="mappaValaszt"][data-tipus="npc"]').map(b => b.dataset.nev), ['NPC-k', 'Összefoglalók']);
       nclick('[data-act="mappaValaszt"][data-tipus="npc"][data-nev="NPC-k"]');
@@ -583,7 +638,7 @@ describe('NPC válasz – felület (ál-Kapuval)', () => {
       nset('[data-mappa="regi"]', '/abszolut/utvonal', 'change');
       has(q('hibaSor').textContent, 'nem útvonalat'); eq(k.irasok.length, iras); eq(k.tar['beallitas/alap'].mappak.regi, []);
       has(q('beallTartalom').textContent, 'nem útvonalat');
-      nbe('[data-beall="gyors"]', false); await until(() => k.tar['beallitas/alap'].gyors === false, 3000, 'gyors mentve');
+      await until(() => k.tar['beallitas/alap'].gyors === undefined, 3000, 'a régi gyors mező nem marad meg');
     });
     test('NPC-lista és -szerkesztő: új NPC mentése, szerkesztés (csak valódi változásra ír), kétlépéses törlés a naplóval együtt', async () => {
       const k = await nIndit({}, k => { seed(k); k.tar['naplo/a'] = NAPLO_ELOZO; });
@@ -650,11 +705,11 @@ describe('NPC válasz – felület (ál-Kapuval)', () => {
     });
     test('beállítások: lassú vagy hibás adattárnál zárolva, a ⚙ kattintása nem ír a beállításba', async () => {
       const k = await nIndit({}, k => { k.elore.dbLassu = true; }, {idokorlat: 40});
-      eq(nq('[data-beall="gyors"]').disabled, true); has(q('beallTartalom').textContent, 'betöltése után');
-      nbe('[data-beall="gyors"]'); eq(k.irasok, []);
+      eq(nq('[data-mappa="npc"]').disabled, true); has(q('beallTartalom').textContent, 'betöltése után');
+      nset('[data-mappa="npc"]', 'X', 'change'); eq(k.irasok, []);
       const k2 = await nIndit({}, k => { k.elore.dbHiba = mi => mi === 'get' ? {code: 'revoked'} : null; });
-      eq(nS().betoltes, 'hiba'); eq(nq('[data-beall="gyors"]').disabled, true);
-      nbe('[data-beall="gyors"]'); eq(k2.irasok, []); eq(k2.tar, {});
+      eq(nS().betoltes, 'hiba'); eq(nq('[data-mappa="npc"]').disabled, true);
+      nset('[data-mappa="npc"]', 'X', 'change'); eq(k2.irasok, []); eq(k2.tar, {});
     });
     test('profiljavaslat elfogadása nyitott szerkesztőnél: az elfogadott mező bekerül, az időközben átírt marad (figyelmeztetéssel), mentés után sem vész el', async () => {
       const k = await nIndit({}, k => { seed(k); k.tar['javaslat/j'] = {npcId: 'n1', naploId: 'a', mezok: {tud: 'ÚJ-TUDÁS', akar: 'ÚJ-AKARÁS'}, allapot: 'var'}; });

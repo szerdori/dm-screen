@@ -16,6 +16,6 @@ Játék közben a játékosok olyan NPC-t kérdeznek, aki többet tud, mint a DM
 ## Következmények
 - Az artifactot nem a GitHub Pages szolgálja: a fő session közzéteszi a platformon (`publish_files`, `index.html` + `logika.js` + `felulet.js`); a tárolóban lévő mappa a forrás és a teszt alapja. Frissítéshez újra közzé kell tenni.
 - A tárolóban a mappa teszttel és ellenőrzéssel lefedett (`tests/csoportok/12-npc-valasz.js`, ál-`Kapu`-val, valódi hívás nélkül); nem tölt be közös DM Screen modult, nincs `localStorage`, ezért a verzióőr nem vonatkozik rá.
-- A platform leírása szerint a `quick` modellszint párbeszédre nem való, ezért az alap a `default`, a „⚡ Gyors” kapcsoló a Haiku.
-- A válaszok és a webes lore a felhasználó előfizetési keretéből mennek; a kontextus-korlátok és a ⚡ Gyors tartják kordában.
+- A platform leírása szerint a `quick` modellszint párbeszédre nem való, ezért az alap a `default`, a „⚡ Gyors” kapcsoló a Haiku. **Kiegészítés (2026-12-21, a felhasználó döntése):** a ⚡ Gyors / Haiku megszűnt, minden válasz `default`; a netes keresés mindig választható (`TERV-npc-valasz.md` 7. és 13. döntés).
+- A válaszok és a webes lore a felhasználó előfizetési keretéből mennek; a kontextus-korlátok (2026-12-21-ig a ⚡ Gyors is) tartják kordában.
 - Ha a platform adattára vagy a mappaválasztás megváltozik, ez a döntés újraértékelendő.
