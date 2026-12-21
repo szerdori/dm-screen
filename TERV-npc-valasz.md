@@ -60,6 +60,16 @@ Játék közben a játékosok olyan NPC-t kérdeznek, aki többet tud, mint a DM
 - **4. Később:** „🔎 Mélyebb keresés” (az AI maga keres a jegyzetekben eszközzel, csak gombra); „Kérdezz tovább”; NPC-import a DM Screen mentéséből; a napló exportja `.md`-be.
 - **5. Lezárás:** `npc-valasz/README.md`, `CLAUDE.md` (fájltérkép, állapot), `docs/dontesek/0008-npc-valasz-artifact.md`, `docs/mukodes.md`.
 
+## Mi lett belőle – kívánságlista (2026-12-21)
+Kész (a felhasználó kérése, 2026-12-21; 7., 13–15. döntés), lépésenként külön commit: `a693767` (netes keresés mindig elérhető, Haiku ki), `7b6198b` (új NPC kitöltött profillal), `a43c475` (beszélgetések, chatnézet). Előtte `add2aa2` (11–12. döntés: új NPC a kérdésből, végleges válasz és megjegyzés). A teljes tesztcsomag 712 teszt, mind sikeres. Minden lépés: fejlesztő → teljes teszt + `ellenorzes.ps1` → `ellenorzo` → javítókör → szűk újraellenőrzés.
+Eltérések / pontosítások:
+- A webes jelző (`webForrasNelkul`) csak új webes összefoglalónál változik; „nincs érvényes https forrás” is forrás nélkülinek számít.
+- A Megállítás az új NPC láncán `S.leall` jelzővel működik (signal helyett), minden szakaszban.
+- A kézzel indított „＋ Új NPC” szerkesztőjében a keresőmező üres (netes kereséshez a DM írja be a nevet).
+- A beszélgetés átnevezése `set` (cím + letrehozva), hogy félig sikerült írás után is pótolja a dokumentumot; az árva (dokumentum nélküli, de körrel rendelkező) beszélgetés folytatható; a 0 körös nem látszik a listában.
+- Újraindítás / Folytatás után a legutolsó kör aktív; 🌐 / ⚖ módban az Újra kérdezem ilyenkor előbb témát javasol, és utána is ugyanazt a (nem kimondott) kört cseréli.
+- Élesben (valódi platformon) még nincs kipróbálva: a webes keresés tényleges működése és a chatnézet keskeny ablakban.
+
 ## Mi lett belőle (2026-12-20, az MVP lezárva)
 Kész: az 1., 2. és 3. lépés (commitok: `b414fb1`, `5adbc2a`, `4042e57`); a 5. lépésből a `CLAUDE.md`, a `docs/mukodes.md` és a `docs/dontesek/0008`. A teljes tesztcsomag 637 teszt, mind sikeres (a `12-npc-valasz.js` kb. 77).
 Eltérések a tervtől:
