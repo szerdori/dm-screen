@@ -1,7 +1,7 @@
 // Zsákmány és Csapat nézet ablaka (felület): rajzolás, rendezés, keresés, csapatdobás.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('ablakok', N) és az index.html-ben az ablakok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('ablakok', 7);
+modul('ablakok', 8);
 
 // ---------- zsákmány (megjelenítés) ----------
 function openLoot() {
@@ -112,13 +112,8 @@ function inspirationGomb(id) {
   return r && !r.used ? '<span class="muted" title="Az Inspiration már megvan">✨ van Inspiration</span>'
     : `<button class="small" data-act="partyInspiration" data-pc="${esc(id)}" title="Inspiration adása a játékosnak (a telefonos lapján megjelenik)">＋ Inspiration</button>`;
 }
-function partyHtml() {
-  const pcs = partyMembers();
-  if (!pcs.length) return `<h2>👥 Csapat</h2>${partyMembersBar(pcs)}<p class="muted">${S.library.length
-    ? 'Nincs senki a csapatban. Tegyél be valakit a fenti listából.'
-    : 'Még nincs játékos a könyvtárban. Importáld őket a <b>＋ Hozzáadás / Könyvtár → D&D Beyond</b> fülön, vagy hozz létre egy „Játékos” típusú lényt.'}</p>`;
-  const head = pcs.map(c => `<th class="sortable" data-sort="s" data-col="${esc(c.id)}" title="Rendezés ${esc(c.name)} skilljei szerint">${esc(c.name)}${sortArrow('s', c.id)}</th>`).join('');
-  // passzív értékek (sorok rendezhetők)
+// passzív értékek táblázata (sorok rendezhetők)
+function partyPasszivHtml(pcs) {
   const prow = pcs.map(c => ({c, v: PASSIVES.map(([k]) => passiveScore(c, k))}));
   const pBest = PASSIVES.map((_, i) => Math.max(...prow.map(r => r.v[i])));
   const ps = partySort.p;
@@ -127,7 +122,11 @@ function partyHtml() {
   const passives = `<table class="ptable"><tr><th class="sortable" data-sort="p" data-col="name">Név${sortArrow('p', 'name')}</th>${PASSIVES.map(([, l], i) => `<th class="sortable" data-sort="p" data-col="${i}">Passive ${l}${sortArrow('p', i)}</th>`).join('')}<th>Látás</th><th>Nyelvek</th></tr>
     ${prow.map(({c, v}) => `<tr><td><b>${esc(c.name)}</b></td>${v.map((x, i) => `<td class="${x === pBest[i] ? 'best' : ''}">${esc(x)}</td>`).join('')}
       <td>${esc((c.senses.match(/darkvision\s*\d+\s*ft\.?/i) || ['–'])[0])}</td><td style="white-space:normal;text-align:left">${esc(c.languages || '–')}</td></tr>`).join('')}</table>`;
-  // skill-táblázat: alapból képességek szerint; rendezhető ábécébe vagy egy tag bónusza szerint
+  return passives;
+}
+// skill-táblázat: alapból képességek szerint; rendezhető ábécébe vagy egy tag bónusza szerint
+function partySkillHtml(pcs) {
+  const head = pcs.map(c => `<th class="sortable" data-sort="s" data-col="${esc(c.id)}" title="Rendezés ${esc(c.name)} skilljei szerint">${esc(c.name)}${sortArrow('s', c.id)}</th>`).join('');
   let keys = ['str', 'dex', 'int', 'wis', 'cha'].flatMap(a => Object.keys(SKILLS).filter(k => SKILLS[k] === a));
   const ss = partySort.s, sortPc = pcs.find(c => c.id === ss.col);
   if (ss.col === 'skill') keys.sort((a, b) => a.localeCompare(b) * ss.dir);
@@ -141,24 +140,34 @@ function partyHtml() {
   }).join('');
   const skills = `<table class="ptable"><tr><th class="sortable" data-sort="s" data-col="skill">Skill${sortArrow('s', 'skill')}</th>${head}<th>${ss.col ? '<button class="small" data-act="partySortReset" title="Vissza a képességek szerinti sorrendhez">alap sorrend</button>' : ''}</th></tr>${rows}</table>
     <p class="hint">● jártas · ◆ expertise · ½ fél jártasság (Jack of All Trades) · aranyszínű = a csapat legjobbja · a fejlécre kattintva rendezhető (▼ csökkenő, ▲ növekvő) · a skill nevére kattintva a leírása</p>`;
-  // karakterkártyák
-  const hely = i => { const h = i.equipped && Sheet.helyOf(i, betoltottSzabalykonyv()); return h ? ` (${h.nev})` : ''; };
-  const item = i => `<li data-item="${esc((i.name + ' ' + i.note + ' ' + i.container).toLowerCase())}"><span class="${i.magic ? 'mag' : ''}" title="${esc(i.rarity)}">${i.qty !== 1 ? esc(i.qty) + '× ' : ''}${esc(i.name)}</span>${i.attuned ? '<span class="flag">✦ hangolva</span>' : i.equipped ? `<span class="flag">viselve${esc(hely(i))}</span>` : ''}${i.note ? `<br><span class="note">${esc(i.note)}</span>` : ''}</li>`;
-  const card = c => {
-    const main = c.inventory.filter(i => !i.container).sort((a, b) => (b.attuned - a.attuned) || (b.equipped - a.equipped) || (b.magic - a.magic));
-    const groups = [...new Set(c.inventory.filter(i => i.container).map(i => i.container))];
-    return `<div class="pcard" data-pcard="${esc(c.id)}">
+  return skills;
+}
+// egy tárgy sora a karakterkártyán
+function partyTargyHtml(i) {
+  const hely = () => { const h = i.equipped && Sheet.helyOf(i, betoltottSzabalykonyv()); return h ? ` (${h.nev})` : ''; };
+  return `<li data-item="${esc((i.name + ' ' + i.note + ' ' + i.container).toLowerCase())}"><span class="${i.magic ? 'mag' : ''}" title="${esc(i.rarity)}">${i.qty !== 1 ? esc(i.qty) + '× ' : ''}${esc(i.name)}</span>${i.attuned ? '<span class="flag">✦ hangolva</span>' : i.equipped ? `<span class="flag">viselve${esc(hely())}</span>` : ''}${i.note ? `<br><span class="note">${esc(i.note)}</span>` : ''}</li>`;
+}
+// egy játékos kártyája: pénz, felszerelés, eszközök, jegyzet, gombok
+function partyKartyaHtml(c) {
+  const main = c.inventory.filter(i => !i.container).sort((a, b) => (b.attuned - a.attuned) || (b.equipped - a.equipped) || (b.magic - a.magic));
+  const groups = [...new Set(c.inventory.filter(i => i.container).map(i => i.container))];
+  return `<div class="pcard" data-pcard="${esc(c.id)}">
       <h3>${c.portrait ? `<img class="av" src="${esc(c.portrait)}" alt="" onerror="this.style.display='none'">` : ''}${esc(c.name)}</h3>
       <div class="muted" style="font-size:12px">${esc(c.type)} · AC ${esc(c.ac)} · HP ${esc(c.hp.max)} · ${esc(c.speed)}${c.kind === 'pc' ? ' · ' + lapJelveny(c.id) : ''}</div>
       <h4>Pénz</h4><div>${esc(coinStr(c.currency) || '–')}${coinsGp(c.currency) ? ` <span class="muted">(≈ ${esc(coinsGp(c.currency))} gp)</span>` : ''}</div>
-      <h4>Felszerelés</h4>${c.inventory.length ? `<ul class="inv">${main.map(item).join('')}</ul>
-        ${groups.map(g => `<h4>🎒 ${esc(g)}</h4><ul class="inv">${c.inventory.filter(i => i.container === g).map(item).join('')}</ul>`).join('')}` : '<div class="muted">–</div>'}
+      <h4>Felszerelés</h4>${c.inventory.length ? `<ul class="inv">${main.map(partyTargyHtml).join('')}</ul>
+        ${groups.map(g => `<h4>🎒 ${esc(g)}</h4><ul class="inv">${c.inventory.filter(i => i.container === g).map(partyTargyHtml).join('')}</ul>`).join('')}` : '<div class="muted">–</div>'}
       <h4>Eszközök, hangszerek</h4><div>${esc(c.tools || '–')}</div>
       ${c.notes ? `<h4>Jegyzet</h4><div style="white-space:pre-wrap">${esc(c.notes)}</div>` : ''}
       <div class="hint" style="margin-top:6px">${c.importedAt ? `D&D Beyond import: ${esc(c.importedAt)} – frissítéshez importáld újra a könyvjelzővel.` : ''}
         <button class="small" data-act="partyEdit" data-pc="${esc(c.id)}">✎ Szerkesztés</button> ${szintlepesGomb(c.id, 'party')} ${inspirationGomb(c.id)}</div>
     </div>`;
-  };
+}
+function partyHtml() {
+  const pcs = partyMembers();
+  if (!pcs.length) return `<h2>👥 Csapat</h2>${partyMembersBar(pcs)}<p class="muted">${S.library.length
+    ? 'Nincs senki a csapatban. Tegyél be valakit a fenti listából.'
+    : 'Még nincs játékos a könyvtárban. Importáld őket a <b>＋ Hozzáadás / Könyvtár → D&D Beyond</b> fülön, vagy hozz létre egy „Játékos” típusú lényt.'}</p>`;
   const total = {}; pcs.forEach(c => COINS.forEach(k => total[k] = (total[k] || 0) + (c.currency[k] || 0)));
   return `<h2>👥 Csapat</h2>
     ${partyMembersBar(pcs)}
@@ -166,13 +175,13 @@ function partyHtml() {
       <label>DC <input id="keresDc" type="number" min="1" max="40" placeholder="–" style="width:56px" title="Nem kötelező. A játékos nem látja; a naplóban ✔ / ✖ jelzi, sikerült-e."></label></div>
     <div id="keresAllas" class="le">${keresAllasHtml()}</div>
     <div id="partyRoll" class="le"></div>
-    <h3>Passzív értékek</h3>${passives}
-    <h3>Skillek</h3>${skills}
+    <h3>Passzív értékek</h3>${partyPasszivHtml(pcs)}
+    <h3>Skillek</h3>${partySkillHtml(pcs)}
     <h3>Képességpróbák és mentők</h3>${partyAbilHtml(pcs)}
     <h3>Felszerelés</h3>
     <div class="toolbar"><input id="partySearch" placeholder="Keresés a tárgyak között (pl. kötél, potion, scroll)…" style="flex:1"><span id="partySearchInfo" class="hint"></span>
       <span>Csapat pénze: <b>${esc(coinStr(total) || '0')}</b> <span class="muted">(≈ ${esc(coinsGp(total))} gp)</span></span></div>
-    <div class="pcards">${pcs.map(card).join('')}</div>`;
+    <div class="pcards">${pcs.map(partyKartyaHtml).join('')}</div>`;
 }
 function filterPartyItems(q) {
   q = q.trim().toLowerCase();

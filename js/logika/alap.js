@@ -1,7 +1,7 @@
 // Alapok és állapot (logika, DOM nélkül): a közös fájlok segédei, a DM Screen állapota (S) és a mindenhol használt kis segédek.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('alap', N) és az index.html-ben az alap.js?v=N és a VART_MODULOK.
 'use strict';
-modul('alap', 2);
+modul('alap', 3);
 
 // ---------- a logika üzenetei a felületnek ----------
 // A logika nem hívja a felületet: ide szól (napló, mentésjelző, telefonos lap változása), az indulas.js köti be. Ami gombra történik, azt a gomb kezelője rajzolja (AKCIOK).
@@ -12,6 +12,8 @@ const Ertesito = {naplo() {}, mentesAllapot() {}, lapokValtoztak() {}};
 const {ABIL, ABIL_FULL, SKILLS, skillLabel, EMAIL_RE, num, isObj, safeUrl, sgn, propOf} = Sheet;
 // a szerződés (szerzodes.js): útvonalak, a lények formátuma és a bejövő adatok tisztítói
 const {HELYI, CSATORNA, SECTIONS, TEMPLATE, KINDS, str, safeId, blankCreature, splitEntry, normInventory, normCreature, normCombatant, sanitizeState} = Szerzodes;
+// igaz, ha a régi kozos.js / sheet.js annyira régi, hogy hiányzik belőle, ami nélkül az adat be sem olvasható: ilyenkor nem töltünk be és nem mentünk (a helyi másolatba sem)
+const hianyosFajl = () => typeof ervenyesAzonosito !== 'function' || typeof kockaDobas !== 'function' || typeof Sheet?.targyLista !== 'function';
 // igaz, ha valamelyik közös fájl régi; a nagyon régi kozos.js-ben az elteroModulok még nincs meg – az is régi
 const regiFajl = () => typeof elteroModulok !== 'function' || elteroModulok(VART_MODULOK).length > 0;
 const CONDITIONS = ['Blinded','Charmed','Deafened','Exhaustion','Frightened','Grappled','Incapacitated','Invisible','Paralyzed','Petrified','Poisoned','Prone','Restrained','Stunned','Unconscious'];

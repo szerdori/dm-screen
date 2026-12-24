@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-utvonal, a karakter.html része): rajzolás, útvonal (#lap/id), kapu
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-utvonal', N) és a karakter.html-ben a lap-utvonal.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-utvonal', 2);
+modul('lap-utvonal', 3);
 
 // a DM Screen oldalpanelébe ágyazva (karakter.html?beagyazva=1; TERV-fejlesztesek-2026-11-21.md, 3. lépés)
 let beagyazva = new URLSearchParams(location.search).has('beagyazva');
@@ -39,8 +39,8 @@ function render(force = false) {
 }
 function route() {
   $('#infoPop').hidden = true;
-  const m = location.hash.match(/^#lap\/([A-Za-z0-9_-]{1,64})$/);
-  const id = m ? m[1] : null;
+  const m = location.hash.match(/^#lap\/(.*)$/);
+  const id = m && ervenyesAzonosito(m[1]) ? m[1] : null;
   if (id !== view.id) { view = {id, tab: 'harc'}; draft = null; lu = null; hdOpen = false; castOpen = null; featPick = null; slotValaszt = null; helyValaszt = null; searchQ = {spell: '', item: '', feat: ''}; window.scrollTo(0, 0); }
   render(true);
 }

@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 10);
+modul('harcter', 11);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -105,6 +105,22 @@ function renderTiles() {
 // a csempe támadássorában a Recharge: ⟳5 és az állapota (✓ kész / ✗ elhasználva; TERV-npc-kovetes.md); a ⟳ dob, a ✓ / ✗ átállít
 const rechJel = (r, min) => `<span class="roll" data-rech="${esc(min)}"${r ? ` data-k="${esc(r.kulcs)}"` : ''} title="${TIP_RECH}">⟳${esc(min)}</span>` +
   (r ? `<span class="rechallas ${r.used ? 'ki' : 'be'}" data-act="npcRech" data-k="${esc(r.kulcs)}" title="${r.used ? 'Elhasználva – a köre elején dob; kattints az átállításhoz' : 'Kész – kattints, ha elhasználta'}">${r.used ? '✗' : '✓'}</span>` : '');
+// a csempe támadássorai (action, bonus action) és a többi, csak név szerint felsorolt elem
+function tileTamadasok(x) {
+  const c = x.c, atkRows = [], others = [], allas = c.kind !== 'pc' ? npcAllas(x) : [];
+  [...c.actions.map(a => [a, '']), ...c.bonusActions.map(a => [a, 'B'])].forEach(([a0, t]) => {
+    const a = {...a0, text: lenySablon(c, a0)}, inf = atkInfo(a.name + ' ' + a.text);
+    const rech = (a.name.match(/Recharge (\d)/) || [])[1];
+    if (inf.hit || inf.dice.length) {
+      atkRows.push(`<div class="atk" data-label="${esc(a.name)}" data-kind="${esc(tamadasFajta(a.name, a.text))}">${t ?`<span class="tag">${t}</span>` : ''}<span class="an" title="${esc(a.text)}">${esc(a.name.replace(/\s*\(Recharge[^)]*\)/, ''))}</span>` +
+        (rech ? rechJel(allas.find(r => r.fajta === 'rech' && r.forras === a.name), rech) : '') +
+        (inf.hit ? `<span class="roll hit" data-hit="${inf.hit}" title="${TIP_HIT}">${inf.hit}</span>` : '') +
+        inf.dice.slice(0, 3).map(d => `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(Sheet.dmgType(d.type))}" title="${TIP_DMG}">${d.expr}</span>${d.type ? `<small class="muted">${esc(d.type)}</small>` : ''}`).join(' ') + '</div>');
+    } else others.push((t ? t + ': ' : '') + a.name);
+  });
+  c.reactions.forEach(a => others.push('R: ' + a.name));
+  return {atkRows, others};
+}
 function tileHtml(x) {
   const c = x.c, max = c.hp.max || 1;
   const pct = Math.max(0, Math.min(100, x.hp / max * 100));
@@ -117,18 +133,7 @@ function tileHtml(x) {
   const tmpPct = x.temp ? Math.min(100, x.temp / max * 100) : 0;
   const chips = (x.conc ? `<span class="chip conc" data-act="toggleConc" title="Koncentráció – kattints a megszüntetéshez">Koncentráció</span>` : '') +
     x.cond.map((k, i) => `<span class="chip" data-act="condInfo" data-i="${i}" title="Kattints a leírásért (onnan veheted le)">${esc(k.name)}${k.rounds != null ? ' (' + k.rounds + ')' : ''}</span>`).join('');
-  const atkRows = [], others = [], allas = c.kind !== 'pc' ? npcAllas(x) : [];
-  [...c.actions.map(a => [a, '']), ...c.bonusActions.map(a => [a, 'B'])].forEach(([a0, t]) => {
-    const a = {...a0, text: lenySablon(c, a0)}, inf = atkInfo(a.name + ' ' + a.text);
-    const rech = (a.name.match(/Recharge (\d)/) || [])[1];
-    if (inf.hit || inf.dice.length) {
-      atkRows.push(`<div class="atk" data-label="${esc(a.name)}" data-kind="${esc(tamadasFajta(a.name, a.text))}">${t ?`<span class="tag">${t}</span>` : ''}<span class="an" title="${esc(a.text)}">${esc(a.name.replace(/\s*\(Recharge[^)]*\)/, ''))}</span>` +
-        (rech ? rechJel(allas.find(r => r.fajta === 'rech' && r.forras === a.name), rech) : '') +
-        (inf.hit ? `<span class="roll hit" data-hit="${inf.hit}" title="${TIP_HIT}">${inf.hit}</span>` : '') +
-        inf.dice.slice(0, 3).map(d => `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(Sheet.dmgType(d.type))}" title="${TIP_DMG}">${d.expr}</span>${d.type ? `<small class="muted">${esc(d.type)}</small>` : ''}`).join(' ') + '</div>');
-    } else others.push((t ? t + ': ' : '') + a.name);
-  });
-  c.reactions.forEach(a => others.push('R: ' + a.name));
+  const {atkRows, others} = tileTamadasok(x);
   const legN = c.legendary.length ? (c.legendaryCount || 3) : 0;
   const pips = legN ? `<span class="pips" title="Legendás akciók">LA ${Array.from({length: legN}, (_, i) => `<span class="pip ${i < x.leg ? 'used' : 'free'}" data-act="leg" data-i="${i}"></span>`).join('')}</span>` : '';
   return `<div class="${esc(cls.join(' '))}" data-cid="${esc(x.cid)}">
@@ -199,6 +204,13 @@ function csik(x, mi, {label = '', kind = '', nev, kicsi = '', gombok = '', tx = 
 }
 const csikHit = b => `<span class="roll hit rb" data-hit="${esc(b)}" title="${TIP_HIT}">${esc(b)}</span>`;
 const csikDmg = (expr, type) => `<span class="roll rb" data-roll="${esc(expr)}" data-type="${esc(type)}" title="${TIP_DMG}">${esc(expr)}</span>`;
+// a nyitott slotválasztó a csík alatt: a lény slotjai a varázslat szintjén és fölötte
+// forras: csak ennek a varázslásnak a slotjai (nélküle mindé); konc: data-konc a gombokon (null = nincs ilyen attribútum); up: a magasabb slot erősebb
+function castValasztoHtml(x, nev, {szint, forras, konc = null, up}) {
+  const valaszt = npcCastValasztas(x, Math.max(1, szint), forras);
+  return `<div class="row castpick">${valaszt.map(o => `<button class="small" data-act="npcCast" data-k="${esc(o.kulcs)}" data-n="${esc(nev)}"${konc == null ? '' : ` data-konc="${konc}"`} data-l="${esc(o.szint)}">${esc(o.szint)}. szint (${esc(o.szabad)} szabad)${o.szint > szint ? (up ? ' ⬆ erősebb' : ' ⬆') : ''}</button>`).join('')
+    || '<span class="hint">Nincs szabad slot ehhez a szinthez.</span>'}<button class="small" data-act="npcCastNyit" data-n="${esc(nev)}">Mégse</button></div>`;
+}
 // a statblokk egy (nem varázslás) eleme: támadásnál támadó- és sebzésgomb; a „(Recharge 5–6)”, „(3/Day)” a kis szövegbe (a pöttyük az ⚡ Erőforrások blokkban)
 function elemCsik(c, x, e, k, i) {
   const tx = lenySablon(c, e), inf = atkInfo(e.name + ' ' + tx), zarojel = (e.name.match(/\(([^)]*)\)/g) || []).map(z => z.slice(1, -1));
@@ -211,10 +223,9 @@ function elemCsik(c, x, e, k, i) {
   const sp = x && c.kind !== 'pc' ? npcElemVarazslat(e) : null;
   if (sp) {
     const r = npcSzabalyVarazslat(sp.nev), id = x.cid + '|' + sp.nev, nyitva = npcCastNyitva === id;
-    const up = /at higher levels|higher[- ]level/i.test(r?.tx || ''), valaszt = nyitva ? npcCastValasztas(x, Math.max(1, sp.szint)) : [];
+    const up = /at higher levels|higher[- ]level/i.test(r?.tx || '');
     const cast = sp.szint ? `<button class="small cast ${nyitva ? 'on' : ''}" data-act="npcCastNyit" data-n="${esc(sp.nev)}">✨ Cast</button>` : '';
-    const pick = nyitva ? `<div class="row castpick">${valaszt.map(o => `<button class="small" data-act="npcCast" data-k="${esc(o.kulcs)}" data-n="${esc(sp.nev)}" data-konc="${r?.k || /\bconcentration\b/i.test(tx) ? 1 : ''}" data-l="${esc(o.szint)}">${esc(o.szint)}. szint (${esc(o.szabad)} szabad)${o.szint > sp.szint ? (up ? ' ⬆ erősebb' : ' ⬆') : ''}</button>`).join('')
-      || '<span class="hint">Nincs szabad slot ehhez a szinthez.</span>'}<button class="small" data-act="npcCastNyit" data-n="${esc(sp.nev)}">Mégse</button></div>` : '';
+    const pick = nyitva ? castValasztoHtml(x, sp.nev, {szint: sp.szint, konc: r?.k || /\bconcentration\b/i.test(tx) ? 1 : '', up}) : '';
     const tobbi = zarojel.filter(z => !/^\s*(?:\d\.?\s*(?:szint\w*|lvl|level)|(?:lvl|level)\s*\d|cantrip)\s*$/i.test(z));
     return csik(x, k + ':' + i, {label: e.name, kind: tamadasFajta(e.name, tx), nev: esc(sp.nev || nev) + ` <span class="lvl">${sp.szint ? 'lvl ' + esc(sp.szint) : 'cantrip'}</span>`,
       kicsi: esc([...tobbi, tipusok.join(', ')].filter(Boolean).join(' · ')), gombok: gombok + (r?.k || /\bconcentration\b/i.test(tx) ? '<span class="hint" title="koncentráció">🌀</span>' : '') + cast, tx: linkify(tx)}) + pick;
@@ -241,9 +252,7 @@ function npcSpellSor(x, v, s, nev, allas) {
   const cast = s.fajta === 'slot' ? `<button class="small cast ${nyitva ? 'on' : ''}" data-act="npcCastNyit" data-n="${esc(nev)}">✨ Cast</button>`
     : nap ? `<button class="small cast" data-act="npcCast" data-k="${esc(nap.kulcs)}" data-n="${esc(nev)}" ${nap.used >= nap.max ? 'disabled title="Elfogyott"' : ''}>✨ Cast${s.each ? ` <small>${esc(nap.max - nap.used)}/${esc(nap.max)}</small>` : ''}</button>`
     : r?.k ? `<button class="small cast" data-act="npcCast" data-k="" data-n="${esc(nev)}">✨ Cast</button>` : '';
-  const valaszt = nyitva ? npcCastValasztas(x, Math.max(1, szint), v.forras) : [];
-  const pick = nyitva ? `<div class="row castpick">${valaszt.map(o => `<button class="small" data-act="npcCast" data-k="${esc(o.kulcs)}" data-n="${esc(nev)}" data-l="${esc(o.szint)}">${esc(o.szint)}. szint (${esc(o.szabad)} szabad)${o.szint > szint ? (up ? ' ⬆ erősebb' : ' ⬆') : ''}</button>`).join('')
-    || '<span class="hint">Nincs szabad slot ehhez a szinthez.</span>'}<button class="small" data-act="npcCastNyit" data-n="${esc(nev)}">Mégse</button></div>` : '';
+  const pick = nyitva ? castValasztoHtml(x, nev, {szint, forras: v.forras, up}) : '';
   const gombok = (atk ? csikHit(sgn(v.atk)) : '') + (kocka ? csikDmg(kocka, gyogy ? '-' : Sheet.dmgType(tx)) : '') + (r?.k ? '<span class="hint" title="koncentráció">🌀</span>' : '') + cast;
   return csik(x, 'sp:' + v.forras + ':' + nev, {label: nevKi, kind: tamadasFajta(nev, tx), nev: esc(nevKi) + (szint || r || s.fajta === 'cantrip' ? ` <span class="lvl">${szint ? 'lvl ' + esc(szint) : 'cantrip'}</span>` : '') + (darab > 1 ?` <span class="hint">(×${esc(darab)})</span>` : ''), kicsi: esc(info), gombok,
     tx: r ? esc(r.tx).replace(/\n/g, '<br>') : `<span class="hint">${esc(NINCS_LEIRAS[szabalyAllapot()])}</span>`}) + pick;

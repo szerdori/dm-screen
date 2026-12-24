@@ -1,26 +1,16 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 7);
+modul('harc', 8);
 
 // ---------- kocka ----------
-function roll(expr) {
-  const e = String(expr).replace(/\s+/g, '').replace(/[−–]/g, '-');
-  const terms = e.match(/[+-]?[^+-]+/g) || [];
-  let total = 0; const parts = [];
-  for (const t of terms) {
-    const sign = t[0] === '-' ? -1 : 1;
-    const body = t.replace(/^[+-]/, '');
-    const m = body.match(/^(\d*)d(\d+)$/i);
-    if (m) {
-      const n = Math.min(+(m[1] || 1), 200), d = +m[2]; const rs = [];
-      for (let i = 0; i < n; i++) rs.push(rnd(d));
-      total += sign * rs.reduce((a, b) => a + b, 0);
-      parts.push((sign < 0 ? '−' : '') + `[${rs.join(',')}]`);
-    } else if (/^\d+$/.test(body)) { total += sign * +body; parts.push((sign < 0 ? '−' : '+') + body); }
-  }
-  return {total, detail: parts.join(' ')};
-}
+// szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
+function roll(expr) { return /[*×\/]|k[hl]?\d/i.test(expr) ? {total: 0, detail: 'nem értelmezhető'} : kockaDobas(expr); }
+// a HP-formula dobható része: „12 (1d8+8)” → 1d8+8; kocka nélküli szövegnél (5e.tools „special”) üres: marad a max HP
+const hpKocka = f => {
+  const s = String(f || '').replace(/^\s*\d+\s*\((.*)\)\s*$/, '$1').replace(/[()]/g, '');
+  return /^\s*(?:\d*d\d+|\d+)(?:\s*[+\-−–]\s*(?:\d*d\d+|\d+))*\s*$/i.test(s) ? s.trim() : (s.match(/\d*d\d+(?:\s*[+\-−–]\s*(?:\d*d\d+|\d+))*/i) || [''])[0];
+};
 function rollHit(bonus, who, label, mode) {
   const b = parseInt(bonus) || 0;
   const a = rnd(20), a2 = rnd(20);
@@ -70,7 +60,7 @@ function addToEncounter(creature, count = 1, mentettHp = false) {  // mentettHp:
     c.libId = creature.libId || creature.id;
     const num = c.kind === 'pc' ? 0 : (count > 1 || same.length ? next++ : 0);
     let hp = c.hp.cur ?? c.hp.max;
-    if (S.settings.rollHp && c.hp.formula && c.kind !== 'pc' && !(mentettHp && c.hp.cur != null)) hp = Math.max(1, roll(c.hp.formula).total);
+    if (S.settings.rollHp && c.hp.formula && c.kind !== 'pc' && !(mentettHp && c.hp.cur != null)) { const f = hpKocka(c.hp.formula); if (f) hp = Math.max(1, roll(f).total); }
     if (c.kind !== 'pc') c.hp.max = Math.max(c.hp.max, hp);
     delete c.hp.cur; delete c.hp.temp; delete c.init; delete c.used;  // a mentett állás (used) a harcosra kerül: encounterBetoltese
     const sheet = c.kind === 'pc' && SHEETS[c.libId];  // telefonos lapnál a lap szerinti HP és temp HP

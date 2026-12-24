@@ -1,21 +1,10 @@
 // Telefonos karakterlap (lap-dobas, a karakter.html része): kockadobás, a DM dobáskérése, dobógombok
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-dobas', N) és a karakter.html-ben a lap-dobas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-dobas', 2);
+modul('lap-dobas', 3);
 
 // ---------- kocka (az rnd a kozos.js-ben: kriptográfiai véletlen) ----------
-function rollExpr(expr, crit = false) {
-  let total = 0; const parts = [];
-  for (const m of String(expr).replace(/−/g, '-').replace(/\s+/g, '').matchAll(/([+-]?)(?:(\d*)d(\d+)|(\d+))/gi)) {
-    const sign = m[1] === '-' ? -1 : 1;
-    if (m[3]) {
-      const n = Math.min(100, (+m[2] || 1) * (crit ? 2 : 1)), d = Math.max(1, +m[3]), r = [];
-      for (let i = 0; i < n; i++) r.push(rnd(d));
-      total += sign * r.reduce((a, b) => a + b, 0); parts.push((sign < 0 ? '−' : '') + '[' + r.join(',') + ']');
-    } else { total += sign * +m[4]; parts.push((sign < 0 ? '−' : '+') + m[4]); }
-  }
-  return {total, detail: parts.join(' ')};
-}
+function rollExpr(expr, crit = false) { return kockaDobas(expr, crit); }
 // kuld = false: csak üzenet (cast, koncentráció-DC), nem dobás – a DM Screenre nem megy
 function showRoll(r, kuld = true) {
   rolls.unshift(r); rolls = rolls.slice(0, 20);

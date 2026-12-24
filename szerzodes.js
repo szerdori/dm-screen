@@ -64,14 +64,11 @@ window.Szerzodes = (() => {
   const KINDS = ['monster', 'npc', 'pc'], SIDES = ['enemy', 'ally'], VIS = ['dm', 'party'];
   const HP_MODOK = ['exact', 'label', 'hidden'];   // share.hp: pontos, csak állapot, rejtve (hpLathato)
   const str = v => v == null ? '' : typeof v === 'object' ? '' : String(v);
-  const safeId = v => { const s = typeof v === 'number' ? String(v) : v; return typeof s === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(s) ? s : uid(); };
-  function normInventory(list) {
-    return (Array.isArray(list) ? list : []).slice(0, 1000).filter(isObj).map(i => ({
-      name: str(i.name), qty: Math.max(0, Math.floor(num(i.qty, 1))), equipped: !!i.equipped, attuned: !!i.attuned,
-      magic: !!i.magic, rarity: str(i.rarity), container: str(i.container), note: str(i.note), ref: str(i.ref),
-      ...(typeof i.hely === 'string' && /^[a-z-]{1,12}$/.test(i.hely) ? {hely: i.hely} : {})
-    })).filter(i => i.name);
-  }
+  const safeId = v => { const s = typeof v === 'number' ? String(v) : v; return typeof s === 'string' && ervenyesAzonosito(s) ? s : uid(); };
+  // a könyvtári lény tárgylistája: a tisztítás a lapéval közös (Sheet.targyLista), de itt nincs szöveg- és darabkorlát (különben adat veszne el)
+  const KONYVTARI_TARGY = {nev: Infinity, ritkasag: Infinity, tarto: Infinity, jegyzet: Infinity, ref: Infinity, db: Infinity, nevVag: false,
+    helyJo: h => typeof h === 'string' && /^[a-z-]{1,12}$/.test(h)};
+  const normInventory = list => Sheet.targyLista(list, KONYVTARI_TARGY);
   function normCreature(c) {
     c = isObj(c) ? c : {};
     const b = blankCreature();
@@ -103,7 +100,7 @@ window.Szerzodes = (() => {
     // harcon kívüli adatok (Csapat nézet)
     o.inventory = normInventory(c.inventory);
     const cur = isObj(c.currency) ? c.currency : {};
-    o.currency = {}; ['pp', 'gp', 'ep', 'sp', 'cp'].forEach(k => o.currency[k] = Math.max(0, num(cur[k], 0)));
+    o.currency = {}; Sheet.COINS.forEach(k => o.currency[k] = Math.max(0, num(cur[k], 0)));
     const sm = isObj(c.skillMods) ? c.skillMods : null;
     if (sm) { o.skillMods = {}; for (const k of Object.keys(SKILLS)) if (isObj(sm[k])) o.skillMods[k] = {b: num(sm[k].b, 0), p: [0, 0.5, 1, 2].includes(sm[k].p) ? sm[k].p : 0}; }
     else delete o.skillMods;
@@ -149,10 +146,9 @@ window.Szerzodes = (() => {
     return o;
   }
   // mentett encounter: a nem játékos lények (normCreature, hp.cur / hp.temp / init-tel), a játékosok hivatkozásként (pcs, csak ha van)
-  const PC_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
   function normSaved(e) {
     const o = {id: safeId(e?.id), name: str(e?.name), list: (Array.isArray(e?.list) ? e.list : []).map(normCreature)};
-    const pcs = (Array.isArray(e?.pcs) ? e.pcs : []).filter(p => isObj(p) && typeof p.libId === 'string' && PC_ID_RE.test(p.libId)).slice(0, 50).map(p => {
+    const pcs = (Array.isArray(e?.pcs) ? e.pcs : []).filter(p => isObj(p) && typeof p.libId === 'string' && ervenyesAzonosito(p.libId)).slice(0, 50).map(p => {
       const init = num(p.init, null);
       return {libId: p.libId, name: str(p.name), ...(init !== null ? {init: Math.max(-50, Math.min(99, Math.round(init)))} : {})};
     });
@@ -176,7 +172,7 @@ window.Szerzodes = (() => {
         magic: ['low', 'std', 'high'].includes(st.magic) ? st.magic : ['low', 'std', 'high'].includes(alap.magic) ? alap.magic : 'std',
         sources: Array.isArray(st.sources) ? st.sources.filter(s => typeof s === 'string' && /^[\w-]{1,30}$/.test(s)) : alap.sources,
         lastExport: typeof st.lastExport === 'string' && /^\d{4}-\d{2}-\d{2}/.test(st.lastExport) ? st.lastExport.slice(0, 10) : (alap.lastExport || ''),
-        partyIds: Array.isArray(st.partyIds) ? [...new Set(st.partyIds.filter(id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id)))] : null
+        partyIds: Array.isArray(st.partyIds) ? [...new Set(st.partyIds.filter(id => typeof id === 'string' && ervenyesAzonosito(id)))] : null
       }
     };
   }
@@ -225,7 +221,7 @@ window.Szerzodes = (() => {
     return 'label';
   }
 
-  if (typeof modul === 'function') modul('szerzodes', 14);
+  if (typeof modul === 'function') modul('szerzodes', 15);
   return {UT, HELYI, MEGJELENITES, CSATORNA, SECTIONS, TEMPLATE, KINDS, SIDES, VIS, ALLAPOTOK, ALAP_BEALLITASOK, str, safeId, blankCreature, splitEntry, normUsed,
     normInventory, normCreature, normCombatant, sanitizeState, normPublicChar, HP_MODOK, hpLathato};
 })();

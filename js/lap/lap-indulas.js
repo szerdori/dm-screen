@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-indulas, a karakter.html része): a Firebase-modul kapuja (KApp), a figyelők felkapcsolása és az első rajzolás (az utolsó betöltött fájl)
 // Csak ez a fájl futtat kódot betöltéskor (a többi js/lap/ fájl csak deklarál). Ha változik, amire más fájl támaszkodik: modul('lap-indulas', N) és a karakter.html-ben a lap-indulas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-indulas', 4);
+modul('lap-indulas', 5);
 
 // a Firebase-modul (lent) hívja; a tesztek közvetlenül is
 window.KApp = {
@@ -38,6 +38,11 @@ window.KApp = {
 // betöltéskor: a régi fájl-ellenőrzés (most már minden fájl bejelentkezett), a figyelők a régi sorrendben, első rajzolás
 function lapIndulas() {
   sheetStale = regiFajl();
+  if (hianyosFajl()) {
+    for (const k of Object.keys(window.KApp)) window.KApp[k] = () => {};
+    gate('Az oldal egy része régi változatból töltődött be. Frissítsd az oldalt. Az adataid megvannak.');
+    return;
+  }
   // a DM Screen oldalpanelébe ágyazva (TERV-fejlesztesek-2026-11-21.md, 3. lépés): nincs fejléc, ‹ Vissza és lap-lista (karakter.html stílusa)
   if (beagyazva) document.documentElement.dataset.beagyazva = '1';
   utvonalEsemenyek();

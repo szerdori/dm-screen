@@ -26,7 +26,7 @@ describe('Játékos app: láthatóság és közzététel', () => {
     eq([pub.n2.hp, pub.n2.status, pub.n2.ac, pub.n2.owner], [null, 'bloodied', null, '']);
     eq([pub.n3.hp, pub.n3.status, pub.n3.ac], [{cur: 20, max: 20}, null, 13]);
     hasNot(JSON.stringify(pub), 'actions'); hasNot(JSON.stringify(pub), 'abilities');
-    eq([W.hpStatus(0, 10), W.hpStatus(5, 10), W.hpStatus(9, 10), W.hpStatus(10, 10)], ['down', 'bloodied', 'hurt', 'healthy']);
+    eq([[0, 10], [5, 10], [9, 10], [10, 10]].map(([c, m]) => W.Sheet.hpStatus(c, m)), ['down', 'bloodied', 'hurt', 'healthy']);
   });
   test('felhő: characters és access/players íródik, utána csak a változás; rejtéskor törlődik', async () => {
     const f = makeFakeDb({'dmscreen/state': {enc: {list: [], round: 1, active: null}, settings: {}},
@@ -75,11 +75,40 @@ describe('Játékos app: láthatóság és közzététel', () => {
     click('[data-act="libEdit"]');
     eq($('#edForm').elements.shareHpPc.value, 'hidden', 'visszatöltve');
     setVal($('#edForm').elements.kind, 'npc');
-    ok($('#edForm').elements.owner.closest('label').hidden); ok(!$('#edForm').elements.shareAc.closest('label').hidden);
+    ok($('#edForm').elements.owner.closest('label').hidden);
+    ok($('#edForm').elements.shareAc.closest('label').hidden && $('#edForm').elements.shareVis.closest('label').hidden, 'NPC-nél a hatástalan beállítások rejtve');
     ok(!$('#edForm').elements.shareHp.closest('label').hidden && $('#edForm').elements.shareHpPc.closest('label').hidden, 'NPC-nél a hármas választó');
     eq([...$('#edForm').elements.shareHp.options].map(o => o.value), ['exact', 'label', 'hidden']);
     $('#edForm').elements.shareHp.value = 'hidden'; click('[data-act="edSave"]');
     eq(A('S.library').find(x => x.name === 'Rella').share.hp, 'hidden', 'NPC-nél a hármas választóból');
+  });
+  test('NPC-szerkesztő: a „Ki láthatja” és az „AC a játékosoknak” rejtve, a doboz a trackerről szól; a tárolt vis / ac mentéskor és NPC → Játékos → NPC váltáskor megmarad', () => {
+    A(`S.library = [normCreature(${JSON.stringify(mk('Kalauz', {id: 'n1', kind: 'npc', share: {vis: 'party', hp: 'hidden', ac: true}}))})]`);
+    const nyit = () => { W.openLib('lib'); click('[data-act="libEdit"]'); return $('#edForm').elements; };
+    const rejtett = fm => ['shareVis', 'shareAc', 'shareHp', 'shareHpPc'].map(n => fm[n].closest('label').hidden);
+    const latszo = () => [...$('#shareBox').querySelectorAll('b, span.hint, p.hint')].filter(e => !e.hidden).map(e => e.textContent).join(' ');
+    let fm = nyit();
+    eq(rejtett(fm), [true, true, false, true]);
+    eq(W.getComputedStyle(fm.shareAc.closest('label')).display, 'none', 'tényleg nem látszik');
+    has(latszo(), 'Initiative tracker'); hasNot(latszo(), 'telefon'); hasNot(latszo(), 'Csak a DM');
+    click('[data-act="edSave"]');
+    const share = () => A('S.library[0].share');
+    eq(share(), {vis: 'party', hp: 'hidden', ac: true});
+    fm = nyit(); setVal(fm.kind, 'pc');
+    eq(rejtett(fm), [false, true, true, false]); has(latszo(), 'Játékos app'); eq(fm.shareVis.value, 'party');
+    click('[data-act="edSave"]');
+    eq([A('S.library[0].kind'), share().vis, share().ac], ['pc', 'party', true]);
+    fm = nyit(); setVal(fm.kind, 'npc'); click('[data-act="edSave"]');
+    eq([A('S.library[0].kind'), share()], ['npc', {vis: 'party', hp: 'hidden', ac: true}]);
+  });
+  test('Könyvtár: a „csapat látja / csak DM” jelzés csak játékosnál; NPC-nél legfeljebb a megmaradt e-mail', () => {
+    A(`S.library = ${JSON.stringify([pc('Rella', 3, {id: 'p1', share: {vis: 'party'}}), mk('Kalauz', {id: 'n1', kind: 'npc', share: {vis: 'party'}}), mk('Volt Játékos', {id: 'n2', kind: 'npc', owner: 'a@x.hu'})])}.map(normCreature)`);
+    W.openLib('lib');
+    const sor = id => $(`#libRows [data-lib="${id}"] small`).textContent;
+    has(sor('p1'), '📱 csapat látja');
+    hasNot(sor('n1'), '📱'); hasNot(sor('n1'), 'csapat látja');
+    has(sor('n2'), '📱 · a@x.hu'); hasNot(sor('n2'), 'csak DM');
+    W.closeModal();
   });
   test('harcbeli szerkesztő: ugyanaz a játékos app rész, a könyvtárból töltve, és oda azonnal visszaírva', () => {
     A(`S.library = [normCreature(${JSON.stringify(pc('Rella', 3, {id: 'p1', owner: 'a@x.hu', share: {vis: 'party'}}))})]`);

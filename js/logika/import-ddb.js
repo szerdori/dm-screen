@@ -1,7 +1,7 @@
 // D&D Beyond import (logika, DOM nélkül): a karakter-JSON átalakítása a DM Screen lényformátumára és telefonos lapra.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('import-ddb', N) és az index.html-ben az import-ddb.js?v=N és a VART_MODULOK.
 'use strict';
-modul('import-ddb', 2);
+modul('import-ddb', 3);
 
 // D&D Beyond import: fegyver- és páncéljártasság (nem eszköz)
 const WEAPON_ARMOR_PROF = /^(simple|martial)-weapons$|-armor$|^shields$|^(club|dagger|greatclub|handaxe|javelin|light-hammer|mace|quarterstaff|sickle|spear|crossbow-light|crossbow-heavy|crossbow-hand|dart|shortbow|sling|battleaxe|flail|glaive|greataxe|greatsword|halberd|lance|longsword|maul|morningstar|pike|rapier|scimitar|shortsword|trident|war-pick|warhammer|whip|blowgun|longbow|net|firearms)$/;
@@ -92,7 +92,7 @@ function ddbFelszereles({d}) {
     rarity: i.definition.rarity || '', container: containerName(i.containerEntityId),
     note: str(custom(9, i.id))
   }));
-  const currency = {}; for (const k of ['pp', 'gp', 'ep', 'sp', 'cp']) currency[k] = num(d.currencies?.[k], 0);
+  const currency = {}; for (const k of COINS) currency[k] = num(d.currencies?.[k], 0);
   return {inventory, currency};
 }
 function ddbFegyverek({d, M, pb}) {

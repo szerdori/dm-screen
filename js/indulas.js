@@ -1,12 +1,13 @@
 // Indulás (az utolsó betöltött fájl): a Firebase-modul kapuja (DMApp), az eseményfigyelők felkapcsolása és az első rajzolás.
 // Csak ez a fájl futtat kódot betöltéskor (a többi csak deklarál; docs/dontesek/0001, 0006). Ha változik: modul('indulas', N) és az index.html-ben az indulas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('indulas', 5);
+modul('indulas', 6);
 
 // a Firebase-modul (index.html alja) hívja, amikor kiderül, be vagy-e lépve
 window.DMApp = {
   async setAuth(a) {
     authInfo = a;
+    if (hianyosFajl()) { Tar.kapcsol(null); renderGate('Az oldal egy része régi változatból töltődött be.<br>Frissítsd az oldalt: <b>Ctrl + F5</b>. Az adataid megvannak.'); return; }
     if (a.status === 'signedIn') {
       Tar.kapcsol(a.db);
       renderGate('Adatok betöltése…');
@@ -37,6 +38,7 @@ function indulas() {
   Ertesito.mentesAllapot = setSaveState;
   Ertesito.lapokValtoztak = () => { render(); konyvtarFrissit(); csapatFrissit(); };
   window.addEventListener('beforeunload', e => {
+    if (hianyosFajl()) return;
     try { Bongeszotar.ir(HELYI.allapot, JSON.stringify(S)); } catch {}  // régi kozos.js mellett se akadjon el a mentés
     if (saveTimer) { doSave(); e.preventDefault(); }
   });

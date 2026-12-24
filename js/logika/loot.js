@@ -1,13 +1,13 @@
 // Zsákmány (logika, DOM nélkül): DMG 2014 kincstáblák az 5e.tools adataiból, dobás és összesítés.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('loot', N) és az index.html-ben a loot.js?v=N és a VART_MODULOK.
 'use strict';
-modul('loot', 1);
+modul('loot', 2);
 
 // ---------- zsákmány (DMG 2014 kincstáblák, az 5e.tools adataiból) ----------
 // Egyéni kincs: ellenfelenként a CR-sávja szerinti d100-as táblából érmék.
 // Kincshalom: az egész harcért érmék + drágakövek, műtárgyak és mágikus tárgyak (A–I táblák).
 const LOOT_URL = 'https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/loot.json';
-const COIN_GP = {pp: 10, gp: 1, ep: 0.5, sp: 0.1, cp: 0.01}, COINS = ['pp', 'gp', 'ep', 'sp', 'cp'];
+const COIN_GP = {pp: 10, gp: 1, ep: 0.5, sp: 0.1, cp: 0.01}, COINS = Sheet.COINS;
 const BAND_HU = ['CR 0–4', 'CR 5–10', 'CR 11–16', 'CR 17+'];
 // szándékosan bővebb, mint a Sheet.termeszetesFegyver (flavour text): itt a zsákmányhoz azt kell tudni, hogy a lénynél nincs-e valódi fegyver (touch, rend, unarmed is)
 const NATURAL_ATTACK =/\b(bite|claws?|slam|tail|tentacles?|horns?|hoof|hooves|talons?|gore|sting|fists?|unarmed|beak|tusks?|touch|rend|pseudopod|ram|stomp|wings?|harapás|karom)\b/i;

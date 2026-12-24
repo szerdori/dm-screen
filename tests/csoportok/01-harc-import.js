@@ -14,6 +14,13 @@ describe('Kockadobás', () => {
     stubRnd(6); eq(W.roll('1d6 − 1').total, 5);
     stubRnd(2); eq(W.roll('d4').total, 2);
   });
+  test('közös dobó (kozos.js): a kockák melletti szöveg nem rontja el, mindkét mínuszjel; d0 = 1 oldalú, 0d6 = nincs kocka; tagonként legfeljebb 200, krittel is', () => {
+    W.rnd = () => 2;
+    eq([W.roll('1d8+3 slashing'), W.roll('1d6–1'), W.roll('2d6 (tűz) + 1d4 + 2')], [{total: 5, detail: '[2] +3'}, {total: 1, detail: '[2] −1'}, {total: 8, detail: '[2,2] [2] +2'}]);
+    eq([W.roll('1d6-1d4'), W.roll('12 (1d8+8)').total, W.roll('szöveg')], [{total: 0, detail: '[2] −[2]'}, 22, {total: 0, detail: ''}]);
+    eq([W.roll('d0').total, W.roll('0d6')], [2, {total: 0, detail: '[]'}]);
+    eq([W.roll('200d6').total, W.roll('999d6').total, W.kockaDobas('60d6', true).total, W.kockaDobas('150d6', true).total, W.kockaDobas('1d6+3', true).detail], [400, 400, 240, 400, '[2,2] +3']);
+  });
   test('rnd mindig 1..N között marad, és minden oldal előjön', () => {
     const seen = new Set();
     for (let i = 0; i < 3000; i++) { const v = W.rnd(6); ok(v >= 1 && v <= 6 && Number.isInteger(v), 'érvénytelen: ' + v); seen.add(v); }
@@ -125,6 +132,12 @@ describe('Szerkesztő', () => {
 
 // ======================================================================
 describe('Encounter összeállítás', () => {
+  test("HP dobása formulából: a zárójeles kocka számít, az átlag nem adódik hozzá; kocka nélküli szövegnél a max HP marad", () => {
+    A("S.settings.rollHp = true"); W.rnd = () => 4;
+    const hp = f => W.addToEncounter({...mk(), hp: {max: 21, formula: f}}, 1)[0].hp;
+    eq(["2d8+6", "12 (1d8+8)", "10 + 1d8", "30", "40 + 10 for each level above 4th", "(8d8)+16", "3 + 2 + 1d8", "8d8+16 (52)", "52 8d8+16"].map(hp), [14, 12, 14, 30, 21, 48, 9, 48, 48]);
+    eq(["2d6*10", "4d6kh3"].map(k => W.roll(k).total), [0, 0]);
+  });
   test('egy lény szám nélkül, a második hozzáadásakor számozás', () => {
     add(mk()); eq(names(), ['Goblin']);
     add(mk()); eq(names().sort(), ['Goblin 1', 'Goblin 2']);

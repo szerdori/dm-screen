@@ -9,6 +9,7 @@
 - A közös fájlokat (`kozos.js`, `sheet.js`, a refaktor után a `js/` alattiak) az oldalak `név.js?v=N`-nel töltik.
 - Minden közös fájl bejelenti a változatát: `modul('név', N)` (a `kozos.js` nyilvántartásába, `MODULOK`); a `sheet.js` a `Sheet.VERSION`-t jelenti be.
 - Az oldal a saját `VART_MODULOK`-jával veti össze (`regiFajl()` → `elteroModulok`). Eltérésnél (régi vagy be sem jelentett fájl, vagy olyan régi `kozos.js`, amiben még nincs verzióőr) nem ír a felhőbe, és frissítést kér (Ctrl + F5): a DM Screen a lapokra nem ír (`syncSheets`), a `karakter.html` semmit nem ír (`sheetStale`).
+- Ha a régi közös fájlból olyan függvény hiányzik, ami nélkül az adat be sem olvasható (`hianyosFajl()`, 2026-12-24), egyik oldal sem tölt be és nem ment, a helyi másolatba sem: csak a frissítést kérő kapu látszik. Új, a tisztítókhoz szükséges közös függvényt ide is vegyél fel (`js/logika/alap.js`, `js/lap/lap-alap.js`).
 - Piszkozat nélküli Mentés nem ír.
 - 2026-10-28-ig a `sheet.js` számát kézzel öt helyen kellett emelni; ezt most egy teszt ellenőrzi („verzióőr: a <script src> ?v= száma = …”).
 

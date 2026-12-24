@@ -63,7 +63,7 @@ const stubRnd = (...vals) => { const s = seq(...vals); W.rnd = () => s(); };
 let ORIG = {};
 // Az app „const f = ...” segédfüggvényei nem window-tulajdonságok: a futtató a tesztek előtt W.f néven elérhetővé teszi őket.
 // Új ilyen segédnél, amit egy teszt W.f(...)-ként hív, add ide a nevét (ha kimarad, a bukott teszt üzenete szól: appNevTipp).
-const APP_NEVEK = ['normCreature', 'normCombatant', 'splitEntry', 'sideOf', 'mod', 'sgn', 'initBonusOf', 'nameOf', 'byId', 'crXp', 'pcLevel', 'crSzint', 'hpArany', 'tagSzint', 'crToPb', 'ordinal', 'is5e', 'isDDB', 'crBand', 'dmgTable', 'coinStr', 'noTreasure', 'skillLabel', 'passiveScore', 'partyMembers', 'coinsGp', 'hpStatus', 'playerEmails', 'stableJson', 'sharingDirty', 'lenySablon'];
+const APP_NEVEK = ['normCreature', 'normCombatant', 'splitEntry', 'sideOf', 'mod', 'sgn', 'initBonusOf', 'nameOf', 'byId', 'crXp', 'pcLevel', 'crSzint', 'hpArany', 'tagSzint', 'crToPb', 'ordinal', 'is5e', 'isDDB', 'crBand', 'dmgTable', 'coinStr', 'noTreasure', 'skillLabel', 'passiveScore', 'partyMembers', 'coinsGp', 'playerEmails', 'stableJson', 'sharingDirty', 'lenySablon'];
 // „W.f is not a function”, és az appban van ilyen nevű (const) segéd, csak nincs a listán → tipp a hibaüzenetbe
 function appNevTipp(e) {
   const m = e instanceof Error && /^W\.(\w+) is not a function/.exec(e.message);

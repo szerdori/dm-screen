@@ -677,7 +677,9 @@ describe('Telefonos karakterlap (karakter.html)', () => {
     eq(kq('#lastRoll b').textContent, '22'); has(kq('#lastRoll').textContent, 'előny');
     ok(kq('#rollbar [data-mode=""]').classList.contains('on'), 'visszaállt normálra');
     kclick('[data-tab="harc"]');
-    K.rnd = () => 4; kclick('#rollbar [data-mode="crit"]');
+    K.rnd = () => 4;
+    eq([K.rollExpr('1d6–1'), K.rollExpr('1d8+3 slashing'), K.rollExpr('150d6').total, K.rollExpr('60d6', true).total, K.rollExpr('150d6', true).total, K.rollExpr('0d6')], [{total: 3, detail: '[4] −1'}, {total: 7, detail: '[4] +3'}, 600, 480, 800, {total: 0, detail: '[]'}], 'a közös dobó a telefonon');
+    kclick('#rollbar [data-mode="crit"]');
     kclick(kqa('[data-act="dmg"]').find(b => b.dataset.expr === '1d6+3'));
     eq(kq('#lastRoll b').textContent, '11', '2×d6 + 3');
   });

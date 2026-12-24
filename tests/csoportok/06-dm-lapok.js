@@ -372,6 +372,21 @@ describe('Karakterlap a DM Screenben (szinkron, import, mentés)', () => {
     ok(f.log.includes('update sheets/p1 concentration,conditions'), f.log.join('; '));
     eq([f.store['sheets/p1'].concentration, f.store['sheets/p1'].conditions], ['', ['Mage Armor']]);
   });
+  test('vegyes egyeztetés egy mentésben (motoros lap): harcbeli HP, állapot, koncentráció és könyvtári AC együtt, pontosan ezek a mezők mennek a lapra', async () => {
+    const H = W.Sheet, s0 = H.norm(sheetDoc({auto: true, build: {base: {cha: 16}, levels: lv('Paladin', 6)}, conditions: ['Shield of Faith', 'Bless'], concentration: 'Bless'}));
+    const f = await loadWith({'sheets/p1': JSON.parse(JSON.stringify({...s0, ...H.materialize(s0, H.calc(s0, rb3()))}))});
+    const [x] = W.addToEncounter(lib(), 1);
+    W.save(); await mentve(); f.log.splice(0);
+    const max = x.hp, ac = lib().ac;
+    x.cond.push({name: 'Prone', rounds: 2}); x.conc = false; x.hp = max - 5;
+    A(`S.library[0].ac = ${ac + 3}; save()`); await mentve();
+    eq(f.log.filter(l => /sheets\//.test(l)), ['update sheets/p1 ac,concentration,conditions,hp.cur,hp.temp,ov.ac']);
+    const lap = f.store['sheets/p1'], alap = ac + 3 - 2;  // Shield of Faith +2: a lapra az alapérték
+    eq([lap.ac, lap.ov, lap.concentration, lap.conditions, lap.hp.cur, lap.hp.temp], [alap, {ac: alap}, '', ['Shield of Faith', 'Prone'], max - 5, 0]);
+    eq([x.cond, lib().hp.cur], [[{name: 'Shield of Faith', rounds: null}, {name: 'Prone', rounds: 2}], max - 5], 'a lekerült koncentrációs hatás a harcosról is lement, a körszám marad');
+    f.log.splice(0); W.save(); await mentve();
+    ok(!f.log.some(l => /sheets\//.test(l)), 'egyeztetve: nincs újabb írás – ' + f.log);
+  });
   test('állapotok a harc és a lap között oda-vissza (a körszám megmarad); AC-átírás aktív hatás mellett az alapértéket írja', async () => {
     const f = await loadWith({'sheets/p1': sheetDoc({ac: 14, conditions: ['Shield of Faith']})});
     eq(lib().ac, 16);
@@ -931,16 +946,17 @@ describe('Varázslat sora: mentő, cantrip-kocka, darab, sebzésbónusz (sheet.j
   });
   test('Agonizing Blast: +CHA az Eldritch Blasthoz (kézi és szabálymotoros lapon is, a jellemzők neve szerint); más varázslat nem kap', () => {
     const H = W.Sheet, lap = (cha, ...f) => H.norm({abilities: {cha}, features: f.map(name => ({name, text: ''}))});
-    eq(H.spellDmgBonus(lap(16, 'Agonizing Blast'), 'Eldritch Blast'), {v: 3, src: 'Agonizing Blast'});
-    eq(H.spellDmgBonus(lap(8, 'Eldritch Invocations: Agonizing Blast'), 'eldritch blast'), {v: -1, src: 'Agonizing Blast'});
-    eq([H.spellDmgBonus(lap(16), 'Eldritch Blast'), H.spellDmgBonus(lap(16, 'Agonizing Blast'), 'Fire Bolt'), H.spellDmgBonus(lap(16, 'Agonizing Blastless'), 'Eldritch Blast')], [null, null, null]);
+    const bon = (s, name) => H.spellBonuszok(s, {name, level: 0}, {tx: '1d10 force damage'});
+    eq(bon(lap(16, 'Agonizing Blast'), 'Eldritch Blast'), [{v: 3, src: 'Agonizing Blast'}]);
+    eq(bon(lap(8, 'Eldritch Invocations: Agonizing Blast'), ' eldritch blast '), [{v: -1, src: 'Agonizing Blast'}]);
+    eq([bon(lap(16), 'Eldritch Blast'), bon(lap(16, 'Agonizing Blast'), 'Fire Bolt'), bon(lap(16, 'Agonizing Blastless'), 'Eldritch Blast')], [[], [], []]);
     // szabálymotoros lapon az Invocation-választásból és az Eldritch Adept featből
     const rb = rbVarazs();
     rb.feats.push({n: 'Eldritch Adept', s: 'TCE', fx: W.featOptFx({optionalfeatureProgression: [{name: 'Eldritch Invocations', featureType: ['EI'], progression: {'*': 1}}]})});
     for (const ch of [{'Warlock:opt:Eldritch Invocations': ['Agonizing Blast|PHB']}, {'Fighter:4:asi': {feat: 'Eldritch Adept|TCE'}, 'feat:Eldritch Adept|TCE:opt': ['Agonizing Blast|PHB']}]) {
       const s = mkS({base: {cha: 16}, levels: ch['Fighter:4:asi'] ? lv('Fighter', 4) : lv('Warlock', 2), ch});
       const m = H.norm({...s, ...H.materialize(s, H.calc(s, rb))});
-      eq(H.spellDmgBonus(m, 'Eldritch Blast')?.v, 3, Object.keys(ch)[0]);
+      eq(H.spellBonuszok(m, {name: 'Eldritch Blast', level: 0}, {tx: '1d10 force damage'}).map(b => b.v), [3], Object.keys(ch)[0]);
     }
   });
   test('skill-leírás: mind a 18 skillhez van saját magyar leírás (2. lépés)', () => {

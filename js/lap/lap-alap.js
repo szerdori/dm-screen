@@ -1,11 +1,13 @@
 // Telefonos karakterlap (lap-alap, a karakter.html része): alapok, állapot, a karakterek listája
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-alap', N) és a karakter.html-ben a lap-alap.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-alap', 2);
+modul('lap-alap', 3);
 
 const H = window.Sheet;
 // igaz, ha valamelyik közös fájl régi; a nagyon régi kozos.js-ben az elteroModulok még nincs meg – az is régi
 function regiFajl() { return typeof elteroModulok !== 'function' || elteroModulok(VART_MODULOK).length > 0; }
+// igaz, ha a régi közös fájlból hiányzik, ami nélkül a lap be sem olvasható (lap-indulas.js)
+function hianyosFajl() { return typeof ervenyesAzonosito !== 'function' || typeof kockaDobas !== 'function' || typeof window.Sheet?.targyLista !== 'function'; }
 let sheetStale = true;  // a lap-indulas.js állítja be, amikor már minden fájl bejelentkezett (modul)
 const {isObj, num, str, mod, sgn, safeUrl} = H;
 const ST = {healthy: 'Sértetlen', hurt: 'Sérült', bloodied: 'Súlyosan sérült', down: 'Eszméletlen'};
@@ -25,7 +27,7 @@ function hpBar(hp, cls = '') {
   return `<div class="bar ${cls} ${p <= .25 ? 'low' : p <= .5 ? 'mid' : ''}"><div class="fill" style="width:${(p * 100).toFixed(1)}%"></div><span>${esc(hp.cur)} / ${esc(hp.max)} HP</span></div>`;
 }
 const canEdit = s => isDM || (!!me && s.owner === me);
-const okId = id => /^[A-Za-z0-9_-]{1,64}$/.test(id);
+const okId = id => ervenyesAzonosito(id);  // a szabály a kozos.js-ben
 function card(c, own) {
   const has = okId(c.id) && sheets.has(c.id), tag = has ? 'a' : 'div';
   return `<${tag} class="card ${c.kind} ${own ? 'own' : ''}" data-char="${esc(c.id)}" ${has ? `href="#lap/${esc(c.id)}"` : ''}>${avatar(c.portrait, c.name)}

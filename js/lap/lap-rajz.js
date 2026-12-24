@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-rajz, a karakter.html része): a szabálykönyv segédei és a lap rajzolása (fülek)
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-rajz', N) és a karakter.html-ben a lap-rajz.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-rajz', 13);
+modul('lap-rajz', 14);
 
 // ---------- szabálykönyv ----------
 const RB = () => rbInfo?.rb || null;
@@ -349,56 +349,78 @@ function formPicked(field) {
 const adatAlj = s => `<h3>Backup</h3>${histBox(s)}${s.deleted ? '' : '<div class="row lapdel"><span class="grow"></span><button class="danger" data-act="lapTorol">🗑 Karakter törlése</button></div>'}`;
 // alapadatok: piszkozaton dolgozik (draft), csak a Mentés írja a lapra
 const EDIT_KEYS = ['name', 'race', 'background', 'alignment', 'classes', 'abilities', 'saveProf', 'skillProf', 'jack', 'ac', 'acNote', 'speed', 'initBonus', 'spellcasting', 'attacks', 'resources', 'profs', 'senses', 'resist'];
-function tabAdat(s, ed) {
-  if (!ed) return statChips(s);
-  if (s.auto) return tabBuild(s);
-  if (!draft || draft.id !== view.id) draft = {id: view.id, s: structuredClone(s)};
-  const d = draft.s, f = (n, l, v, cls = '', type = 'text') => `<label class="${cls}">${l}<input name="${n}" type="${type}" value="${esc(v)}"></label>`;
-  const opt = (v, l, cur) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(l)}</option>`;
-  return `${statChips(s)}${RB()?.classes?.length ? `<div class="box"><b>⚙ Szabálymotor</b><p class="hint" style="margin:4px 0 8px">Átállítás után a program a fajból, az osztályokból és a választásokból számol mindent. Ami most eltér a számolttól, az felülírásként (✎) megmarad, a hiányzó választások a Teendők közé kerülnek.</p>
-    <button data-act="toAuto">⚙ Átállítás szabálymotorra</button></div>` : ''}
-  <p class="hint">A karakter alapadatai. A módosítás csak a <b>Mentés</b> gombbal kerül a lapra. A módosítókat, mentőket, skilleket, spell DC-t a program számolja.</p>
-  <form id="edForm" class="form" onsubmit="return false">
-    ${f('name', 'Név', d.name, 'w2')}${raceField(d.race)}${f('background', 'Háttér', d.background)}<label class="w2">Alignment${alignSelect('name="alignment"', d.alignment)}</label>
-    <h3>Osztályok</h3>
-    <p class="hint w2">${s.auto ? 'Az osztályból, alosztályból és fajból a program számol mindent (mentés után).' : 'Osztály vagy faj választásakor a hit die, a mentő-jártasság, a jártasságok és a spell slotok magától kitöltődnek (utána átírhatod).'}</p>
+// az Alapadatok űrlap mezője és legördülő-opciója
+const adatMezo = (n, l, v, cls = '', type = 'text') => `<label class="${cls}">${l}<input name="${n}" type="${type}" value="${esc(v)}"></label>`;
+const adatOpt = (v, l, cur) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(l)}</option>`;
+// az Alapadatok űrlap szakaszai (kézi lap; a motoros lapé: tabBuild, lap-fiok.js); d = a szerkesztés alatti piszkozat
+function adatOsztalyok(d) {
+  return `<h3>Osztályok</h3>
+    <p class="hint w2">Osztály vagy faj választásakor a hit die, a mentő-jártasság, a jártasságok és a spell slotok magától kitöltődnek (utána átírhatod).</p>
     ${d.classes.map((c, i) => {
       const subs = H.subclassesOf(H.findClass(c.name) || c.name, RB());
       return `<div class="rowedit"><select name="cl_name_${i}" title="Osztály">${listOpts(H.classNames(RB()), c.name, '(válassz osztályt)')}</select>
       ${subs.length ? `<select name="cl_sub_${i}" title="Alosztály">${listOpts(subs.map(x => x.n), subs.find(x => [x.n, x.short].some(n => String(n).toLowerCase() === String(c.subclass).trim().toLowerCase()))?.n || c.subclass, '(nincs alosztály)')}</select>`
         : `<input name="cl_sub_${i}" value="${esc(c.subclass)}" placeholder="Alosztály">${iGomb(H.MEZO_INFO.subclass)}`}
-      <input name="cl_lvl_${i}" type="number" min="1" max="20" value="${esc(c.level)}" style="max-width:64px" title="Szint"><select name="cl_hd_${i}" style="max-width:76px" title="Hit die (az osztály alapján)">${[6, 8, 10, 12].map(n => opt(n, 'd' + n, c.hitDie)).join('')}</select>
+      <input name="cl_lvl_${i}" type="number" min="1" max="20" value="${esc(c.level)}" style="max-width:64px" title="Szint"><select name="cl_hd_${i}" style="max-width:76px" title="Hit die (az osztály alapján)">${[6, 8, 10, 12].map(n => adatOpt(n, 'd' + n, c.hitDie)).join('')}</select>
       ${d.classes.length > 1 ? `<button class="small" data-act="rowRm" data-list="classes" data-i="${i}">✕</button>` : ''}</div>`;
     }).join('')}
-    <div class="w2"><button class="small" data-act="rowAdd" data-list="classes">＋ Osztály (multiclass)</button></div>
-    <h3>Képességértékek</h3>${draft.note ? `<p class="hint w2" id="raceNote">⚠ ${esc(draft.note)}</p>` : ''}
-    ${!s.auto ? '<p class="hint w2">A végleges értékeket írd be (a faji bónusszal együtt). Fajváltáskor a faj rögzített bónusza magától átíródik.</p>' : ''}
+    <div class="w2"><button class="small" data-act="rowAdd" data-list="classes">＋ Osztály (multiclass)</button></div>`;
+}
+function adatKepessegek(d, note) {
+  return `<h3>Képességértékek</h3>${note ? `<p class="hint w2" id="raceNote">⚠ ${esc(note)}</p>` : ''}
+    <p class="hint w2">A végleges értékeket írd be (a faji bónusszal együtt). Fajváltáskor a faj rögzített bónusza magától átíródik.</p>
     <div class="g6">${H.ABIL.map(a => `<label>${a.toUpperCase()}<input name="ab_${a}" type="number" min="1" max="30" value="${esc(d.abilities[a])}"></label>`).join('')}</div>
     <div class="w2 hint">Mentő-jártasság: ${H.ABIL.map(a => `<label class="inl" style="display:inline-flex;margin-right:8px"><input type="checkbox" name="sv_${a}" ${d.saveProf.includes(a) ? 'checked' : ''}>${a.toUpperCase()}</label>`).join('')}</div>
-    ${f('ac', 'AC', d.ac, '', 'number')}${f('acNote', 'AC megjegyzés (pl. chain mail, shield)', d.acNote)}
-    ${f('speed', 'Speed', d.speed)}${f('initBonus', 'Initiative (üres = automatikus)', d.initBonus ?? '')}
-    ${f('hpMax', 'Max HP', d.hp.max, '', 'number')}
-    <h3>Skillek</h3>
-    <div class="w2 sk3">${Object.keys(H.SKILLS).map(k => `<label>${esc(H.skillLabel(k))}<select name="sk_${k}">${opt(0, '–', d.skillProf[k] || 0)}${opt(1, 'jártas', d.skillProf[k] || 0)}${opt(2, 'expertise', d.skillProf[k] || 0)}</select></label>`).join('')}</div>
-    <label class="w2 inl"><input type="checkbox" name="jack" ${d.jack ? 'checked' : ''}> Jack of All Trades (fél jártasság minden képességpróbára)</label>
-    <h3>Varázslás</h3>
-    <label>Varázsképesség<select name="spAb">${opt('', '(osztály alapján)', d.spellcasting.ability)}${H.ABIL.map(a => opt(a, H.ABIL_FULL[a], d.spellcasting.ability)).join('')}</select></label>
+    ${adatMezo('ac', 'AC', d.ac, '', 'number')}${adatMezo('acNote', 'AC megjegyzés (pl. chain mail, shield)', d.acNote)}
+    ${adatMezo('speed', 'Speed', d.speed)}${adatMezo('initBonus', 'Initiative (üres = automatikus)', d.initBonus ?? '')}
+    ${adatMezo('hpMax', 'Max HP', d.hp.max, '', 'number')}`;
+}
+function adatSkillek(d) {
+  return `<h3>Skillek</h3>
+    <div class="w2 sk3">${Object.keys(H.SKILLS).map(k => `<label>${esc(H.skillLabel(k))}<select name="sk_${k}">${adatOpt(0, '–', d.skillProf[k] || 0)}${adatOpt(1, 'jártas', d.skillProf[k] || 0)}${adatOpt(2, 'expertise', d.skillProf[k] || 0)}</select></label>`).join('')}</div>
+    <label class="w2 inl"><input type="checkbox" name="jack" ${d.jack ? 'checked' : ''}> Jack of All Trades (fél jártasság minden képességpróbára)</label>`;
+}
+function adatVarazslas(d) {
+  return `<h3>Varázslás</h3>
+    <label>Varázsképesség<select name="spAb">${adatOpt('', '(osztály alapján)', d.spellcasting.ability)}${H.ABIL.map(a => adatOpt(a, H.ABIL_FULL[a], d.spellcasting.ability)).join('')}</select></label>
     <label>&nbsp;<button class="small" data-act="slotsAuto">Slotok az osztályok alapján</button></label>
     <div class="g9">${d.spellcasting.slots.map((n, l) => `<label>${l + 1}. szint<input name="slot_${l}" type="number" min="0" max="9" value="${esc(n)}"></label>`).join('')}</div>
     <label>Pact Magic slotok<input name="pactMax" type="number" min="0" max="9" value="${esc(d.spellcasting.pact.max)}"></label>
-    <label>Pact slot szintje<input name="pactLvl" type="number" min="0" max="5" value="${esc(d.spellcasting.pact.level)}"></label>
-    <h3>Támadások ${iGomb(H.MEZO_INFO.attack)}</h3>
+    <label>Pact slot szintje<input name="pactLvl" type="number" min="0" max="5" value="${esc(d.spellcasting.pact.level)}"></label>`;
+}
+// támadások és erőforrások: soronként szerkeszthető listák
+function adatListak(d) {
+  return `<h3>Támadások ${iGomb(H.MEZO_INFO.attack)}</h3>
     ${d.attacks.map((a, i) => `<div class="rowedit"><input name="at_name_${i}" value="${esc(a.name)}" placeholder="Név"><input name="at_hit_${i}" value="${esc(a.hit)}" placeholder="+5" style="max-width:60px">
       <input name="at_dmg_${i}" value="${esc(a.dmg)}" placeholder="1d8+3 slashing"><input name="at_note_${i}" value="${esc(a.note)}" placeholder="megjegyzés"><button class="small" data-act="rowRm" data-list="attacks" data-i="${i}">✕</button></div>`).join('')}
     <div class="w2"><button class="small" data-act="rowAdd" data-list="attacks">＋ Támadás</button></div>
     <h3>Erőforrások (pl. Bardic Inspiration, Ki, Rage) ${iGomb(H.MEZO_INFO.resource)}</h3>
     ${d.resources.map((r, i) => `<div class="rowedit"><input name="rs_name_${i}" value="${esc(r.name)}" placeholder="Név"><input name="rs_max_${i}" type="number" min="0" max="99" value="${esc(r.max)}" style="max-width:64px" title="Max">
-      <select name="rs_reset_${i}">${H.RESETS.map(k => opt(k, RESET_HU[k], r.reset)).join('')}</select><button class="small" data-act="rowRm" data-list="resources" data-i="${i}">✕</button></div>
+      <select name="rs_reset_${i}">${H.RESETS.map(k => adatOpt(k, RESET_HU[k], r.reset)).join('')}</select><button class="small" data-act="rowRm" data-list="resources" data-i="${i}">✕</button></div>
       <label class="w2 hint">Leírás (nem kötelező)<textarea name="rs_desc_${i}" rows="2" maxlength="1000">${esc(r.desc || '')}</textarea></label>`).join('')}
-    <div class="w2"><button class="small" data-act="rowAdd" data-list="resources">＋ Erőforrás</button></div>
-    <h3>Jártasságok és egyebek ${iGomb(H.MEZO_INFO.jartassag)}</h3>
-    ${f('pf_armor', 'Páncél', d.profs.armor, 'w2')}${f('pf_weapons', 'Fegyver', d.profs.weapons, 'w2')}${f('pf_tools', 'Eszköz, hangszer', d.profs.tools, 'w2')}${f('pf_languages', 'Nyelvek', d.profs.languages, 'w2')}
-    ${f('senses', 'Érzékek (pl. darkvision 60 ft.)', d.senses, 'w2')}${f('resist', 'Ellenállások', d.resist, 'w2')}
+    <div class="w2"><button class="small" data-act="rowAdd" data-list="resources">＋ Erőforrás</button></div>`;
+}
+function adatJartassagok(d) {
+  return `<h3>Jártasságok és egyebek ${iGomb(H.MEZO_INFO.jartassag)}</h3>
+    ${adatMezo('pf_armor', 'Páncél', d.profs.armor, 'w2')}${adatMezo('pf_weapons', 'Fegyver', d.profs.weapons, 'w2')}${adatMezo('pf_tools', 'Eszköz, hangszer', d.profs.tools, 'w2')}${adatMezo('pf_languages', 'Nyelvek', d.profs.languages, 'w2')}
+    ${adatMezo('senses', 'Érzékek (pl. darkvision 60 ft.)', d.senses, 'w2')}${adatMezo('resist', 'Ellenállások', d.resist, 'w2')}`;
+}
+function tabAdat(s, ed) {
+  if (!ed) return statChips(s);
+  if (s.auto) return tabBuild(s);
+  if (!draft || draft.id !== view.id) draft = {id: view.id, s: structuredClone(s)};
+  const d = draft.s;
+  return `${statChips(s)}${RB()?.classes?.length ? `<div class="box"><b>⚙ Szabálymotor</b><p class="hint" style="margin:4px 0 8px">Átállítás után a program a fajból, az osztályokból és a választásokból számol mindent. Ami most eltér a számolttól, az felülírásként (✎) megmarad, a hiányzó választások a Teendők közé kerülnek.</p>
+    <button data-act="toAuto">⚙ Átállítás szabálymotorra</button></div>` : ''}
+  <p class="hint">A karakter alapadatai. A módosítás csak a <b>Mentés</b> gombbal kerül a lapra. A módosítókat, mentőket, skilleket, spell DC-t a program számolja.</p>
+  <form id="edForm" class="form" onsubmit="return false">
+    ${adatMezo('name', 'Név', d.name, 'w2')}${raceField(d.race)}${adatMezo('background', 'Háttér', d.background)}<label class="w2">Alignment${alignSelect('name="alignment"', d.alignment)}</label>
+    ${adatOsztalyok(d)}
+    ${adatKepessegek(d, draft.note)}
+    ${adatSkillek(d)}
+    ${adatVarazslas(d)}
+    ${adatListak(d)}
+    ${adatJartassagok(d)}
   </form>
   <div class="row" style="margin:14px 0"><button class="primary" data-act="edSave">Mentés</button><button data-act="edCancel">Elvetés</button></div>`;
 }

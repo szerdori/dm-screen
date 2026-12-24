@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 18);
+modul('akciok', 19);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -364,77 +364,81 @@ const KATTINTASOK = [
 // a gombok és mezők eseményei (document szinten, data-act / data-* alapján); induláskor kapcsoljuk fel.
 function akciokEsemenyek() {
   // a statblokk csíkjai (harcter.js, csik): a csík gombja / dobása nem nyitja-csukja a csíkot; a nyitott csík a rajzolás után is nyitva marad
-  document.addEventListener('toggle', e => {
-    const d = e.target; if (!d.matches?.('details[data-nyit]')) return;
-    if (d.open) csikNyitva.add(d.dataset.nyit); else csikNyitva.delete(d.dataset.nyit);
-  }, true);
-  document.addEventListener('click', async e => {
-    const t = e.target;
-    const sum = t.closest('summary');
-    if (sum && t !== sum && t.closest('button, .roll, .pip, .rechallas, input, select') && sum.contains(t.closest('button, .roll, .pip, .rechallas, input, select'))) e.preventDefault();
-    for (const [valaszto, fn] of KATTINTASOK) {
-      const el = t.closest(valaszto);
-      if (el) { fn(el, e); return; }
-    }
-    const el = t.closest('[data-act]'); if (!el) return;
-    const act = el.dataset.act;
-    if (Object.hasOwn(AKCIOK, act)) await AKCIOK[act](el, e);
-  });
-
-  document.addEventListener('change', e => {
-    const t = e.target;
-    if (t.dataset.setting) { S.settings[t.dataset.setting] = t.type === 'checkbox' ? t.checked : t.value; save(); return; }
-    if (t.id === 'felszMagia') { if (felszAblak && MAGIA.includes(t.value)) { felszAblak.terv = felszerelesTerv(felszAblak.terv.id, felszAblak.rb, t.value); renderFelszereles(); } return; }
-    if (t.dataset.src) {
-      const s = new Set(S.settings.sources);
-      t.checked ? s.add(t.dataset.src) : s.delete(t.dataset.src);
-      S.settings.sources = [...s]; save(); return;
-    }
-    if (t.id === 'libKind') { filterLib(); return; }
-    if (t.id === 'partyAddSel') { if (t.value) { setPartyMember(t.value, true); rerenderParty(); } return; }
-    const x = byId(t.closest('[data-cid]')?.dataset.cid);
-    if (!x) return;
-    if (t.classList.contains('init')) { x.init = t.value === '' ? null : +t.value; save(); render(); return; }
-    const f = t.dataset.f;
-    if (!f || f === 'notes') return;
-    if (f === 'conc') x.conc = t.checked;
-    else if (f === 'init') x.init = t.value === '' ? null : +t.value;
-    else if (f === 'hp') { x.hp = Math.max(0, +t.value || 0); x.dead = x.hp === 0 && x.c.kind !== 'pc'; }
-    else if (f === 'max') x.c.hp.max = Math.max(1, +t.value || 1);
-    else if (f === 'temp') x.temp = Math.max(0, +t.value || 0);
-    else if (f === 'ac') x.c.ac = +t.value || 0;
-    else if (f === 'side') x.side = t.value;
-    else if (f === 'hiddenP') x.hiddenP = t.checked;
-    else if (f === 'pubName') x.publicName = t.value.trim();
-    save(); render();
-  });
-  document.addEventListener('input', e => {
-    const t = e.target;
-    if (t.id === 'libSearch') filterLib();
-    if (t.id === 'itemQ') filterItems();
-    if (t.id === 'partySearch') filterPartyItems(t.value);
-    if (t.dataset.f === 'notes') { const x = byId(t.closest('[data-cid]')?.dataset.cid); if (x) { x.notes = t.value; save(); } }
-  });
-  document.addEventListener('keydown', e => {
-    const t = e.target;
-    if (e.key === 'Escape') { if (!$('#modal').hidden) closeModal(); else if (selected) { selected = null; render(); } return; }
-    if (t.classList?.contains('hpin') && e.key === 'Enter') {
-      const x = byId(t.closest('[data-cid]').dataset.cid), n = parseInt(t.value);
-      if (n > 0) damage(x, n); else if (n < 0) heal(x, -n);
-      if (n) { save(); render(); }
-      return;
-    }
-    if (t.id === 'diceInput' && e.key === 'Enter') { const v = t.value.trim(); if (v) rollDmg(v, '', v); return; }
-    if (t.id === 'fiveQ' && e.key === 'Enter') { fiveSearch(); return; }
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || !$('#modal').hidden) return;
-    if (e.key === 'n' || e.key === 'N' || e.key === ' ') { e.preventDefault(); lep(1); }
-    else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); lep(-1); }
-  });
-
-  // beillesztéskor magától importál
-  document.addEventListener('paste', e => {
-    if (e.target.id !== 'ddbPaste') return;
-    const t = e.clipboardData?.getData('text');
-    if (t && t.trim().startsWith('{')) { e.preventDefault(); ddbImportText(t); }
-  });
+  document.addEventListener('toggle', csikNyitasValt, true);
+  document.addEventListener('click', kattintas);
+  document.addEventListener('change', mezoValtozott);
+  document.addEventListener('input', gepeles);
+  document.addEventListener('keydown', billentyu);
+  document.addEventListener('paste', ddbBeillesztes);
+}
+function csikNyitasValt(e) {
+  const d = e.target; if (!d.matches?.('details[data-nyit]')) return;
+  if (d.open) csikNyitva.add(d.dataset.nyit); else csikNyitva.delete(d.dataset.nyit);
+}
+async function kattintas(e) {
+  const t = e.target;
+  const sum = t.closest('summary');
+  if (sum && t !== sum && t.closest('button, .roll, .pip, .rechallas, input, select') && sum.contains(t.closest('button, .roll, .pip, .rechallas, input, select'))) e.preventDefault();
+  for (const [valaszto, fn] of KATTINTASOK) {
+    const el = t.closest(valaszto);
+    if (el) { fn(el, e); return; }
+  }
+  const el = t.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act;
+  if (Object.hasOwn(AKCIOK, act)) await AKCIOK[act](el, e);
+}
+function mezoValtozott(e) {
+  const t = e.target;
+  if (t.dataset.setting) { S.settings[t.dataset.setting] = t.type === 'checkbox' ? t.checked : t.value; save(); return; }
+  if (t.id === 'felszMagia') { if (felszAblak && MAGIA.includes(t.value)) { felszAblak.terv = felszerelesTerv(felszAblak.terv.id, felszAblak.rb, t.value); renderFelszereles(); } return; }
+  if (t.dataset.src) {
+    const s = new Set(S.settings.sources);
+    t.checked ? s.add(t.dataset.src) : s.delete(t.dataset.src);
+    S.settings.sources = [...s]; save(); return;
+  }
+  if (t.id === 'libKind') { filterLib(); return; }
+  if (t.id === 'partyAddSel') { if (t.value) { setPartyMember(t.value, true); rerenderParty(); } return; }
+  const x = byId(t.closest('[data-cid]')?.dataset.cid);
+  if (!x) return;
+  if (t.classList.contains('init')) { x.init = t.value === '' ? null : +t.value; save(); render(); return; }
+  const f = t.dataset.f;
+  if (!f || f === 'notes') return;
+  if (f === 'conc') x.conc = t.checked;
+  else if (f === 'init') x.init = t.value === '' ? null : +t.value;
+  else if (f === 'hp') { x.hp = Math.max(0, +t.value || 0); x.dead = x.hp === 0 && x.c.kind !== 'pc'; }
+  else if (f === 'max') x.c.hp.max = Math.max(1, +t.value || 1);
+  else if (f === 'temp') x.temp = Math.max(0, +t.value || 0);
+  else if (f === 'ac') x.c.ac = +t.value || 0;
+  else if (f === 'side') x.side = t.value;
+  else if (f === 'hiddenP') x.hiddenP = t.checked;
+  else if (f === 'pubName') x.publicName = t.value.trim();
+  save(); render();
+}
+function gepeles(e) {
+  const t = e.target;
+  if (t.id === 'libSearch') filterLib();
+  if (t.id === 'itemQ') filterItems();
+  if (t.id === 'partySearch') filterPartyItems(t.value);
+  if (t.dataset.f === 'notes') { const x = byId(t.closest('[data-cid]')?.dataset.cid); if (x) { x.notes = t.value; save(); } }
+}
+function billentyu(e) {
+  const t = e.target;
+  if (e.key === 'Escape') { if (!$('#modal').hidden) closeModal(); else if (selected) { selected = null; render(); } return; }
+  if (t.classList?.contains('hpin') && e.key === 'Enter') {
+    const x = byId(t.closest('[data-cid]').dataset.cid), n = parseInt(t.value);
+    if (n > 0) damage(x, n); else if (n < 0) heal(x, -n);
+    if (n) { save(); render(); }
+    return;
+  }
+  if (t.id === 'diceInput' && e.key === 'Enter') { const v = t.value.trim(); if (v) rollDmg(v, '', v); return; }
+  if (t.id === 'fiveQ' && e.key === 'Enter') { fiveSearch(); return; }
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || !$('#modal').hidden) return;
+  if (e.key === 'n' || e.key === 'N' || e.key === ' ') { e.preventDefault(); lep(1); }
+  else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); lep(-1); }
+}
+// beillesztéskor magától importál
+function ddbBeillesztes(e) {
+  if (e.target.id !== 'ddbPaste') return;
+  const t = e.clipboardData?.getData('text');
+  if (t && t.trim().startsWith('{')) { e.preventDefault(); ddbImportText(t); }
 }

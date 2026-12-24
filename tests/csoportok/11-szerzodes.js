@@ -386,6 +386,17 @@ describe('Szerződés (szerzodes.js)', () => {
 
 // ======================================================================
 describe('Általános', () => {
+  test('tárgylista-tisztító (közös): a könyvtári lénynél semmi nem vágódik le, a lapon a korlátok érvényesek', () => {
+    const hosszu = 'x'.repeat(6000), be = [{name: '  ' + hosszu + ' ', qty: 123456, note: hosszu, rarity: hosszu, container: hosszu, ref: hosszu, hely: 'uj-hely'}, {name: 'Cape', qty: -2, hely: 'kopeny'}, {name: '', note: 'névtelen'}, 'szemét'];
+    const k = W.Szerzodes.normInventory(be), l = W.Sheet.normInventory(be);
+    eq([k[0].name.length, k[0].qty, k[0].note.length, k[0].rarity.length, k[0].container.length, k[0].ref.length, k[0].hely], [6003, 123456, 6000, 6000, 6000, 6000, 'uj-hely']);
+    eq([l[0].name.length, l[0].qty, l[0].note.length, l[0].rarity.length, l[0].container.length, l[0].ref.length, 'hely' in l[0]], [198, 99999, 2000, 40, 200, 200, false]);
+    eq([k.length, l.length, k[1].qty, l[1].qty, k[1].hely, l[1].hely], [2, 2, 0, 0, 'kopeny', 'kopeny']);
+    eq(W.normCreature({...mk(), inventory: [{name: 'Könyv', note: hosszu}]}).inventory[0].note.length, 6000, 'a mentett könyvtári jegyzet megmarad');
+  });
+  test('azonosító-ellenőrzés (kozos.js): betű, szám, _ és -, legfeljebb 64 jel', () => {
+    eq(['a', 'A_b-9', 'x'.repeat(64), 'x'.repeat(65), '', 'a b', 'a/b', '<a>'].map(W.ervenyesAzonosito), [true, true, true, false, false, false, false, false]);
+  });
   test('közös kód: a három oldal a kozos.js $ / esc / rnd függvényét használja', () => {
     const src = w => ['$', 'esc', 'rnd'].map(n => w.eval(n).toString());
     eq(src(P), src(W), 'player.html'); eq(src(K), src(W), 'karakter.html');
@@ -414,6 +425,23 @@ describe('Általános', () => {
       eq(w.eval('elteroModulok(typeof VART_MODULOK === "undefined" ? {} : VART_MODULOK)'), [], nev + ': nincs eltérés');
     }
     eq(W.Sheet.VERSION, A('MODULOK.sheet'), 'Sheet.VERSION');
+  });
+  test('verzióőr: ha a régi közös fájlból hiányzik egy szükséges függvény, a DM Screen frissítést kér, nem tölt be, és a mentett állapotot nem írja felül', async () => {
+    const orig = W.ervenyesAzonosito, f = makeFakeDb(emptyState()), kulcs = A('HELYI.allapot');
+    A(`Bongeszotar.ir(HELYI.allapot, 'megvan')`);
+    try {
+      W.ervenyesAzonosito = undefined; ok(A('hianyosFajl()'));
+      await W.DMApp.setAuth({status: 'signedIn', email: 'dm@x.hu', db: f.db});
+      ok(!$('#gate').hidden); has($('#gate').textContent, 'Ctrl + F5');
+      await W.doSave(); W.dispatchEvent(new W.Event('beforeunload'));
+      eq([W.localStorage.getItem(kulcs), f.log], ['megvan', []]);
+    } finally { W.ervenyesAzonosito = orig; W.renderGate(null); A('Bongeszotar.torol(HELYI.allapot)'); }
+    ok(!A('hianyosFajl()') && !K.hianyosFajl());
+    const origK = K.kockaDobas, kapp = {...K.KApp}, g = K.document.querySelector('#gate'), regi = [g.hidden, g.innerHTML];
+    try {
+      K.kockaDobas = undefined; K.lapIndulas();
+      ok(!g.hidden); has(g.textContent, 'Frissítsd az oldalt', 'a telefonos lap is szól');
+    } finally { K.kockaDobas = origK; Object.assign(K.KApp, kapp); [g.hidden, g.innerHTML] = regi; }
   });
   test('verzióőr: régi (gyorsítótárazott) közös fájl mellett a DM Screen nem ír a lapokra, és frissítést kér', () => {
     eq(A(`MODULOK.kozos = 1; elteroModulok({kozos: 2, sheet: MODULOK.sheet, uj: 1})`), ['kozos', 'uj'], 'eltérő és be nem jelentett modul');

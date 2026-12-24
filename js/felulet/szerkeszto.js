@@ -1,7 +1,7 @@
 // Lényszerkesztő (felület): a szerkesztő ablak, a megosztási mezők és a portré.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('szerkeszto', N) és az index.html-ben a szerkeszto.js?v=N és a VART_MODULOK.
 'use strict';
-modul('szerkeszto', 7);
+modul('szerkeszto', 8);
 
 // ---------- portré ----------
 function setPortrait(v) {
@@ -56,19 +56,20 @@ function readUjJatekos() {
 
 // ---------- szerkesztő ablak ----------
 let editCb = null;
-// a játékos app beállításai csak könyvtárbeli lénynél (share: true) látszanak; a típustól függ, mi jelenik meg
+// a játékos app beállításai csak könyvtárbeli lénynél (share: true) látszanak; a típustól függ, mi jelenik meg.
+// NPC-nél a „Ki láthatja” és az „AC a játékosoknak” hatástalan (a telefonos app NPC-t nem listáz): rejtve maradnak, a tárolt értékük mentéskor megmarad
 function shareFieldsHtml(c, note = '') {
   const sh = c.share || {vis: 'dm', hp: 'label', ac: false};
   const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`;
   return `<div class="w4 form" id="shareBox" style="border:1px solid var(--line);border-radius:6px;padding:8px">
-      <div class="w4"><b>📱 Játékos app</b> <span class="hint">– mi látszik a játékosok telefonján</span></div>
+      <div class="w4"><b data-for="pc">📱 Játékos app</b><b data-for="npc">📺 Initiative tracker</b> <span class="hint" data-for="pc">– mi látszik a játékosok telefonján</span><span class="hint" data-for="npc">– mi látszik ebből az NPC-ből a játékosok felé fordított képernyőn</span></div>
       <label class="w2" data-for="pc">A játékos Google-fiókja (e-mail)<input type="email" name="owner" value="${esc(c.owner || '')}" placeholder="pl. jatekos@gmail.com"></label>
-      <label>Ki láthatja<select name="shareVis">${opt('party', 'az egész csapat', sh.vis)}${opt('dm', 'csak a DM', sh.vis)}</select></label>
+      <label data-for="pc">Ki láthatja<select name="shareVis">${opt('party', 'az egész csapat', sh.vis)}${opt('dm', 'csak a DM', sh.vis)}</select></label>
       <label data-for="npc">HP a játékosoknak<select name="shareHp">${opt('exact', 'pontos érték', sh.hp)}${opt('label', 'csak állapot (Sérült…)', sh.hp)}${opt('hidden', 'rejtve', sh.hp)}</select></label>
       <label data-for="pc">HP a többieknek<select name="shareHpPc">${opt('exact', 'pontos érték', sh.hp === 'hidden' ? 'hidden' : 'exact')}${opt('hidden', 'rejtve', sh.hp === 'hidden' ? 'hidden' : 'exact')}</select></label>
-      <label data-for="npc">AC a játékosoknak<select name="shareAc">${opt('1', 'látszik', sh.ac ? '1' : '0')}${opt('0', 'rejtve', sh.ac ? '1' : '0')}</select></label>
+      <label hidden>AC a játékosoknak<select name="shareAc">${opt('1', 'látszik', sh.ac ? '1' : '0')}${opt('0', 'rejtve', sh.ac ? '1' : '0')}</select></label>
       <p class="hint w4" data-for="pc">A játékos a saját karakterét mindig látja (a saját HP-ját a lapján akkor is, ha rejtve van). „Csak a DM” esetén a többi játékos nem látja. A HP-beállítás az Initiative trackerre is szól.</p>
-      <p class="hint w4" data-for="npc">„Csak a DM” esetén a játékosok egyáltalán nem látják ezt az NPC-t. A statok, akciók és jegyzetek sosem látszanak. A HP-beállítás az Initiative trackerre is szól.</p>
+      <p class="hint w4" data-for="npc">A statok, akciók és jegyzetek sosem látszanak. A HP-beállítás az Initiative trackerre szól.</p>
       ${!c.libId && c.owner && SHEETS[c.id] ? `<p class="hint w4" data-for="npc" style="border:1px solid var(--accent);border-radius:6px;padding:6px 8px">📱 ${esc(c.owner)} telefonos lapja megmarad, de amíg NPC, a játékos nem látja és nem szerkeszti. Játékosra visszaállítva ugyanúgy látja és szerkesztheti (a szint, a választások, a varázslatok és a tárgyak megmaradnak).</p>` : ''}
       ${note ? `<p class="hint w4">${esc(note)}</p>` : ''}
     </div>`;
@@ -115,7 +116,7 @@ function openEditor(creature, cb, title = 'Lény szerkesztése', opts = {}) {
       <label class="w4">Követendő <span class="hint">– ami nem fér a statblokk szabványába: soronként egy tétel; a sor végi szám a darab (pl. „Lélekkő töltései: 3”, „Árnyugrás (2/day)”, „Gyógyító kő 1/rest”) – ezek pöttyöt kapnak a harcban; szám nélkül emlékeztető (pl. „50 HP alatt: második fázis”); csak NPC-nél és szörnynél</span><textarea name="kovetendo" rows="2">${esc(c.kovetendo || '')}</textarea></label>
       <label class="w4">Jegyzet<textarea name="notes" rows="2">${esc(c.notes)}</textarea></label>
       <label class="w4">Felszerelés <span class="hint">– soronként egy tárgy, pl. „3× Fáklya” vagy „Kötél [Backpack]”${c.importedAt ? '; D&D Beyond-os játékosnál az újraimportálás felülírja' : ''}</span><textarea name="inventory" rows="4">${esc(inventoryToText(c.inventory))}</textarea></label>
-      <div class="w4" style="display:grid;grid-template-columns:repeat(5,1fr) 3fr;gap:8px">${['pp', 'gp', 'ep', 'sp', 'cp'].map(k => `<label>${k}<input type="number" min="0" name="cur_${k}" value="${esc(c.currency[k])}"></label>`).join('')}
+      <div class="w4" style="display:grid;grid-template-columns:repeat(5,1fr) 3fr;gap:8px">${COINS.map(k => `<label>${k}<input type="number" min="0" name="cur_${k}" value="${esc(c.currency[k])}"></label>`).join('')}
         <label>Eszköz-, hangszer-jártasságok<input name="tools" value="${esc(c.tools)}"></label></div>
       ${opts.share ? shareFieldsHtml(c, opts.shareNote) : ''}
     </form>
@@ -132,7 +133,7 @@ function readEditor() {
   c.legendaryCount = +v('legendaryCount') || 0;
   c.portrait = v('portrait');
   c.inventory = textToInventory(v('inventory'), c.inventory);
-  c.currency = {}; ['pp', 'gp', 'ep', 'sp', 'cp'].forEach(k => c.currency[k] = Math.max(0, +v('cur_' + k) || 0));
+  c.currency = {}; COINS.forEach(k => c.currency[k] = Math.max(0, +v('cur_' + k) || 0));
   c.tools = v('tools');
   ABIL.forEach(a => c.abilities[a] = +v('ab_' + a) || 10);
   c.saves = {};

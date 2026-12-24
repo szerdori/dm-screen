@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-akciok, a karakter.html része): a gombok nyilvántartása (LAP_AKCIOK: data-act → kezelő), módosítás, gépelés, billentyűk
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-akciok', N) és a karakter.html-ben a lap-akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-akciok', 12);
+modul('lap-akciok', 13);
 
 // ---------- nyilvántartás: data-act="nev" → LAP_AKCIOK.nev(el, s, i, act) ----------
 // Új gomb = új bejegyzés (s = a nyitott lap, i = a gomb data-i értéke). A kezelő maga ír és rajzol, ha kell.
@@ -240,125 +240,141 @@ const LAP_AKCIOK = {
 
 // figyelők (a lap-indulas.js kapcsolja fel)
 function akciokEsemenyek() {
-  document.addEventListener('click', e => {
-    const t = e.target;
-    if (t.id === 'infoPop') { t.hidden = true; return; }  // a háttérre koppintva bezárul
-    const m = t.closest('#rollbar [data-mode]');
-    if (m) { setMode(rollMode === m.dataset.mode ? '' : m.dataset.mode); return; }
-    const tab = t.closest('[data-tab]');
-    if (tab) { fulValt(tab.dataset.tab); return; }
-    const el = t.closest('[data-act]');
-    if (!el || el.tagName === 'INPUT' || el.tagName === 'SELECT') return;
-    const act = el.dataset.act, s = cur(), i = +el.dataset.i;
-    if (el.tagName === 'A' || el.closest('summary')) e.preventDefault();
-    if (!s && !LAP_NELKUL.has(act)) return;
-    if (Object.hasOwn(LAP_AKCIOK, act)) LAP_AKCIOK[act](el, s, i, act);
-  });
-  document.addEventListener('toggle', e => {
-    const k = e.target.dataset?.key;
-    if (k) e.target.open ? openKeys.add(k) : openKeys.delete(k);
-    if (k === 'hist' && e.target.open && !histCache.has(view.id)) histLoad(view.id);
-  }, true);
-  document.addEventListener('change', e => {
-    const t = e.target, s = cur(); if (!s) return;
-    const i = +t.dataset.i, act = t.dataset.act;
-    const setItem = f => patch(invPatch(s, s.inventory.map((it, k) => k === i ? {...it, ...f} : it), s.inventory[i]));
-    if (t.id === 'ncPortreFile') { if (t.files[0]) ncPortre(t.files[0]); return; }
-    if (t.dataset.ncf) { ncCsend = Date.now() + 500; write(view.id, {[t.dataset.ncf]: t.value}); return; }  // újrarajzolás nélkül (a Tovább koppintása így nem vész el)
-    if (t.dataset.ncPick) {
-      const nc = s.newChar, pick = {...nc.pick};
-      if (t.value === '') delete pick[t.dataset.ncPick]; else pick[t.dataset.ncPick] = +t.value;
-      patch({newChar: {...nc, pick}, build: {...s.build, base: H.ncBaseFromPick(nc, pick)}});
-      return;
-    }
-    if (t.dataset.ncBase) {
-      const base = ncBaseInput(s);
-      ncBaseLive(s); ncCsend = Date.now() + 500;
-      if (H.ABIL.every(a => base[a] >= 1 && base[a] <= 30)) write(view.id, {build: {...s.build, base}});
-      return;
-    }
-    if (act === 'ncEqCat') { if (s.newChar && canEdit(s)) ncEqCat(t, s); return; }
-    if (act === 'csakBek') { csakBekeszitettAllit(t.checked); render(true); return; }
-    if (t.dataset.ch != null) choicePicked(t);
-    else if (t.dataset.ov != null) { const ov = {...s.ov}; if (t.value.trim() === '') delete ov[t.dataset.ov]; else ov[t.dataset.ov] = t.value.trim(); patch({ov}); }
-    else if (act === 'bRace') { const o = H.raceOptions(RB())[+t.value]; patch({build: {...s.build, race: o?.race || '', subrace: o?.subrace || ''}, ...(s.newChar ? {race: o?.label || ''} : {})}); }
-    else if (act === 'bBg') patch({build: {...s.build, background: t.value}, ...(s.newChar ? {background: H.refName(t.value)} : {})});
-    else if (act === 'bBase') patch({build: {...s.build, base: {...s.build.base, [t.dataset.a]: Math.max(1, Math.min(30, +t.value || 10))}}});
-    else if (act === 'lvHp') patch({build: {...s.build, levels: s.build.levels.map((l, k) => k === i ? {...l, hp: t.value === '' ? null : +t.value} : l)}});
-    else if (act === 'todoDone' && t.checked) patch({todoDone: [...s.todoDone, t.dataset.key]});
-    else if (t.form?.id === 'edForm' && /^(cl_name_|cl_sub_|cl_lvl_|race$)/.test(t.name)) formPicked(t.name);
-    else if (t.id === 'condAdd' && t.value) {
-      // aktív hatás: a Rage elhasznál egyet az erőforrásból; a koncentrációs spell átveszi a koncentrációt (rákérdez, ha már van)
-      const n = t.value, fx = H.effectOf(n);
-      let p = {conditions: [...s.conditions, n]};
-      const k = fx?.res ? s.resources.findIndex(r => r.name.toLowerCase() === fx.res.toLowerCase()) : -1;
-      if (k >= 0) {
-        const r = s.resources[k];
-        if (r.used >= r.max && !confirm(`Elfogyott: ${r.name} (${r.max} / ${r.max} elhasználva). Mégis bekapcsolod?`)) { t.value = ''; return; }
-        p.resources = s.resources.map((x, j) => j === k ? {...x, used: Math.min(x.max, x.used + 1)} : x);
-      }
-      if (fx?.conc) { const c = concTo(s, n, p); if (!c) { t.value = ''; return; } p = c; }
-      patch(p);
-    }
-    else if (t.id === 'exh') patch({exhaustion: +t.value});
-    else if (t.id === 'spellMine') { searchQ.all = !t.checked; spellResults(s); }
-    else if (act === 'prep') { const uj = s.spells.map((sp, k) => k === i ? {...sp, prepared: t.checked} : sp); if (t.checked && !keretRendben(s, uj, 'prep')) { t.checked = false; return; } patch({spells: uj}); }
-    else if (act === 'equip') {
-      const {hely, utk} = t.checked ? H.helyUtkozes(s, RB(), i) : {utk: []};
-      helyValaszt = null;
-      if (!utk.length) { setItem({equipped: t.checked}); return; }
-      // egy helyen több tárgy (DMG: egy köpeny, egy fejfedő…): csere, vagy a DM engedélyével mindkettő
-      t.checked = false;
-      // több helyes tárgynál (gyűrű): a tárgy alatt választ, melyiket cseréli (helyCsere / helyMindketto / helyMegse)
-      if (hely.max > 1) { helyValaszt = {id: view.id, i, targy: s.inventory[i].name, k: hely.k, nev: hely.nev, utk, utkNev: utk.map(x => s.inventory[x].name)}; render(true); return; }
-      const nevek = utk.map(x => s.inventory[x].name).join(', ');
-      if (confirm(`Már van rajtad ${hely.nev}: ${nevek}. Lecseréled erre: ${s.inventory[i].name}?\n\nOK = csere (${nevek} lekerül) · Mégse = további lehetőség`)) helyCsereIr(s, i, utk);
-      else if (confirm(`Mégis mindkettőt viseled? Ez a szabály szerint nem jár, csak a DM engedélyével.\n\nOK = mindkettő felszerelve · Mégse = nem változik`)) setItem({equipped: true});
-    }
-    else if (act === 'itemHely') { const {hely, ...it} = s.inventory[i], uj = t.value ? {...it, hely: t.value} : it; patch(invPatch(s, s.inventory.map((x, k) => k === i ? uj : x), uj)); }
-    else if (act === 'attune') {
-      if (t.checked && H.attuned(s) >= 3 && !confirm('Már 3 tárgyra vagy hangolva (ez a maximum). Mégis bejelölöd?')) { t.checked = false; return; }
-      setItem({attuned: t.checked});
-    }
-    else if (act === 'itemNote') setItem({note: t.value});
-    else if (act === 'itemCont') setItem({container: t.value});
-    else if (act === 'coin') patch({currency: {...s.currency, [t.dataset.coin]: Math.max(0, +t.value || 0)}});
-    else if (t.id === 'notes') { clearTimeout(notesTimer); patch({notes: t.value}); }
-  });
-  document.addEventListener('input', e => {
-    const t = e.target, s = cur(); if (!s) return;
-    if (t.id === 'spellQ') { searchQ.spell = t.value; spellResults(s); }
-    if (t.id === 'itemQ') { searchQ.item = t.value; itemResults(s); }
-    if (t.id === 'featQ') { searchQ.feat = t.value; featResults(s); }
-    if (t.id === 'ncBolt' && s.newChar) ncBoltKeres(t, s);
-    if (t.dataset.ncBase) ncBaseLive(s);
-    // kézi HP: gépelés közben a szöveg és a Tovább frissül, újrarajzolás nélkül (különben a mező elhagyása elnyelné a Tovább első koppintását)
-    if (t.id === 'luHpIn' && lu) {
-      const hd = H.classInfo(lu.cls, RB()).hd, v = Math.floor(+t.value);
-      luSetHp('manual', v >= 1 && v <= hd ? v : null);
-      const plan = H.levelUpPlan(s, RB(), lu.build);
-      $('#luHpOut').innerHTML = luHpText(plan);
-      $('[data-act="luNext"]').disabled = !!luBlocked(plan);
-    }
-    if (t.dataset.chq != null) {
-      chSearch[t.dataset.chq] = t.value;
-      const box = t.closest('.chbox'), q = t.value.trim().toLowerCase();
-      box.querySelectorAll('label[data-chl]').forEach(l => { l.hidden = !!q && !l.dataset.chl.includes(q); });
-      if (q) box.querySelectorAll('details').forEach(d => { d.open = !!d.querySelector('label[data-chl]:not([hidden])'); });
-    }
-    // a jegyzet gépelés közben is mentődik, de a lap nem rajzolódik újra (ne ugorjon a kurzor)
-    if (t.id === 'notes' && canEdit(s)) {
-      clearTimeout(notesTimer);
-      notesTimer = setTimeout(() => {
-        const s2 = cur(); if (!s2) return;
-        s2.notes = H.norm({notes: t.value}).notes;
-        try { window.KDB?.update(view.id, {notes: s2.notes, updatedAt: new Date().toISOString(), updatedBy: me}); } catch {}
-      }, 1000);
-    }
-  });
-  document.addEventListener('keydown', e => {
-    if (e.target.id !== 'hpIn' || e.key !== 'Enter') return;
-    const s = cur(), n = parseInt(e.target.value);
-    if (n > 0) takeDamage(s, n); else if (n < 0) patch(H.heal(s, -n));
-  });
+  document.addEventListener('click', lapKattintas);
+  document.addEventListener('toggle', lapNyitasValt, true);
+  document.addEventListener('change', lapMezoValtozott);
+  document.addEventListener('input', lapGepeles);
+  document.addEventListener('keydown', lapBillentyu);
+}
+function lapKattintas(e) {
+  const t = e.target;
+  if (t.id === 'infoPop') { t.hidden = true; return; }  // a háttérre koppintva bezárul
+  const m = t.closest('#rollbar [data-mode]');
+  if (m) { setMode(rollMode === m.dataset.mode ? '' : m.dataset.mode); return; }
+  const tab = t.closest('[data-tab]');
+  if (tab) { fulValt(tab.dataset.tab); return; }
+  const el = t.closest('[data-act]');
+  if (!el || el.tagName === 'INPUT' || el.tagName === 'SELECT') return;
+  const act = el.dataset.act, s = cur(), i = +el.dataset.i;
+  if (el.tagName === 'A' || el.closest('summary')) e.preventDefault();
+  if (!s && !LAP_NELKUL.has(act)) return;
+  if (Object.hasOwn(LAP_AKCIOK, act)) LAP_AKCIOK[act](el, s, i, act);
+}
+function lapNyitasValt(e) {
+  const k = e.target.dataset?.key;
+  if (k) e.target.open ? openKeys.add(k) : openKeys.delete(k);
+  if (k === 'hist' && e.target.open && !histCache.has(view.id)) histLoad(view.id);
+}
+// az új karakter varázslójának mezői; true = elintézte
+function ujKarakterMezoValt(t, s) {
+  if (t.id === 'ncPortreFile') { if (t.files[0]) ncPortre(t.files[0]); return true; }
+  if (t.dataset.ncf) { ncCsend = Date.now() + 500; write(view.id, {[t.dataset.ncf]: t.value}); return true; }  // újrarajzolás nélkül (a Tovább koppintása így nem vész el)
+  if (t.dataset.ncPick) {
+    const nc = s.newChar, pick = {...nc.pick};
+    if (t.value === '') delete pick[t.dataset.ncPick]; else pick[t.dataset.ncPick] = +t.value;
+    patch({newChar: {...nc, pick}, build: {...s.build, base: H.ncBaseFromPick(nc, pick)}});
+    return true;
+  }
+  if (t.dataset.ncBase) {
+    const base = ncBaseInput(s);
+    ncBaseLive(s); ncCsend = Date.now() + 500;
+    if (H.ABIL.every(a => base[a] >= 1 && base[a] <= 30)) write(view.id, {build: {...s.build, base}});
+    return true;
+  }
+  return false;
+}
+const targyAllit = (s, i, f) => patch(invPatch(s, s.inventory.map((it, k) => k === i ? {...it, ...f} : it), s.inventory[i]));
+// állapot felvétele a legördülőből
+function allapotHozzaad(t, s) {
+  // aktív hatás: a Rage elhasznál egyet az erőforrásból; a koncentrációs spell átveszi a koncentrációt (rákérdez, ha már van)
+  const n = t.value, fx = H.effectOf(n);
+  let p = {conditions: [...s.conditions, n]};
+  const k = fx?.res ? s.resources.findIndex(r => r.name.toLowerCase() === fx.res.toLowerCase()) : -1;
+  if (k >= 0) {
+    const r = s.resources[k];
+    if (r.used >= r.max && !confirm(`Elfogyott: ${r.name} (${r.max} / ${r.max} elhasználva). Mégis bekapcsolod?`)) { t.value = ''; return; }
+    p.resources = s.resources.map((x, j) => j === k ? {...x, used: Math.min(x.max, x.used + 1)} : x);
+  }
+  if (fx?.conc) { const c = concTo(s, n, p); if (!c) { t.value = ''; return; } p = c; }
+  patch(p);
+}
+// felszerelés pipája: egy helyen több tárgynál kérdez
+function felszerelesValt(t, s, i) {
+  const setItem = f => targyAllit(s, i, f);
+  const {hely, utk} = t.checked ? H.helyUtkozes(s, RB(), i) : {utk: []};
+  helyValaszt = null;
+  if (!utk.length) { setItem({equipped: t.checked}); return; }
+  // egy helyen több tárgy (DMG: egy köpeny, egy fejfedő…): csere, vagy a DM engedélyével mindkettő
+  t.checked = false;
+  // több helyes tárgynál (gyűrű): a tárgy alatt választ, melyiket cseréli (helyCsere / helyMindketto / helyMegse)
+  if (hely.max > 1) { helyValaszt = {id: view.id, i, targy: s.inventory[i].name, k: hely.k, nev: hely.nev, utk, utkNev: utk.map(x => s.inventory[x].name)}; render(true); return; }
+  const nevek = utk.map(x => s.inventory[x].name).join(', ');
+  if (confirm(`Már van rajtad ${hely.nev}: ${nevek}. Lecseréled erre: ${s.inventory[i].name}?\n\nOK = csere (${nevek} lekerül) · Mégse = további lehetőség`)) helyCsereIr(s, i, utk);
+  else if (confirm(`Mégis mindkettőt viseled? Ez a szabály szerint nem jár, csak a DM engedélyével.\n\nOK = mindkettő felszerelve · Mégse = nem változik`)) setItem({equipped: true});
+}
+function lapMezoValtozott(e) {
+  const t = e.target, s = cur(); if (!s) return;
+  const i = +t.dataset.i, act = t.dataset.act;
+  const setItem = f => targyAllit(s, i, f);
+  if (ujKarakterMezoValt(t, s)) return;
+  if (act === 'ncEqCat') { if (s.newChar && canEdit(s)) ncEqCat(t, s); return; }
+  if (act === 'csakBek') { csakBekeszitettAllit(t.checked); render(true); return; }
+  if (t.dataset.ch != null) choicePicked(t);
+  else if (t.dataset.ov != null) { const ov = {...s.ov}; if (t.value.trim() === '') delete ov[t.dataset.ov]; else ov[t.dataset.ov] = t.value.trim(); patch({ov}); }
+  else if (act === 'bRace') { const o = H.raceOptions(RB())[+t.value]; patch({build: {...s.build, race: o?.race || '', subrace: o?.subrace || ''}, ...(s.newChar ? {race: o?.label || ''} : {})}); }
+  else if (act === 'bBg') patch({build: {...s.build, background: t.value}, ...(s.newChar ? {background: H.refName(t.value)} : {})});
+  else if (act === 'bBase') patch({build: {...s.build, base: {...s.build.base, [t.dataset.a]: Math.max(1, Math.min(30, +t.value || 10))}}});
+  else if (act === 'lvHp') patch({build: {...s.build, levels: s.build.levels.map((l, k) => k === i ? {...l, hp: t.value === '' ? null : +t.value} : l)}});
+  else if (act === 'todoDone' && t.checked) patch({todoDone: [...s.todoDone, t.dataset.key]});
+  else if (t.form?.id === 'edForm' && /^(cl_name_|cl_sub_|cl_lvl_|race$)/.test(t.name)) formPicked(t.name);
+  else if (t.id === 'condAdd' && t.value) allapotHozzaad(t, s);
+  else if (t.id === 'exh') patch({exhaustion: +t.value});
+  else if (t.id === 'spellMine') { searchQ.all = !t.checked; spellResults(s); }
+  else if (act === 'prep') { const uj = s.spells.map((sp, k) => k === i ? {...sp, prepared: t.checked} : sp); if (t.checked && !keretRendben(s, uj, 'prep')) { t.checked = false; return; } patch({spells: uj}); }
+  else if (act === 'equip') felszerelesValt(t, s, i);
+  else if (act === 'itemHely') { const {hely, ...it} = s.inventory[i], uj = t.value ? {...it, hely: t.value} : it; patch(invPatch(s, s.inventory.map((x, k) => k === i ? uj : x), uj)); }
+  else if (act === 'attune') {
+    if (t.checked && H.attuned(s) >= 3 && !confirm('Már 3 tárgyra vagy hangolva (ez a maximum). Mégis bejelölöd?')) { t.checked = false; return; }
+    setItem({attuned: t.checked});
+  }
+  else if (act === 'itemNote') setItem({note: t.value});
+  else if (act === 'itemCont') setItem({container: t.value});
+  else if (act === 'coin') patch({currency: {...s.currency, [t.dataset.coin]: Math.max(0, +t.value || 0)}});
+  else if (t.id === 'notes') { clearTimeout(notesTimer); patch({notes: t.value}); }
+}
+function lapGepeles(e) {
+  const t = e.target, s = cur(); if (!s) return;
+  if (t.id === 'spellQ') { searchQ.spell = t.value; spellResults(s); }
+  if (t.id === 'itemQ') { searchQ.item = t.value; itemResults(s); }
+  if (t.id === 'featQ') { searchQ.feat = t.value; featResults(s); }
+  if (t.id === 'ncBolt' && s.newChar) ncBoltKeres(t, s);
+  if (t.dataset.ncBase) ncBaseLive(s);
+  // kézi HP: gépelés közben a szöveg és a Tovább frissül, újrarajzolás nélkül (különben a mező elhagyása elnyelné a Tovább első koppintását)
+  if (t.id === 'luHpIn' && lu) {
+    const hd = H.classInfo(lu.cls, RB()).hd, v = Math.floor(+t.value);
+    luSetHp('manual', v >= 1 && v <= hd ? v : null);
+    const plan = H.levelUpPlan(s, RB(), lu.build);
+    $('#luHpOut').innerHTML = luHpText(plan);
+    $('[data-act="luNext"]').disabled = !!luBlocked(plan);
+  }
+  if (t.dataset.chq != null) {
+    chSearch[t.dataset.chq] = t.value;
+    const box = t.closest('.chbox'), q = t.value.trim().toLowerCase();
+    box.querySelectorAll('label[data-chl]').forEach(l => { l.hidden = !!q && !l.dataset.chl.includes(q); });
+    if (q) box.querySelectorAll('details').forEach(d => { d.open = !!d.querySelector('label[data-chl]:not([hidden])'); });
+  }
+  // a jegyzet gépelés közben is mentődik, de a lap nem rajzolódik újra (ne ugorjon a kurzor)
+  if (t.id === 'notes' && canEdit(s)) {
+    clearTimeout(notesTimer);
+    notesTimer = setTimeout(() => {
+      const s2 = cur(); if (!s2) return;
+      s2.notes = H.norm({notes: t.value}).notes;
+      try { window.KDB?.update(view.id, {notes: s2.notes, updatedAt: new Date().toISOString(), updatedBy: me}); } catch {}
+    }, 1000);
+  }
+}
+function lapBillentyu(e) {
+  if (e.target.id !== 'hpIn' || e.key !== 'Enter') return;
+  const s = cur(), n = parseInt(e.target.value);
+  if (n > 0) takeDamage(s, n); else if (n < 0) patch(H.heal(s, -n));
 }

@@ -8,7 +8,7 @@ window.Sheet = (() => {
   const ADAT = window.SheetAdat || {};
   const FORMAT = 'dmscreen-karakter';
   // a sheet.js változata: az oldalak ezzel ellenőrzik, hogy nem a böngésző régi, gyorsítótárazott példányát kapták (kozos.js: modul, elteroModulok)
-  const VERSION = 34;
+  const VERSION = 35;
   const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const ABIL_FULL = {str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma'};
   const SKILLS = {acrobatics: 'dex', 'animal-handling': 'wis', arcana: 'int', athletics: 'str', deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha', investigation: 'int', medicine: 'wis', nature: 'int', perception: 'wis', performance: 'cha', persuasion: 'cha', religion: 'int', 'sleight-of-hand': 'dex', stealth: 'dex', survival: 'wis'};
@@ -47,13 +47,18 @@ window.Sheet = (() => {
   // ---------- tisztítás: minden bejövő lap (felhő, import, telefon) ezen megy át ----------
   // a tárgy választott testhelye (inventory[].hely): a HELYEK kulcsai (lent) vagy '-' = nincs helye
   const HELY_KULCS = ['pancel', 'pajzs', 'gyuru', 'kopeny', 'fej', 'lab', 'kez', 'kar', 'nyak', 'ov', '-'];
-  function normInventory(list) {
-    return arr(list, 1000).filter(isObj).map(i => ({
-      name: str(i.name, 200).trim(), qty: int(i.qty, 1, 0, 99999), equipped: !!i.equipped, attuned: !!i.attuned,
-      magic: !!i.magic, rarity: str(i.rarity, 40), container: str(i.container, 200), note: str(i.note, 2000), ref: str(i.ref, 200),
-      ...(HELY_KULCS.includes(i.hely) ? {hely: i.hely} : {})
-    })).filter(i => i.name);
+  // tárgylista tisztítása: a lapé (normInventory) és a könyvtári lényé (Szerzodes.normInventory) ugyanez, más korlátokkal (Infinity = nincs vágás)
+  // k: nev, ritkasag, tarto, jegyzet, ref = szöveghossz; db = legnagyobb darabszám; nevVag = a név széleiről a szóköz le; helyJo = elfogadott testhely
+  function targyLista(list, k) {
+    return arr(list, 1000).filter(isObj).map(i => {
+      const nev = str(i.name, k.nev);
+      return {name: k.nevVag ? nev.trim() : nev, qty: int(i.qty, 1, 0, k.db), equipped: !!i.equipped, attuned: !!i.attuned,
+        magic: !!i.magic, rarity: str(i.rarity, k.ritkasag), container: str(i.container, k.tarto), note: str(i.note, k.jegyzet), ref: str(i.ref, k.ref),
+        ...(k.helyJo(i.hely) ? {hely: i.hely} : {})};
+    }).filter(i => i.name);
   }
+  const LAP_TARGY = {nev: 200, ritkasag: 40, tarto: 200, jegyzet: 2000, ref: 200, db: 99999, nevVag: true, helyJo: h => HELY_KULCS.includes(h)};
+  const normInventory = list => targyLista(list, LAP_TARGY);
   const named = (list, max, f) => arr(list, max).filter(isObj).map(f).filter(x => x.name);
   // szabálymotor: a felépítés (választások) és a kézi felülírások tisztítása
   const CH_KEY = /^[\p{L}\p{N}_ ':|.,+()\/-]{1,160}$/u;
@@ -325,12 +330,6 @@ window.Sheet = (() => {
     let n = 1;
     for (const m of String(tx || '').matchAll(/\b(two|three|four|five) (?:beams|rays|bolts) at (\d+)(?:st|nd|rd|th) level/gi)) if (lvl >= +m[2]) n = Math.max(n, SZAMOK[m[1].toLowerCase()]);
     return n;
-  }
-  // a varázslat sebzéséhez járó állandó bónusz: Agonizing Blast (PHB 110. o.) – az Eldritch Blast minden sugarához a CHA-módosító. A lap már a spellBonuszok-ot használja (lent, minden bónusz); ez a régi, egy bónuszos alak.
-  // A lap jellemzőinek neve szerint, így szabálymotoros (Invocation, Eldritch Adept), kézi és D&D Beyondból importált lapon is. null = nincs
-  function spellDmgBonus(s, nev) {
-    if (!/^\s*eldritch blast\s*$/i.test(nev || '') || !(s.features || []).some(f => /\bagonizing blast\b/i.test(f.name || ''))) return null;
-    return {v: mod(s.abilities.cha), src: 'Agonizing Blast'};
   }
   // gyógyító varázslat (TERV-fejlesztesek-2026-11-21.md, 2. lépés): hit pointot ad vissza, és nem sebez (a Vampiric Touch sebez, az nem ez)
   const spellGyogyit = tx => /\bregains?\b[^.]*\bhit points?\b/i.test(tx || '') && !/\bdamage\b/i.test(tx || '');
@@ -1483,7 +1482,7 @@ window.Sheet = (() => {
     return {
       items: normInventory(d.items).filter(i => i.qty > 0).slice(0, STASH_MAX).map(stashTetel),
       currency: penz(d.currency),
-      log: arr(d.log, STASH_LOG_MAX).filter(isObj).map(l => ({at: str(l.at, 40), id: /^[A-Za-z0-9_-]{1,64}$/.test(l.id) ? l.id : '', by: str(l.by, 200), ...(l.dm ? {dm: true} : {}), dir: l.dir === 'out' ? 'out' : 'in', what: str(l.what, 300)})).filter(l => l.what)
+      log: arr(d.log, STASH_LOG_MAX).filter(isObj).map(l => ({at: str(l.at, 40), id: ervenyesAzonosito(l.id) ? l.id : '', by: str(l.by, 200), ...(l.dm ? {dm: true} : {}), dir: l.dir === 'out' ? 'out' : 'in', what: str(l.what, 300)})).filter(l => l.what)
     };
   }
   const penzSzoveg = c => COINS.filter(k => c[k]).map(k => `${c[k]} ${k}`).join(', ');
@@ -2146,8 +2145,8 @@ window.Sheet = (() => {
   if (typeof modul === 'function') modul('sheet', VERSION);
 
   return {FORMAT, VERSION, ABIL, ABIL_FULL, SKILLS, skillLabel, SKILL_INFO, CONDITIONS, COINS, RESETS, CLASSES, EMAIL_RE, TEMPLATE, ORD,
-    num, str, isObj, mod, sgn, safeUrl, propOf, norm, normHist, normInventory, findClass, level, pb, saveBonus, skillProfOf, skillBonus, passive, initiative,
-    spellAbility, spellDc, spellAtk, spellCasts, varazslatKeret, spellSave, spellCastOf, cantripKocka, cantripDarab, spellDmgBonus, spellBonuszok, spellGyogyit, condLeiras, COND_INFO, resLeiras, resKapcsolt, attacksPerAction, tamadasSzabaly, tamadasForras, tamadasLathato, tamadasTisztitas, classLabel, hitDice, attuned, HELYEK, helyJeloltek, targyHely, helyKetes, helyOf, helyUtkozes, helyTultelt, helyTulteltSzoveg, hpStatus, slotsFor, shortRest, longRest, damage, heal,
+    num, str, isObj, mod, sgn, safeUrl, propOf, norm, normHist, normInventory, targyLista, findClass, level, pb, saveBonus, skillProfOf, skillBonus, passive, initiative,
+    spellAbility, spellDc, spellAtk, spellCasts, varazslatKeret, spellSave, spellCastOf, cantripKocka, cantripDarab, spellBonuszok, spellGyogyit, condLeiras, COND_INFO, resLeiras, resKapcsolt, attacksPerAction, tamadasSzabaly, tamadasForras, tamadasLathato, tamadasTisztitas, classLabel, hitDice, attuned, HELYEK, helyJeloltek, targyHely, helyKetes, helyOf, helyUtkozes, helyTultelt, helyTulteltSzoveg, hpStatus, slotsFor, shortRest, longRest, damage, heal,
     FEATURE_FX, TCE_FX, TCE_CSERE, TCE_LISTA, tceKey, tceIgen, spellOnList, classInfo, calc, CALC_LEPESEK, featOk, mcCheck, materialize, ovEdits, refName, maxSpellLevel, adoptSpells, spellKept, SPELL_KINDS, stableJson, levelUpBuild, levelUpPlan, levelUpApply, restorePatch, HIST_MAX, ROLLS_MAX, normRoll, DMG_TYPES, DMG_KINDS, dmgType, termeszetesFegyver, tavolsagiFegyver, fegyverFajta, REQ_TTL_MS, normRollReq, reqAktiv, reqRoll, backupPatch, backupAllowed, exportLap, exportNev, torlesPatch, STASH_MAX, STASH_LOG_MAX, stashKulcs, normStash, stashMove, stashMozgatott, penzSzoveg, todoInfo, freeInfo, MEZO_INFO,
     NC_METHODS, NC_ARRAY, NC_BUY_POINTS, NC_BUY_COST, ncBlank, ncRoll, ncPool, ncBaseFromPick, ncBuyLeft, ncAbilityProblem, ncSetClass, ncPlan, SE_CAT_HU, normSeEq, seCatItems, seRows, seJartas, seHiany, seCsomag, seLeltar, seErmek, seMod, seAr, seBolt, seAranyDob, seKosar, seEredmeny,
     abBonusOf, raceAb, swapRaceAb, addAb, EFFECTS, INCAP, effectOf, effects, rollFx, dropConc,

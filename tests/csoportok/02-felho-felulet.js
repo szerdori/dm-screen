@@ -1299,6 +1299,23 @@ describe('Varázslat a szekcióban: „Web (2. szint)” csíkja (2026-11-28)', 
     click(gombok[0]); eq(x.used, {'slot:2': 1});
   });
 });
+describe('Varázslat-választó: szekcióban lévő csík és varázslatsor (refaktor, 2026-12-24)', () => {
+  test('a „Web (2. szint)” csíkja mindkét varázslás slotjából kínál, data-konc-cal; a varázslatsor csak a sajátjából, data-konc nélkül', () => {
+    const [x] = add(mk('Kétforrású', {cr: '5', actions: [{name: 'Web (2. szint)', text: 'Háló, concentration.'}, {name: 'Jump (2. szint)', text: 'Ugrás.'}],
+      traits: [{name: 'Spellcasting', text: '2nd level (2 slots): web'}, {name: 'Innate Spellcasting', text: '3rd level (1 slot): fly'}]}));
+    W.render(); click(`#tiles [data-cid="${x.cid}"] .t-name`);
+    const gombok = sel => [...W.document.querySelectorAll(sel + ' + .castpick [data-act="npcCast"]')].map(b => [b.dataset.k, b.dataset.l, b.dataset.konc, b.textContent]);
+    const web = '#detail .csik[data-label="Web (2. szint)"]', jump = '#detail .csik[data-label="Jump (2. szint)"]', sor = '#detail .npcvar .csik[data-label="web"]';
+    click($(web + ' [data-act="npcCastNyit"]'));
+    eq(gombok(web), [['slot:2', '2', '1', '2. szint (2 szabad)'], ['slot:3', '3', '1', '3. szint (1 szabad) ⬆']]);
+    click($(web + ' + .castpick [data-act="npcCastNyit"]'));
+    click($(jump + ' [data-act="npcCastNyit"]'));
+    eq(gombok(jump).map(g => g[2]), ['', ''], 'nem koncentrációs: üres data-konc');
+    click($(jump + ' + .castpick [data-act="npcCastNyit"]'));
+    click($(sor + ' [data-act="npcCastNyit"]'));
+    eq(gombok(sor), [['slot:2', '2', undefined, '2. szint (2 szabad)']]);
+  });
+});
 describe('Varázslat a szekcióban: koncentráció a szövegből, XSS (2026-11-28)', () => {
   test('a szöveg „concentration”-je szabálykönyv nélkül is koncentrálóvá teszi a castoló harcost; rossz név nem fut le', () => {
     const rossz = '<img src=x onerror="window.__xss=1">"\' onmouseover="window.__xss=1';
