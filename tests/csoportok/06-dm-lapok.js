@@ -313,14 +313,14 @@ describe('Karakterlap a DM Screenben (szinkron, import, mentés)', () => {
     A('save()'); await mentve();
     eq([lib().owner, f.store['sheets/p1'].owner], ['a@x.hu', '']);
   });
-  test('NPC-ként a DM szerkesztése (AC, tárgy) továbbra is a lapra kerül, a harcbeli HP nem; törölt, majd NPC-vé tett karakter visszahozva gazda nélküli lapot kap', async () => {
+  test('NPC-ként a DM szerkesztése (AC, tárgy) és az egyetlen példány harcbeli HP-ja is a lapra kerül; törölt, majd NPC-vé tett karakter visszahozva gazda nélküli lapot kap', async () => {
     const f = await loadWith({'dmscreen_library/p1': pc('Régi név', 1, {id: 'p1', owner: 'a@x.hu', kind: 'npc'})});
     A('save()'); await mentve(); f.log.splice(0);
     A('S.library[0].ac = 18; save()'); await mentve();
     eq([f.store['sheets/p1'].ac, f.store['sheets/p1'].owner], [18, '']);
     const [x] = W.addToEncounter(lib(), 1), hp0 = f.store['sheets/p1'].hp.cur;
     W.damage(x, 3); W.save(); await mentve();
-    eq(f.store['sheets/p1'].hp.cur, hp0, 'NPC-ként a harcbeli sebzés nem a lapé');
+    eq(f.store['sheets/p1'].hp.cur, hp0 - 3, 'egyetlen NPC példány: a harcbeli sebzés a lapra megy');
     // visszahozás NPC-ként
     A('SHEETS.p1 = Sheet.norm({...SHEETS.p1, owner: "", deleted: {owner: "a@x.hu", vis: "party", at: "2026-11-01T00:00:00.000Z", by: "a@x.hu"}})');
     ok(W.lapVisszahoz('p1')); await mentve();
@@ -440,8 +440,8 @@ describe('Karakterlap a DM Screenben (szinkron, import, mentés)', () => {
     eq([A('SHEETS.n7.owner'), A('S.library[0].owner')], ['', 'volt@x.hu'], 'a lap gazda nélküli; a könyvtár őrzi a régi e-mailt');
     eq(W.publicChars().filter(p => p.id === 'n7'), [], 'csak DM láthatóságnál nincs nyilvános rész');
     W.openLib('lib'); ok($('[data-act="libSheet"].on') && !$('[data-act="libSzintAd"]'), 'NPC-nél nincs ⬆ szintlépés-engedély (nincs játékosa)');
-    // „party” NPC: a nyilvános rész megvan, de gazda nélkül; a lap akkor sem a játékosé
-    A('S.library[0].share.vis = "party"'); eq(W.publicChars().filter(p => p.id === 'n7').map(p => [p.owner, p.visibility]), [['', 'party']]); A('S.library[0].share.vis = "dm"');
+    // „party” NPC sem kerül a nyilvános részbe
+    A('S.library[0].share.vis = "party"'); eq(W.publicChars().filter(p => p.id === 'n7'), []); A('S.library[0].share.vis = "dm"');
     W.closeModal();
     const [x] = W.addToEncounter(A('S.library[0]'), 1); W.eval(`selected = ${JSON.stringify(x.cid)}`); W.render();
     ok(!$('#lapNezet').hidden, 'lap mód');
@@ -968,5 +968,204 @@ describe('Varázslat sora: mentő, cantrip-kocka, darab, sebzésbónusz (sheet.j
     const H = W.Sheet, s = {auto: true, cache: {spells: [{cls: 'Cleric', dc: 14, atk: 6}, {cls: 'Wizard', dc: 15, atk: 7}]}};
     eq([H.spellCastOf(s, {cls: 'Wizard'}).dc, H.spellCastOf(s, {cls: ''}).dc, H.spellCastOf(s, {cls: 'Bard'}).dc], [15, 14, 14]);
     eq(H.spellCastOf(H.norm({}), {cls: ''}), null);
+  });
+});
+// ======================================================================
+describe('Lap ↔ DM Screen: a két nézet egyezése (2026-12-24)', () => {
+  // NPC lapja (gazda nélkül) és könyvtári lénye; a lap változását a change() hozza, mint a telefonról
+  const npcLoad = async (lap = {}, kind = 'npc', extra = {}) => {
+    const f = makeFakeDb({...emptyState(), 'dmscreen_library/p1': pc('Őr', 3, {id: 'p1', kind, hp: {max: 24}}), 'sheets/p1': sheetDoc({owner: kind === 'pc' ? 'a@x.hu' : '', ...lap}), ...extra});
+    await W.DMApp.setAuth({status: 'signedIn', email: 'dm@x.hu', db: f.db}); await mentve();
+    return f;
+  };
+  const change = async (f, patch) => { Object.assign(f.store['sheets/p1'], patch); f.emit('sheets'); await mentve(); };
+  const lib = () => A('S.library[0]'), lap = f => f.store['sheets/p1'];
+  const conds = x => x.cond.map(k => k.name);
+  const harcba = () => { const [x] = W.addToEncounter(lib(), 1); W.render(); return x; };
+  const sor = x => `.tile[data-cid="${x.cid}"]`;
+
+  test('egyetlen lapos NPC: HP, temp, koncentráció, állapot kétirányú; a lapról jövő 0 HP halott, a gyógyulás feléleszti', async () => {
+    const f = await npcLoad({hp: {max: 24, cur: 20, temp: 2}, conditions: ['Prone']});
+    const x = harcba();
+    eq([x.hp, x.temp, conds(x), x.dead], [20, 2, ['Prone'], false], 'a lap állásával jön');
+    W.damage(x, 7); x.cond.push({name: 'Poisoned', rounds: null}); W.save(); await mentve();
+    eq([lap(f).hp, lap(f).conditions, lib().hp.cur], [{max: 24, cur: 15, temp: 0}, ['Prone', 'Poisoned'], 15], 'a harcból a lapra');
+    await change(f, {hp: {max: 24, cur: 0, temp: 0}, conditions: []});
+    eq([list()[0].hp, conds(list()[0]), list()[0].dead], [0, [], true]);
+    await change(f, {hp: {max: 24, cur: 9, temp: 0}});
+    eq([list()[0].hp, list()[0].dead], [9, false]);
+    list()[0].dead = true;
+    await change(f, {ac: 15});
+    eq(list()[0].dead, true, 'a kézzel jelölt 💀 egy másik mező változásától megmarad');
+  });
+  test('két példány: egyik irányban sem megy az állás, a statblokk frissül; ha egy marad, a harcbeli állása megy a lapra (újratöltés után is)', async () => {
+    for (const melyik of ['eredeti', 'masolat', 'ujratoltve']) {
+      fresh();
+      const f = await npcLoad({hp: {max: 24, cur: 20, temp: 0}});
+      const x = harcba(); W.save(); await mentve();
+      W.addToEncounter({...x.c, id: 'p1'}, 1); W.save(); await mentve();
+      const [a, b] = list();
+      eq([a.hp, b.hp], [20, 20], 'a másolat is a lap állásával indul');
+      W.damage(a, 5); b.cond.push({name: 'Prone', rounds: null}); b.conc = true; W.save(); await mentve();
+      eq([lap(f).hp.cur, lap(f).conditions ?? [], lap(f).concentration || ''], [20, [], ''], 'a lapra nem megy');
+      await change(f, {hp: {max: 24, cur: 3, temp: 4}, ac: 18, conditions: ['Stunned']});
+      eq(list().map(y => [y.hp, y.temp, y.c.ac, conds(y), y.conc]), [[15, 0, 18, [], false], [20, 0, 18, ['Prone'], true]], 'az állás saját, a statblokk a lapról');
+      if (melyik === 'ujratoltve') { A('cshadow = {}'); f.emit('sheets'); W.save(); await mentve(); }  // mint újratöltés után: nincs meg, melyik volt az eredeti
+      const marad = melyik === 'masolat' ? list()[1] : list()[0];
+      A(`S.enc.list = S.enc.list.filter(y => y.cid === ${JSON.stringify(marad.cid)}); save()`); await mentve();
+      const [hp, cond] = melyik === 'masolat' ? [20, ['Prone']] : [15, []];
+      eq([list()[0].hp, conds(list()[0]), lap(f).hp.cur, lap(f).hp.temp, lap(f).conditions], [hp, cond, hp, 0, cond], melyik);
+    }
+  });
+  test('véletlenül két példány (2×, ⎘), az egyik törölve: a lap állása érintetlen marad', async () => {
+    const f = await npcLoad({hp: {max: 24, cur: 9, temp: 5}, conditions: ['Mage Armor', 'Bless'], concentration: 'Bless'});
+    const all = () => [lap(f).hp, lap(f).conditions, lap(f).concentration], elotte = structuredClone(all());
+    A('S.settings.rollHp = true; S.library[0].hp.formula = "20d20"');
+    W.addToEncounter(lib(), 2); W.save(); await mentve();
+    A('S.enc.list.shift(); save()'); await mentve(); eq(all(), elotte, '2×');
+    W.addToEncounter({...list()[0].c, id: 'p1'}, 1); W.save(); await mentve();
+    A('S.enc.list.shift(); save()'); await mentve(); eq(all(), elotte, 'másolat, az eredeti törölve');
+  });
+  test('a DM által fel- és levett hatás után a csempe és a könyvtár AC-ja is frissül (Shield of Faith; 0 HP-n lekerül)', async () => {
+    const f = await npcLoad({ac: 14, concentration: 'Shield of Faith'}, 'pc');
+    const x = harcba(); x.cond.push({name: 'Shield of Faith', rounds: null}); W.save(); await mentve();
+    eq([list()[0].c.ac, lib().ac, lap(f).ac], [16, 16, 14]);
+    W.damage(list()[0], 99); W.save(); await mentve();
+    eq([list()[0].c.ac, lib().ac, lap(f).ac, conds(list()[0])], [14, 14, 14, []]);
+  });
+  test('📚 mentés a könyvtárba lapos NPC-nél: egyetlen példány HP-ja a lapra megy, több példánynál a lap HP-ja marad', async () => {
+    const f = await npcLoad({hp: {max: 24, cur: 20, temp: 0}});
+    const x = harcba(), ment = async cid => {
+      A(`selected = ${JSON.stringify(cid)}`); W.oldalNezetAllit('statblokk'); W.render();
+      try { click('#detail [data-act="saveToLib"]'); await mentve(); } finally { W.oldalNezetAllit('lap'); W.eval('selected = null'); }
+    };
+    W.damage(x, 8); await ment(x.cid);
+    eq([lap(f).hp.cur, lap(f).hp.max, lib().hp.cur], [12, 24, 12]);
+    W.addToEncounter({...x.c, id: 'p1'}, 1); W.damage(list()[1], 9); await ment(list()[1].cid);
+    eq([lap(f).hp.cur, lap(f).hp.max, list().map(y => y.hp)], [12, 24, [12, 3]]);
+  });
+  test('mentett encounter: az egyetlen lapos NPC a lap HP-jával jön (a mentett HP nem írja felül); dobott HP sem megy a lapra', async () => {
+    const f = await npcLoad({hp: {max: 24, cur: 20, temp: 0}});
+    const x = harcba(); x.init = 12; W.save(); await mentve();
+    A(`encounterMentese('Les')`); A('S.enc.list = []; save()'); await mentve();
+    await change(f, {hp: {max: 30, cur: 11, temp: 0}});
+    A('S.settings.rollHp = true; S.library[0].hp.formula = "20d20"; encounterBetoltese(S.saved[0])'); await mentve();
+    eq([list()[0].hp, list()[0].c.hp.max, list()[0].init, lap(f).hp], [11, 30, 12, {max: 30, cur: 11, temp: 0}]);
+  });
+  test('a harci vezérlőben átírt AC és max HP a lapra és a könyvtárba megy (hatásnál az alapérték; motoros lapon felülírás)', async () => {
+    const auto = {auto: true, build: {levels: [], spells: {}}, cache: {}};
+    const f = await npcLoad({...auto, ac: 14, conditions: ['Shield of Faith'], concentration: 'Shield of Faith', hp: {max: 24, cur: 24, temp: 0}}, 'pc');
+    const x = harcba(); W.save(); await mentve();
+    A(`selected = ${JSON.stringify(x.cid)}`); W.oldalNezetAllit('statblokk'); W.render();
+    try {
+      setVal('#detail [data-f="ac"]', '20'); await mentve();
+      eq([lap(f).ac, lap(f).ov?.ac, lib().ac, list()[0].c.ac], [18, 18, 20, 20]);
+      setVal('#detail [data-f="max"]', '15'); await mentve();
+      eq([lap(f).hp.max, lap(f).hp.cur, lap(f).ov?.hpMax, lib().hp.max, list()[0].hp], [15, 15, 15, 15, 15]);
+    } finally { W.oldalNezetAllit('lap'); W.eval('selected = null'); }
+  });
+  test('a DM Screenen 0 HP-ról felgyógyulva a lap halálmentői nullázódnak', async () => {
+    const f = await npcLoad({hp: {max: 24, cur: 0, temp: 0}, deathSaves: {ok: 1, fail: 2}}, 'pc');
+    const x = harcba(); W.heal(x, 5); W.save(); await mentve();
+    eq([lap(f).hp.cur, lap(f).deathSaves], [5, {ok: 0, fail: 0}]);
+  });
+  test('0 HP-n és cselekvésképtelen állapotban a koncentráció megszakad (sebzés, HP átírása, állapot felvétele); 0 HP-n nincs koncentráció-mentő sor; a lapon a hatás is lekerül', async () => {
+    const [g] = add(mk('Ogre', {hp: {max: 20}})), [h] = add(mk('Ork', {hp: {max: 20}})), [o] = add(mk('Ogre mage', {hp: {max: 20}}));
+    g.conc = h.conc = o.conc = true;
+    W.damage(g, 50); eq(g.conc, false); has(allLog(), 'koncentráció megszakadt'); hasNot(allLog(), 'koncentráció mentő');
+    A(`selected = ${JSON.stringify(h.cid)}`); W.render();
+    setVal('#detail [data-f="hp"]', '0'); eq(h.conc, false);
+    A(`selected = ${JSON.stringify(o.cid)}`); W.render();
+    $('#condSel').value = 'Stunned'; click('#detail [data-act="addCond"]'); eq(o.conc, false);
+    fresh();
+    const f = await npcLoad({concentration: 'Bless', conditions: ['Bless', 'Prone']}, 'pc');
+    const x = harcba(); W.damage(x, 99); W.save(); await mentve();
+    eq([lap(f).concentration, lap(f).conditions, conds(list()[0]), list()[0].conc], ['', ['Prone'], ['Prone'], false]);
+  });
+  test('Exhaustion a csempén és az oldalpanelen a lap szintjével; kézi „Exhaustion” mellett sincs két címke', async () => {
+    await npcLoad({exhaustion: 2}, 'pc');
+    const x = harcba(); A(`selected = ${JSON.stringify(x.cid)}`); W.render();
+    const cimkek = hol => $$(`${hol} .chip`).map(c => c.textContent).filter(t => /Exhaustion/.test(t));
+    eq([cimkek(sor(x)), cimkek('#detail')], [['Exhaustion 2'], ['Exhaustion 2']]);
+    const chip = $(`${sor(x)} [data-act="exhInfo"]`);
+    has(chip.title, '2. szint');
+    click(chip); has($('#modalBox h2').textContent, 'Exhaustion 2'); W.closeModal();
+    x.cond.push({name: 'Exhaustion', rounds: null}); W.render();
+    eq(cimkek(sor(x)), ['Exhaustion 2']); ok($(`${sor(x)} [data-act="condInfo"]`), 'a kézi címke marad (levehető)');
+    W.eval('selected = null');
+  });
+  test('Csapat: a passzív érték a lapé (pl. Observant +5), mint a telefonon', async () => {
+    await npcLoad({auto: true, build: {levels: [], spells: {}}, cache: {passive: {perception: 18, investigation: 16, insight: 10}, skills: {perception: 3, investigation: 3}}}, 'pc');
+    eq([W.passiveScore(lib(), 'perception'), W.passiveScore(lib(), 'investigation')], [18, 16]);
+    W.openParty(); eq([...$$('.ptable')[0].rows[1].cells].slice(1, 3).map(c => c.textContent), ['18', '16']); W.closeModal();
+  });
+  test('AC a szabálykönyvvel: a névből fel nem ismert páncél (Elven Chain) + Mage Armor ugyanazt adja, mint a telefon; a később betöltött szabálykönyv után frissül, és a DM átírása is ezzel számol', async () => {
+    const H = W.Sheet, rb = {...Object.fromEntries(H.RB_KINDS.map(k => [k, []])), items: [{n: 'Elven Chain', s: 'DMG', tc: 'MA', ac: 14}]};
+    const paros = {ac: 14, abilities: {str: 8, dex: 18, con: 14, int: 12, wis: 13, cha: 10}, inventory: [{name: 'Elven Chain', qty: 1, equipped: true, ref: 'Elven Chain|DMG'}], conditions: ['Mage Armor']};
+    await npcLoad(paros, 'pc');
+    const x = harcba();
+    eq([lib().ac, x.c.ac], [17, 17], 'szabálykönyv nélkül a névből nem ismeri fel');
+    W.__rb = {version: 'v', counts: {}, rb}; A('rulebook = window.__rb; lapAcFrissit()'); await mentve();
+    eq([lib().ac, list()[0].c.ac, H.effects(A('SHEETS.p1'), rb).ac], [14, 14, 14]);
+    // felhőből, magától betöltve (a szabályt Mage Armor kéri)
+    fresh();
+    const f = makeFakeDb({...emptyState(), 'dmscreen_library/p1': pc('Őr', 3, {id: 'p1', owner: 'a@x.hu'}), 'sheets/p1': sheetDoc(paros)});
+    W.__fdb = f.db; A('Tar.kapcsol(window.__fdb)'); await W.uploadRulebook(rb); A('rulebook = null');
+    await W.DMApp.setAuth({status: 'signedIn', email: 'dm@x.hu', db: f.db});
+    await until(() => lib().ac === 14, 4000, 'a szabálykönyv betöltése után frissül');
+  });
+  test('speed átírása Haste alatt: a lapra az alapérték megy, a DM Screen a módosítottat mutatja', async () => {
+    const f = await npcLoad({speed: '30 ft.', conditions: ['Haste'], concentration: 'Haste'}, 'pc');
+    eq(lib().speed, '60 ft.');
+    A('S.library[0].speed = "80 ft., fly 60 ft."; save()'); await mentve();
+    eq([lap(f).speed, lib().speed], ['40 ft., fly 60 ft.', '80 ft., fly 60 ft.']);
+    const H = W.Sheet, s = d => H.norm({speed: '30 ft.', ...d});
+    eq([H.speedAlap(s({conditions: ['Longstrider']}), '45 ft.'), H.speedAlap(s({exhaustion: 2}), '20 ft.'), H.speedAlap(s({conditions: ['Haste']}), '60 ft., swim 10'),
+      H.speedAlap(s({conditions: ['Grappled']}), '25 ft.'), H.speedAlap(s(), '25 ft.')], ['35 ft.', '40 ft.', '30 ft., swim 10', '25 ft.', '25 ft.']);
+  });
+  test('dobás a DM Screenen a lap hatásaival: Poisoned hátrány, Bless kocka, kézi előny kioltja, Paralyzed DEX mentő sikertelen, Rage csak az első sebzéskockára, Initiative is', async () => {
+    await npcLoad({conditions: ['Poisoned', 'Bless', 'Rage'], attacks: [{name: 'Csatabárd', hit: '+5', dmg: '1d8+3 slashing plus 1d6 fire', note: ''}, {name: 'Tőr', hit: '+5', dmg: '1d6 piercing plus 1d6 fire', note: ''}]});
+    const x = harcba();
+    const hit = () => $(`${sor(x)} .atk .roll.hit`), dmg = i => $$(`${sor(x)} .atk .roll[data-roll]`)[i];
+    stubRnd(15, 5, 3); click(hit());
+    has(lastLog(), '<b>13</b>'); has(lastLog(), 'hátrány [15,5]'); has(lastLog(), '+1d4 Bless'); has(lastLog(), 'hátrány: Poisoned');
+    stubRnd(15, 5, 3); click(hit(), {shiftKey: true});
+    has(lastLog(), '<b>23</b>'); has(lastLog(), 'normál [15,5]');
+    stubRnd(4, 2); click(dmg(0)); has(lastLog(), '<b>9</b>'); has(lastLog(), '+2 Rage');
+    stubRnd(4); click(dmg(1)); hasNot(lastLog(), 'Rage', 'a második kockához nem jár még egyszer');
+    stubRnd(4); click(dmg(2)); has(lastLog(), '+2 Rage'); stubRnd(4); click(dmg(3)); hasNot(lastLog(), 'Rage', 'ugyanolyan második kockához sem');
+    stubRnd(15, 5); W.rollInitiative('monsters');
+    eq(x.init, 5 + W.initBonusOf(x.c)); has(lastLog(), 'hátrány: Poisoned');
+    x.cond.push({name: 'Paralyzed', rounds: null}); A(`selected = ${JSON.stringify(x.cid)}`); W.oldalNezetAllit('statblokk'); W.render();
+    try {
+      click('#detail [data-save="dex"]'); has(lastLog(), 'automatikus kudarc (Paralyzed)');
+    } finally { W.oldalNezetAllit('lap'); W.eval('selected = null'); }
+  });
+  test('sima képességpróba: Jack of All Trades és Remarkable Athlete (reqRoll, DM statblokk, Csapat tábla)', async () => {
+    const H = W.Sheet, s = d => H.norm({abilities: {str: 14, int: 10}, ...d});
+    const bard = s({classes: [{name: 'Bard', level: 5}], jack: true}), champ = s({classes: [{name: 'Fighter', subclass: 'Champion', level: 9}]});
+    eq([H.reqRoll(bard, 'check:str').bonus, H.reqRoll(bard, 'check:int').bonus, H.reqRoll(bard, 'save:str').bonus], [3, 1, 2]);
+    eq([H.reqRoll(champ, 'check:str').bonus, H.reqRoll(champ, 'check:int').bonus], [4, 0], 'Champion 9: fél PB (4) felfelé, csak STR / DEX / CON');
+    eq(H.reqRoll(s({classes: [{name: 'Fighter', subclass: 'Champion', level: 6}]}), 'check:str').bonus, 2);
+    await npcLoad({classes: [{name: 'Bard', level: 5}], jack: true});
+    const x = harcba(); A(`selected = ${JSON.stringify(x.cid)}`); W.oldalNezetAllit('statblokk'); W.render();
+    try {
+      stubRnd(10); click('#detail [data-check="int"]'); has(lastLog(), '<b>12</b>', 'INT 12: +1, Jack +1');
+    } finally { W.oldalNezetAllit('lap'); W.eval('selected = null'); }
+    W.setPartyMember('p1', true); W.openParty();
+    eq($('#modalBox .kr[data-tipus="check"][data-sk="int"]').textContent, '+2'); W.closeModal();
+  });
+  test('Új harc: varázshatásnál megkérdezi (Mégse: semmi; maradnak: csak az állapot kerül le; törlés: minden), különben nem kérdez', async () => {
+    const f = await npcLoad({conditions: ['Mage Armor', 'Prone', 'Bless'], concentration: 'Bless'}, 'pc');
+    const uj = () => { W.openMenu(); click('[data-act="newFight"]'); };
+    harcba(); add(mk()); W.save(); await mentve();
+    uj(); click('#modalBox [data-act="edCancel"]');
+    eq([list().length, conds(list()[0]), list()[0].conc], [2, ['Mage Armor', 'Prone', 'Bless'], true], 'Mégse');
+    uj(); click('#modalBox [data-act="ujHarcMarad"]'); await mentve();
+    eq([list().length, conds(list()[0]), list()[0].conc, lap(f).conditions, lap(f).concentration], [1, ['Mage Armor', 'Bless'], true, ['Mage Armor', 'Bless'], 'Bless']);
+    uj(); click('#modalBox [data-act="ujHarcTorol"]'); await mentve();
+    eq([conds(list()[0]), list()[0].conc, lap(f).conditions, lap(f).concentration], [[], false, [], '']);
+    list()[0].cond = [{name: 'Prone', rounds: null}];
+    uj(); ok($('#modal').hidden, 'nincs mit kérdezni'); eq(conds(list()[0]), []);
   });
 });

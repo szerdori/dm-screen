@@ -16,32 +16,31 @@ describe('Játékos app: láthatóság és közzététel', () => {
     const m = W.normCreature(mk('Goblin', {owner: 'a@b.hu', share: {vis: 'party'}}));
     eq([m.owner, m.share], [undefined, undefined]);
   });
-  test('közzétett adatok: játékos pontosan, NPC címkével / pontosan, rejtett NPC és szörny nem', () => {
+  test('közzétett adatok: csak játékos; NPC („csapat látja” mellett is) és szörny nem', () => {
     A(`S.library = ${JSON.stringify([pc('Rella', 3, {id: 'p1', owner: 'a@b.hu', hp: {max: 30, cur: 12}}), pc('Senkié', 2, {id: 'p2', share: {vis: 'dm'}}),
       npc('Titkos', {vis: 'dm'}, {id: 'n1'}), npc('Kalauz', {vis: 'party', hp: 'label', ac: false}, {id: 'n2'}),
       npc('Barát', {vis: 'party', hp: 'exact', ac: true}, {id: 'n3', hp: {max: 20}}), mk('Goblin', {id: 'm1'})])}.map(normCreature)`);
     const pub = Object.fromEntries(W.publicChars().map(p => [p.id, p]));
-    eq(Object.keys(pub).sort(), ['n2', 'n3', 'p1']);
+    eq(Object.keys(pub), ['p1']);
     eq(pub.p1, {id: 'p1', kind: 'pc', owner: 'a@b.hu', visibility: 'party', name: 'Rella', portrait: '', level: 'Szint 3', ac: 16, hp: {cur: 12, max: 30}, status: null});
-    eq([pub.n2.hp, pub.n2.status, pub.n2.ac, pub.n2.owner], [null, 'bloodied', null, '']);
-    eq([pub.n3.hp, pub.n3.status, pub.n3.ac], [{cur: 20, max: 20}, null, 13]);
     hasNot(JSON.stringify(pub), 'actions'); hasNot(JSON.stringify(pub), 'abilities');
     eq([[0, 10], [5, 10], [9, 10], [10, 10]].map(([c, m]) => W.Sheet.hpStatus(c, m)), ['down', 'bloodied', 'hurt', 'healthy']);
   });
   test('felhő: characters és access/players íródik, utána csak a változás; rejtéskor törlődik', async () => {
     const f = makeFakeDb({'dmscreen/state': {enc: {list: [], round: 1, active: null}, settings: {}},
       'dmscreen_library/p1': pc('Rella', 3, {owner: 'b@x.hu'}), 'dmscreen_library/p2': pc('Bori', 2, {owner: 'a@x.hu'}),
-      'dmscreen_library/n1': npc('Kalauz', {vis: 'party'})});
+      'dmscreen_library/n1': npc('Kalauz', {vis: 'party'}), 'characters/n1': {id: 'n1', kind: 'npc', owner: '', visibility: 'party', name: 'Kalauz', hp: null, status: 'healthy'}});
     await W.DMApp.setAuth({status: 'signedIn', email: 't', db: f.db}); await mentve();
-    eq(f.log.splice(0).filter(l => !l.includes('backup')).sort(), ['set access/players', 'set characters/n1', 'set characters/p1', 'set characters/p2'], 'első betöltéskor közzéteszi');
+    eq(f.log.splice(0).filter(l => !l.includes('backup')).sort(), ['del characters/n1', 'set access/players', 'set characters/p1', 'set characters/p2'], 'első betöltéskor közzéteszi, a korábban kiírt NPC lekerül');
+    ok(!f.store['characters/n1']);
     eq(f.store['access/players'], {emails: ['a@x.hu', 'b@x.hu']});
     A('S.library.find(c => c.id === "p1").notes = "titok"; save()'); await mentve();
     eq(f.log.splice(0), ['set dmscreen_library/p1'], 'a titkos rész változása nem írja a nyilvánost');
-    A('S.library.find(c => c.id === "n1").share.vis = "dm"; save()'); await mentve();
-    eq(f.log.splice(0).sort(), ['del characters/n1', 'set dmscreen_library/n1']);
     A('S.library.find(c => c.id === "p2").owner = "c@x.hu"; save()'); await mentve();
     eq(f.log.splice(0).sort(), ['set access/players', 'set characters/p2', 'set dmscreen_library/p2']);
     eq(f.store['access/players'], {emails: ['b@x.hu', 'c@x.hu']});
+    A('S.library.find(c => c.id === "p1").share.vis = "dm"; S.library.find(c => c.id === "p1").owner = ""; save()'); await mentve();
+    eq(f.log.splice(0).filter(l => l !== 'set access/players').sort(), ['del characters/p1', 'set dmscreen_library/p1']);
   });
   test('újratöltéskor a más mezősorrendben tárolt közzétett adat nem íródik újra', async () => {
     const f = makeFakeDb({'dmscreen/state': {enc: {list: [], round: 1, active: null}, settings: {}}, 'dmscreen_library/p1': pc('Rella', 3, {owner: 'a@x.hu'})});

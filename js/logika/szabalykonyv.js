@@ -1,7 +1,7 @@
 // Szabálykönyv a játékos appnak (logika, DOM nélkül): az 5e.tools adatainak letöltése, átalakítása (fx hatáslisták), feltöltése, és a tárgykeresés.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('szabalykonyv', N) és az index.html-ben a szabalykonyv.js?v=N és a VART_MODULOK.
 'use strict';
-modul('szabalykonyv', 8);
+modul('szabalykonyv', 9);
 
 // ---------- szabálykönyv a játékos appnak (rules/*) ----------
 // Az 5e.tools-tükörből letölti a PHB / XGE / TCE varázslatait és featjeit, a PHB / DMG / XGE / TCE tárgyait (2024-es könyvek nélkül),
@@ -410,7 +410,9 @@ async function getRulebook() {
   if (rulebook) return rulebook;
   let r = null;
   if (Tar.kapcsolva()) try { r = await Tar.szabalyok.betolt(); } catch {}
-  return (rulebook = r || {version: '', counts: {}, rb: await buildRulebook()});
+  rulebook = r || {version: '', counts: {}, rb: await buildRulebook()};
+  lapAcFrissit();
+  return rulebook;
 }
 // a lapok átállításához: a felhőben lévő szabálykönyv (a tükörből nem töltünk le: lassú, és a telefonok is a felhőset használják); nincs vagy hiba: null
 async function felhoSzabalyok() {
@@ -418,7 +420,7 @@ async function felhoSzabalyok() {
   if (rulebook?.version && rulebook.rb?.classes?.length) return rulebook.rb;
   if (!Tar.kapcsolva()) return null;
   const elotte = rulebook;  // ha betöltés közben újabb került a memóriába (Szabálykönyv → Letöltés és feltöltés), azt nem írja felül
-  try { const r = await Tar.szabalyok.betolt(); if (r?.rb && rulebook === elotte) rulebook = r; return r?.rb ? rulebook.rb : null; } catch { return null; }
+  try { const r = await Tar.szabalyok.betolt(); if (r?.rb && rulebook === elotte) { rulebook = r; lapAcFrissit(); } return r?.rb ? rulebook.rb : null; } catch { return null; }
 }
 // az NPC varázslatainak leírásához (a statblokk hívja rajzoláskor): ha a szabálykönyv még nincs a memóriában, egyszer betölti a felhőből, és a végén szól (kesz).
 // Sikertelen betöltés után 30 mp-ig nem próbálja újra (minden rajzolás hívja).

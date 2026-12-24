@@ -961,3 +961,30 @@ describe('Telefonos lap: varázslat törlése a Varázslat fülön (szabálymoto
     ok(sor('Light'), 'látszik'); eq(kqa('[data-act="spellRm"]').length, 0);
   });
 });
+// ======================================================================
+describe('Telefon: a DM Screennel egyező számolás (2026-12-24)', () => {
+  ktest('sima képességpróba Jack of All Trades-szel; dobáskérés is', () => {
+    openSheet({classes: [{name: 'Bard', level: 5}], jack: true}); kclick('[data-tab="kep"]');
+    K.rnd = () => 10; kclick('.abil[data-kind="check:int"]');
+    has(kq('#lastRoll').textContent, '12', 'INT 12: +1, Jack +1');
+    eq(K.Sheet.reqRoll(K.eval('cur()'), 'check:int').bonus, 2);
+  });
+  ktest('halálmentő: Bless, Bane és Exhaustion 3+ számít, a természetes 1 / 20 marad', () => {
+    const dob = (extra, ...rnd) => {
+      openSheet({hp: {max: 24, cur: 0, temp: 0}, ...extra}); let i = 0; K.rnd = () => rnd[Math.min(i++, rnd.length - 1)];
+      klog.length = 0; kclick('[data-act="dsRoll"]');
+      return lastUpdate().deathSaves;
+    };
+    eq(dob({conditions: ['Bless']}, 8, 8, 2), {ok: 1, fail: 0}, '8 + Bless 2 = 10');
+    eq(dob({conditions: ['Bane']}, 11, 11, 2), {ok: 0, fail: 1}, '11 − Bane 2 = 9');
+    eq(dob({exhaustion: 3}, 18, 3), {ok: 0, fail: 1}, 'hátrány: a 3 számít');
+    eq(dob({conditions: ['Bane']}, 20, 20, 4), {ok: 0, fail: 0}, 'természetes 20: felkel');
+    eq(dob({conditions: ['Bless']}, 1, 1, 4), {ok: 0, fail: 2}, 'természetes 1: két kudarc');
+  });
+  ktest('NPC nyilvános részét a telefon sem írja', () => {
+    openSheet({owner: ''}, 'dm@x.hu', true);
+    K.KApp.setChars([{id: 'p1', kind: 'npc', owner: '', visibility: 'party', name: 'Őr', ac: null, hp: null}]);
+    klog.length = 0; K.write('p1', {hp: {max: 24, cur: 5, temp: 0}});
+    ok(klog.some(l => l[0] === 'update'), 'a lapra ír'); ok(!klog.some(l => l[0] === 'pub'), 'a characters-be nem');
+  });
+});

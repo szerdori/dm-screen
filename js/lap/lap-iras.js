@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-iras, a karakter.html része): újraszámolás és írás (helyben és a felhőbe), koncentráció, sebzés
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-iras', N) és a karakter.html-ben a lap-iras.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-iras', 4);
+modul('lap-iras', 5);
 
 // ---------- szabálymotor (auto lap): a számolt értékek a lap mezőibe (Sheet.calc + Sheet.materialize) ----------
 // Újraszámolás, ha a felépítés, a felülírás, a felszerelés vagy a szabálykönyv-verzió változott (betöltéskor is: a kiírt értékek ellenőrzése).
@@ -58,7 +58,7 @@ function write(id, p) {
 // a HP csak akkor, ha a DM a nyilvános részbe is pontos HP-t ír: rejtett HP-nál (share.hp 'hidden', 2026-11-14) a DM hp: null-t ír, azt a telefon nem írja felül
 function pubSheet(id, next) {
   const c0 = chars.find(c => c.id === id);
-  if (!c0) return;
+  if (!c0 || c0.kind !== 'pc') return;  // a felhő nyilvános részében csak játékos van
   const pub = {...(c0.hp ? {hp: {cur: next.hp.cur, max: next.hp.max}} : {}), ac: H.effects(next, RB()).ac, name: next.name, level: 'Szint ' + H.level(next)};
   try { window.KDB?.pub(id, pub); } catch {}
   chars = chars.map(c => c.id === id ? normChar({...c, ...pub}) : c);

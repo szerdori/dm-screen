@@ -1,7 +1,7 @@
 // Csapat nézet számolásai (logika, DOM nélkül): tagok, passzív értékek, skillek, pénz, felszerelés szövegként.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('csapat', N) és az index.html-ben a csapat.js?v=N és a VART_MODULOK.
 'use strict';
-modul('csapat', 2);
+modul('csapat', 3);
 
 // ---------- Csapat nézet (harcon kívül): passzív értékek, skillek, felszerelés ----------
 const PASSIVES = [['perception', 'Perception'], ['investigation', 'Investigation'], ['insight', 'Insight']];
@@ -28,7 +28,8 @@ function partySkill(c, k) {
   if (m) { const b = parseInt(m[1].replace(/\s/g, '').replace('−', '-')); return {b, p: b > base ? 1 : 0}; }
   return {b: base, p: 0};
 }
-const passiveScore = (c, k) => 10 + partySkill(c, k).b + (c.passiveBonus?.[k] || 0);
+// lapos karakternél a lap passzív értéke (abban az Observant +5 stb. is benne van), különben 10 + skill + a lény saját bónusza
+const passiveScore = (c, k) => { const s = SHEETS[c.id]; return s && !s.deleted ? Sheet.passive(s, k) : 10 + partySkill(c, k).b + (c.passiveBonus?.[k] || 0); };
 const coinsGp = cur => Math.round(COINS.reduce((s, k) => s + (cur?.[k] || 0) * COIN_GP[k], 0) * 100) / 100;
 function inventoryToText(list) { return list.map(i => (i.qty !== 1 ? i.qty + '× ' : '') + i.name + (i.container ? ` [${i.container}]` : '')).join('\n'); }
 function textToInventory(text, old = []) {

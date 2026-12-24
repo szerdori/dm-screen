@@ -15,18 +15,17 @@ window.Tar = (() => {
 
   // a karakter nyilvános része (characters/{id}) a könyvtári lényből; formája: Szerzodes.normPublicChar
   // Játékos karakter: a gazdája mindig látja; „csapat” láthatóságnál a többi játékos is.
-  // NPC: csak „csapat” láthatóságnál jelenik meg, a HP pontosan, csak állapotként vagy sehogy (Szerzodes.hpLathato; játékosnál pontos vagy rejtve), az AC ki-be kapcsolható.
+  // NPC és szörny nem kerül ki (a felhasználó döntése, 2026-12-24); a korábban kiírt NPC a következő mentéskor lekerül. HP: pontos vagy rejtve (Szerzodes.hpLathato).
   // A titkos rész (statok, jegyzetek, akciók) a dmscreen_library-ben marad, azt csak a DM olvashatja.
   function nyilvanosResz(library) {
-    return library.filter(c => c.kind === 'pc' ? c.owner || c.share.vis === 'party' : c.kind === 'npc' && c.share.vis === 'party').map(c => {
-      const pc = c.kind === 'pc', cur = c.hp.cur ?? c.hp.max, mod = Szerzodes.hpLathato(c);  // 'hidden': se HP, se állapot
-      return {id: c.id, kind: c.kind, owner: pc ? c.owner || '' : '', visibility: c.share.vis, name: c.name, portrait: c.portrait || '',
-        level: pc ? c.cr : '', ac: pc || c.share.ac ? c.ac : null,
-        hp: mod === 'exact' ? {cur, max: c.hp.max} : null, status: mod === 'label' ? Sheet.hpStatus(cur, c.hp.max) : null};
+    return library.filter(c => c.kind === 'pc' && (c.owner || c.share.vis === 'party')).map(c => {
+      const cur = c.hp.cur ?? c.hp.max, mod = Szerzodes.hpLathato(c);  // 'hidden': se HP, se állapot
+      return {id: c.id, kind: c.kind, owner: c.owner || '', visibility: c.share.vis, name: c.name, portrait: c.portrait || '',
+        level: c.cr, ac: c.ac, hp: mod === 'exact' ? {cur, max: c.hp.max} : null, status: mod === 'label' ? Sheet.hpStatus(cur, c.hp.max) : null};
     });
   }
 
-  if (typeof modul === 'function') modul('tar', 6);
+  if (typeof modul === 'function') modul('tar', 7);
   return {
     kapcsol: port => { db = port || null; },
     kapcsolva: () => !!db,

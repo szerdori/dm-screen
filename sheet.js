@@ -8,7 +8,7 @@ window.Sheet = (() => {
   const ADAT = window.SheetAdat || {};
   const FORMAT = 'dmscreen-karakter';
   // a sheet.js változata: az oldalak ezzel ellenőrzik, hogy nem a böngésző régi, gyorsítótárazott példányát kapták (kozos.js: modul, elteroModulok)
-  const VERSION = 35;
+  const VERSION = 36;
   const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const ABIL_FULL = {str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma'};
   const SKILLS = {acrobatics: 'dex', 'animal-handling': 'wis', arcana: 'int', athletics: 'str', deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha', investigation: 'int', medicine: 'wis', nature: 'int', perception: 'wis', performance: 'cha', persuasion: 'cha', religion: 'int', 'sleight-of-hand': 'dex', stealth: 'dex', survival: 'wis'};
@@ -290,7 +290,14 @@ window.Sheet = (() => {
     const [t, a, sk] = String(kind).split(':');
     if (t === 'save') return {bonus: saveBonus(s, a), label: ABIL_FULL[a] + ' mentő'};
     if (sk) return {bonus: skillBonus(s, sk), label: skillLabel(sk)};
-    return {bonus: mod(s.abilities[a]), label: ABIL_FULL[a] + ' próba'};
+    return {bonus: abilityCheck(s, a), label: ABIL_FULL[a] + ' próba'};
+  }
+  // a sima (skill nélküli) képességpróba bónusza: módosító + Jack of All Trades (fél PB lefelé) vagy
+  // Remarkable Athlete (Champion 7+, STR / DEX / CON, fél PB felfelé); a kettő nem adódik össze (PHB 2014)
+  function abilityCheck(s, a) {
+    const jack = s.jack ? Math.floor(pb(s) / 2) : 0;
+    const champion = ['str', 'dex', 'con'].includes(a) && s.classes.some(c => findClass(c.name) === 'Fighter' && c.level >= 7 && /champion/i.test(c.subclass));
+    return mod(s.abilities[a]) + Math.max(jack, champion ? Math.ceil(pb(s) / 2) : 0);
   }
   const spellAbility = s => s.spellcasting.ability || CLASSES[findClass(s.classes.find(c => CLASSES[findClass(c.name)]?.ab)?.name)]?.ab || '';
   const spellDc = s => { if (s.auto && s.cache?.spell) return s.cache.spell.dc; const a = spellAbility(s); return a ? 8 + pb(s) + mod(s.abilities[a]) : null; };
@@ -1848,7 +1855,7 @@ window.Sheet = (() => {
   }
   // a felszerelt páncél / pajzs: a szabálykönyvből, ennek hiányában név alapján
   function wornArmor(s, rb) {
-    const items = rb ? allItems(rb) : [];
+    const items = rb?.items && rb.baseItems && rb.variants ? allItems(rb) : [];
     const worn = s.inventory.filter(i => i.equipped).map(i => ({i, r: items.length ? byRef(items, i.ref, i.name) : null}));
     const isShield = x => x.r ? x.r.tc === 'S' : /\bshield\b/i.test(x.i.name);
     const isArmor = x => x.r ? ARMOR_TC.includes(x.r.tc) : /\b(armor|mail|plate|breastplate|hide)\b/i.test(x.i.name) && !isShield(x);
@@ -1874,15 +1881,17 @@ window.Sheet = (() => {
     }
     const m = String(s.speed).match(/\d+/);
     let walk = m ? +m[0] : 30;
-    for (const {fx} of act) if (fx.speed) walk += fx.speed;
-    for (const {fx} of act) if (fx.speedMul) walk *= fx.speedMul;
-    if (act.some(x => x.fx.speedHalf)) walk = Math.floor(walk / 2);
+    const speedMod = {plus: 0, mul: 1, half: act.some(x => x.fx.speedHalf)};  // a speedAlap ebből számol vissza
+    for (const {fx} of act) if (fx.speed) speedMod.plus += fx.speed;
+    for (const {fx} of act) if (fx.speedMul) speedMod.mul *= fx.speedMul;
+    walk = (walk + speedMod.plus) * speedMod.mul;
+    if (speedMod.half) walk = Math.floor(walk / 2);
     const zero = act.find(x => x.fx.speed0);
     if (zero) walk = 0;
     const speed = m ? String(s.speed).replace(/\d+/, walk) : `${walk} ft.`;
     const pick = k => act.flatMap(x => (x.fx[k] || []).map(t => ({t, src: x.name})));
     const dmg = act.filter(x => x.fx.dmg).map(x => ({v: x.fx.dmg === 'rage' ? String(rageDmg(s)) : x.fx.dmg, melee: !!x.fx.melee, src: x.name}));
-    return {active: act.map(x => x.name), ac, acAdd, acParts, speed, speedNote: zero ? zero.name : '', adv: pick('adv'), dis: pick('dis'), fail: pick('fail'),
+    return {active: act.map(x => x.name), ac, acAdd, acParts, speed, speedMod, speedNote: zero ? zero.name : '', adv: pick('adv'), dis: pick('dis'), fail: pick('fail'),
       bonus: act.flatMap(x => Object.entries(x.fx.bonus || {}).map(([k, v]) => ({k, v, src: x.name}))), dmg,
       resist: act.map(x => x.fx.resist).filter(Boolean).join(', ')};
   }
@@ -1893,6 +1902,42 @@ window.Sheet = (() => {
     const type = k.split(':')[0];
     return {adv: hit(e.adv).map(x => x.src), dis: hit(e.dis).map(x => x.src), fail: hit(e.fail).map(x => x.src), bonus: e.bonus.filter(x => x.k === type)};
   }
+  // a hatásokkal együtt mutatott speed átírásából a lapra menő alapérték (az effects fordítottja: Haste, Longstrider, Exhaustion, Grappled…)
+  function speedAlap(s, uj, rb = null) {
+    const e = effects(s, rb), m = String(uj).match(/\d+/);
+    if (!m) return uj;
+    const {plus, mul, half} = e.speedMod, mutat = String(e.speed).match(/\d+/);
+    let n = +m[0];
+    // a szám nem változott (csak a szöveg többi része): az alapérték marad; 0-ra állító hatás alatt a beírt szám maga az alap
+    if (mutat && n === +mutat[0]) n = +(String(s.speed).match(/\d+/) || [30])[0];
+    else if (!e.speedNote) n = Math.max(0, Math.round((half ? n * 2 : n) / mul - plus));
+    return String(uj).replace(/\d+/, n);
+  }
+  // a lap hatásai egy d20-dobásra (f: rollFx) – a telefon és a DM Screen közös dobása; manual: a kézi 'adv' | 'dis' | ''
+  // automatikus kudarcnál {fail: okok}; különben a két kocka (a, b), a számító (nat), a plusz kockák (plusz, extra) és az ok (why)
+  function d20Hatassal(f, manual = '') {
+    if (f.fail.length) return {fail: f.fail.join(', ')};
+    const adv = manual === 'adv' || f.adv.length > 0, dis = manual === 'dis' || f.dis.length > 0, mode = adv && !dis ? 'adv' : dis && !adv ? 'dis' : '';
+    const a = rnd(20), b = rnd(20), nat = mode === 'adv' ? Math.max(a, b) : mode === 'dis' ? Math.min(a, b) : a;
+    const why = [f.adv.length ? 'előny: ' + f.adv.join(', ') : '', f.dis.length ? 'hátrány: ' + f.dis.join(', ') : ''].filter(Boolean).join('; ');
+    let plusz = 0, extra = '';
+    for (const x of f.bonus) { const e = kockaDobas(x.v); plusz += e.total; extra += ` ${x.v.startsWith('-') ? '' : '+'}${x.v} ${x.src} ${e.detail}`; }
+    return {fail: '', adv, dis, mode, a, b, nat, plusz, extra, why};
+  }
+  // a fegyversebzést növelő hatások (Rage, Hunter's Mark, Enlarge…); kind: 'wdmg' (távolsági) | 'wdmg:melee'; kif: a hozzáadott kockák (a flavour text súlyosságához)
+  function sebzesHatasok(e, kind, crit = false) {
+    let plusz = 0, extra = '', kif = '';
+    for (const x of e.dmg) {
+      if (x.melee && kind !== 'wdmg:melee') continue;
+      const d = kockaDobas(x.v, crit && /d/.test(x.v));
+      plusz += d.total; extra += ` ${x.v.startsWith('-') ? '' : '+'}${x.v} ${x.src} ${d.detail}`;
+      kif += (x.v.startsWith('-') ? '' : '+') + (crit ? x.v.replace(/(\d*)d(\d+)/g, (m, n, k) => `${2 * (+n || 1)}d${k}`) : x.v);
+    }
+    return {plusz, extra, kif};
+  }
+  // varázshatás-e egy állapotnév (az „Új harc” megtarthatja): aktív hatás, ami nem PHB-állapot és nem osztályképesség / akció
+  const NEM_VARAZS = ['Rage', 'Bladesong', 'Dodge'];
+  const varazsHatas = name => { const k = Object.keys(EFFECTS).find(x => x.toLowerCase() === String(name).trim().toLowerCase()); return !!k && !CONDITIONS.includes(k) && !NEM_VARAZS.includes(k); };
   // koncentráció vége: a koncentrációs hatás is lekerül
   const dropConc = (conditions, spell) => conditions.filter(c => !(effectOf(c)?.conc && c.toLowerCase() === String(spell).toLowerCase()));
 
@@ -2149,7 +2194,7 @@ window.Sheet = (() => {
     spellAbility, spellDc, spellAtk, spellCasts, varazslatKeret, spellSave, spellCastOf, cantripKocka, cantripDarab, spellBonuszok, spellGyogyit, condLeiras, COND_INFO, resLeiras, resKapcsolt, attacksPerAction, tamadasSzabaly, tamadasForras, tamadasLathato, tamadasTisztitas, classLabel, hitDice, attuned, HELYEK, helyJeloltek, targyHely, helyKetes, helyOf, helyUtkozes, helyTultelt, helyTulteltSzoveg, hpStatus, slotsFor, shortRest, longRest, damage, heal,
     FEATURE_FX, TCE_FX, TCE_CSERE, TCE_LISTA, tceKey, tceIgen, spellOnList, classInfo, calc, CALC_LEPESEK, featOk, mcCheck, materialize, ovEdits, refName, maxSpellLevel, adoptSpells, spellKept, SPELL_KINDS, stableJson, levelUpBuild, levelUpPlan, levelUpApply, restorePatch, HIST_MAX, ROLLS_MAX, normRoll, DMG_TYPES, DMG_KINDS, dmgType, termeszetesFegyver, tavolsagiFegyver, fegyverFajta, REQ_TTL_MS, normRollReq, reqAktiv, reqRoll, backupPatch, backupAllowed, exportLap, exportNev, torlesPatch, STASH_MAX, STASH_LOG_MAX, stashKulcs, normStash, stashMove, stashMozgatott, penzSzoveg, todoInfo, freeInfo, MEZO_INFO,
     NC_METHODS, NC_ARRAY, NC_BUY_POINTS, NC_BUY_COST, ncBlank, ncRoll, ncPool, ncBaseFromPick, ncBuyLeft, ncAbilityProblem, ncSetClass, ncPlan, SE_CAT_HU, normSeEq, seCatItems, seRows, seJartas, seHiany, seCsomag, seLeltar, seErmek, seMod, seAr, seBolt, seAranyDob, seKosar, seEredmeny,
-    abBonusOf, raceAb, swapRaceAb, addAb, EFFECTS, INCAP, effectOf, effects, rollFx, dropConc,
+    abBonusOf, raceAb, swapRaceAb, addAb, EFFECTS, INCAP, effectOf, effects, rollFx, dropConc, abilityCheck, speedAlap, d20Hatassal, sebzesHatasok, varazsHatas,
     classNames, subclassesOf, subclassRef, raceOptions, findRace, derive, acItem, equipPatch, skillKey, choiceOptions, setChoice, ovAfterChoice, toAuto, FX_LABEL,
     RB_FORMAT, RB_KINDS, joinChunks, splitChunks, loadRulebook, idb, allItems, search, refOf, byRef, itemLine, spellLine, ddbSablon, ddbSablonLap, ddbSkala, regiSorrend, atallithato, autoLap};
 })();

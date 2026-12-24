@@ -1,13 +1,13 @@
 // Telefonos karakterlap (lap-alap, a karakter.html része): alapok, állapot, a karakterek listája
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-alap', N) és a karakter.html-ben a lap-alap.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-alap', 3);
+modul('lap-alap', 4);
 
 const H = window.Sheet;
 // igaz, ha valamelyik közös fájl régi; a nagyon régi kozos.js-ben az elteroModulok még nincs meg – az is régi
 function regiFajl() { return typeof elteroModulok !== 'function' || elteroModulok(VART_MODULOK).length > 0; }
-// igaz, ha a régi közös fájlból hiányzik, ami nélkül a lap be sem olvasható (lap-indulas.js)
-function hianyosFajl() { return typeof ervenyesAzonosito !== 'function' || typeof kockaDobas !== 'function' || typeof window.Sheet?.targyLista !== 'function'; }
+// igaz, ha a régi közös fájlból hiányzik, ami nélkül a lap be sem olvasható vagy nem rajzolható (lap-indulas.js)
+function hianyosFajl() { return typeof ervenyesAzonosito !== 'function' || typeof kockaDobas !== 'function' || typeof window.Sheet?.targyLista !== 'function' || typeof Sheet.d20Hatassal !== 'function'; }
 let sheetStale = true;  // a lap-indulas.js állítja be, amikor már minden fájl bejelentkezett (modul)
 const {isObj, num, str, mod, sgn, safeUrl} = H;
 const ST = {healthy: 'Sértetlen', hurt: 'Sérült', bloodied: 'Súlyosan sérült', down: 'Eszméletlen'};

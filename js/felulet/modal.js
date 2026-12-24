@@ -1,7 +1,7 @@
 // Ablakok és menük (felület): modális ablak, Menü, Initiative-menü, biztonsági mentések, szabálykönyv, fájlletöltés.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('modal', N) és az index.html-ben a modal.js?v=N és a VART_MODULOK.
 'use strict';
-modul('modal', 2);
+modul('modal', 3);
 
 // ---------- biztonsági mentések ablaka ----------
 async function openBackups() {
@@ -61,6 +61,7 @@ async function rulebookUpdate() {
     const rb = await buildRulebook();
     const meta = await uploadRulebook(rb, msg);
     rulebook = {version: meta.version, counts: meta.counts, rb};
+    lapAcFrissit();
     msg('✓ Kész: ' + rbCounts(meta.counts));
     log('📖 Szabálykönyv frissítve: ' + esc(rbCounts(meta.counts)));
   } catch (e) { msg('⚠ Nem sikerült: ' + (e.code || e.message)); }

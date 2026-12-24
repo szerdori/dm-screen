@@ -1,7 +1,7 @@
 // Initiative tracker (felület): a második monitornak küldött nézet (publicView) és a BroadcastChannel – formája: SZERZODES.md.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('jatekos-kepernyo', N) és az index.html-ben a jatekos-kepernyo.js?v=N és a VART_MODULOK.
 'use strict';
-modul('jatekos-kepernyo', 2);
+modul('jatekos-kepernyo', 3);
 
 // ---------- Initiative tracker ----------
 // csak azt küldjük át, amit a játékosok láthatnak
@@ -15,7 +15,9 @@ function publicView() {
       const mod = Szerzodes.hpLathato({kind: c.kind, share: S.library.find(l => l.id === c.libId)?.share || c.share});
       // rejtett HP-nál sincs titok a halál: a legyőzött ellenfél „Halott” (szürkén, és a „Következik:” sor átugorja)
       const le = x.dead || x.hp <= 0;
-      const status = mod === 'hidden' ? (le && !ally ? 'dead' : null) : mod !== 'label' ? null : le ? (ally ? 'dying' : 'dead') : x.hp <= max / 2 ? 'bloodied' : x.hp < max ? 'hurt' : 'healthy';
+      // „Haldoklik” csak játékosnál; NPC / szörny 0 HP-n „Halott” (pontos HP-nál a player.html írja ki)
+      const pc = c.kind === 'pc';
+      const status = mod === 'hidden' ? (le && !pc ? 'dead' : null) : mod !== 'label' ? null : le ? (pc ? 'dying' : 'dead') : x.hp <= max / 2 ? 'bloodied' : x.hp < max ? 'hurt' : 'healthy';
       const exact = mod === 'exact';
       return {
         id: x.cid, name: x.publicName || nameOf(x), kind: c.kind, side: sideOf(x),

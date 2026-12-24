@@ -85,8 +85,21 @@ describe('Initiative tracker', () => {
     hasNot(JSON.stringify(W.publicView()), '"ac"');
   });
   test('állapotok: sértetlen, sérült, súlyosan sérült, halott, haldoklik', () => {
-    const g = add(mk('Ogre', {hp: {max: 20}}), 5); g[1].hp = 15; g[2].hp = 10; g[3].hp = 0; g[3].dead = true; g[4].hp = 0; g[4].side = 'ally';
-    eq(W.publicView().list.map(e => e.status).sort(), ['bloodied', 'dead', 'dying', 'healthy', 'hurt'].sort());
+    const g = add(mk('Ogre', {hp: {max: 20}}), 5); g[1].hp = 15; g[2].hp = 10; g[3].hp = 0; g[3].dead = true; g[4].hp = 0;
+    const [p] = add(pc('Rella', 3, {share: {hp: 'label'}})); p.hp = 0;
+    A(`S.library = [normCreature({id: 'x', name: 'x', kind: 'monster'})]`);
+    eq(W.publicView().list.map(e => e.status).filter(Boolean).sort(), ['bloodied', 'dead', 'dead', 'healthy', 'hurt'].sort(), 'a játékos pontos HP-nál nincs állapot');
+  });
+  test('0 HP-n NPC és szörny mindig „Halott” (csapattársként is, bármelyik HP-mutatásnál), „Haldoklik” csak játékos', async () => {
+    const lib = (n, kind, hp) => W.upsertLibrary(W.normCreature({...mk(n, {kind, hp: {max: 20}}), share: {vis: 'party', hp}}));
+    const [a] = add(lib('Címkés NPC', 'npc', 'label')), [b] = add(lib('Pontos NPC', 'npc', 'exact')), [c] = add(lib('Rejtett NPC', 'npc', 'hidden')), [p] = add(lib('Hős', 'pc', 'exact'));
+    [a, b, c, p].forEach((x, i) => { x.hp = 0; x.side = 'ally'; x.init = 20 - i; });
+    eq(Object.fromEntries(W.publicView().list.map(e => [e.name, e.status])), {'Címkés NPC': 'dead', 'Pontos NPC': null, 'Rejtett NPC': 'dead', 'Hős': null});
+    W.broadcast();
+    const sor = n => [...P.document.querySelectorAll('.e')].find(e => e.querySelector('.name').textContent === n);
+    await until(() => sor('Pontos NPC'), 4000, 'Initiative tracker frissítése');
+    for (const n of ['Címkés NPC', 'Pontos NPC', 'Rejtett NPC']) { has(sor(n).textContent, 'Halott', n); hasNot(sor(n).textContent, 'Haldoklik', n); ok(sor(n).classList.contains('out'), n + ' szürke'); }
+    has(sor('Hős').textContent, 'Haldoklik'); ok(!sor('Hős').classList.contains('out'));
   });
   test('játékos pontos HP-ja és temp HP-ja látszik, ellenfélé nem', () => {
     const [p] = add(pc('Rella')); p.hp = 12; p.temp = 4; p.init = 10; add(mk());
@@ -111,7 +124,7 @@ describe('Initiative tracker', () => {
     A(`S.library.find(c => c.name === 'Rejtett NPC').share.hp = 'label'`);
     eq(v()['Rejtett NPC'], [null, null, 'hurt']);
     const pub = Object.fromEntries(A('Tar.karakterek.nyilvanosResz(S.library)').map(p => [p.name, [p.hp, p.status]]));
-    eq(pub, {'Rejtett NPC': [null, 'healthy'], 'Pontos NPC': [{cur: 20, max: 20}, null], 'Rejtett hős': [null, null], 'Régi hős': [{cur: 20, max: 20}, null]});
+    eq(pub, {'Rejtett hős': [null, null], 'Régi hős': [{cur: 20, max: 20}, null]}, 'a felhő nyilvános részében csak játékos van');
     // rejtett HP-jú legyőzött ellenfél: „Halott” (a tracker szürkíti és átugorja); csapattárs 0 HP-n: semmi
     A(`S.library.find(c => c.name === 'Rejtett NPC').share.hp = 'hidden'`); nh.side = 'enemy'; nh.hp = 0; nh.dead = true;
     eq(v()['Rejtett NPC'], [null, null, 'dead']);

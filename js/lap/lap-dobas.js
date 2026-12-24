@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-dobas, a karakter.html része): kockadobás, a DM dobáskérése, dobógombok
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-dobas', N) és a karakter.html-ben a lap-dobas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-dobas', 3);
+modul('lap-dobas', 4);
 
 // ---------- kocka (az rnd a kozos.js-ben: kriptográfiai véletlen) ----------
 function rollExpr(expr, crit = false) { return kockaDobas(expr, crit); }
@@ -72,13 +72,10 @@ const curFx = kind => { const s = cur(); return s && kind ? H.rollFx(H.effects(s
 function rollD20(bonus, label, kind = '') {
   const f = curFx(kind), manual = rollMode === 'adv' || rollMode === 'dis' ? rollMode : '';
   if (manual) setMode('');
-  if (f.fail.length) { const r = {label, total: '✗', detail: 'automatikus kudarc (' + f.fail.join(', ') + ')'}; showRoll(r); return r; }
-  const adv = manual === 'adv' || f.adv.length > 0, dis = manual === 'dis' || f.dis.length > 0, mode = adv && !dis ? 'adv' : dis && !adv ? 'dis' : '';
-  const a = rnd(20), b = rnd(20), nat = mode === 'adv' ? Math.max(a, b) : mode === 'dis' ? Math.min(a, b) : a;
-  const why = [f.adv.length ? 'előny: ' + f.adv.join(', ') : '', f.dis.length ? 'hátrány: ' + f.dis.join(', ') : ''].filter(Boolean).join('; ');
-  let total = nat + bonus, extra = '';
-  for (const x of f.bonus) { const e = rollExpr(x.v); total += e.total; extra += ` ${x.v.startsWith('-') ? '' : '+'}${x.v} ${x.src} ${e.detail}`; }
-  const r = {label, total, nat, detail: (mode || adv || dis ? `[${a}, ${b}] ${mode === 'adv' ? 'előny' : mode === 'dis' ? 'hátrány' : 'normál'}` : `[${a}]`) + ` ${sgn(bonus)}${extra}${why ? ' · ' + why : ''}`};
+  const d = H.d20Hatassal(f, manual);  // a DM Screen ugyanezzel dob (sheet.js)
+  if (d.fail) { const r = {label, total: '✗', detail: 'automatikus kudarc (' + d.fail + ')'}; showRoll(r); return r; }
+  const {a, b, nat, mode, adv, dis, extra, why} = d;
+  const r = {label, total: nat + bonus + d.plusz, nat, detail: (mode || adv || dis ? `[${a}, ${b}] ${mode === 'adv' ? 'előny' : mode === 'dis' ? 'hátrány' : 'normál'}` : `[${a}]`) + ` ${sgn(bonus)}${extra}${why ? ' · ' + why : ''}`};
   showRoll(r); return r;
 }
 // kind: 'wdmg' (fegyver) vagy 'wdmg:melee' (közelharci) – a fegyversebzést növelő hatások (Rage, Hunter's Mark…) hozzáadódnak
@@ -87,10 +84,7 @@ function rollDamage(expr, label, kind = '', fx = {}) {
   const crit = rollMode === 'crit', r = rollExpr(expr, crit), s = cur();
   if (crit) setMode('');
   let total = r.total, detail = `${expr}: ${r.detail}`;
-  if (s && kind.startsWith('wdmg')) for (const x of H.effects(s, RB()).dmg) {
-    if (x.melee && kind !== 'wdmg:melee') continue;
-    const e = rollExpr(x.v, crit && /d/.test(x.v)); total += e.total; detail += ` ${x.v.startsWith('-') ? '' : '+'}${x.v} ${x.src} ${e.detail}`;
-  }
+  if (s && kind.startsWith('wdmg')) { const h = H.sebzesHatasok(H.effects(s, RB()), kind, crit); total += h.plusz; detail += h.extra; }
   const out = {label: label + (crit ? ' (krit)' : ''), total, detail, ...(fx.dt ? {dt: fx.dt} : {}), ...(fx.dk ? {dk: fx.dk} : {})};
   showRoll(out); return out;
 }

@@ -1,7 +1,7 @@
 // Zsákmány és Csapat nézet ablaka (felület): rajzolás, rendezés, keresés, csapatdobás.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('ablakok', N) és az index.html-ben az ablakok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('ablakok', 8);
+modul('ablakok', 9);
 
 // ---------- zsákmány (megjelenítés) ----------
 function openLoot() {
@@ -193,8 +193,8 @@ function filterPartyItems(q) {
 // képességpróbák és mentők táblázata: a cellában két kattintható érték (próba / mentő), soronként „Mindenki” gombok
 function partyAbilHtml(pcs) {
   const cell = (c, a) => {
-    const sv = mentoBonusz(c, a);
-    return `<td><span class="roll kr" data-pc="${esc(c.id)}" data-tipus="check" data-sk="${a}" title="${esc(c.name)} – ${ABIL_FULL[a]} próba. Kattints: dobást kérsz">${esc(sgn(mod(c.abilities[a])))}</span>
+    const sv = mentoBonusz(c, a), pr = keresBonusz(c, 'check:' + a);
+    return `<td><span class="roll kr" data-pc="${esc(c.id)}" data-tipus="check" data-sk="${a}" title="${esc(c.name)} – ${ABIL_FULL[a]} próba. Kattints: dobást kérsz">${esc(sgn(pr))}</span>
       · <span class="roll kr" data-pc="${esc(c.id)}" data-tipus="save" data-sk="${a}" title="${esc(c.name)} – ${ABIL_FULL[a]} mentő. Kattints: dobást kérsz">mentő ${esc(sgn(sv))}</span></td>`;
   };
   return `<table class="ptable"><tr><th>Képesség</th>${pcs.map(c => `<th>${esc(c.name)}</th>`).join('')}<th></th></tr>

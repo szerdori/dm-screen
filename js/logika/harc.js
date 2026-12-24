@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 8);
+modul('harc', 9);
 
 // ---------- kocka ----------
 // szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
@@ -11,22 +11,41 @@ const hpKocka = f => {
   const s = String(f || '').replace(/^\s*\d+\s*\((.*)\)\s*$/, '$1').replace(/[()]/g, '');
   return /^\s*(?:\d*d\d+|\d+)(?:\s*[+\-−–]\s*(?:\d*d\d+|\d+))*\s*$/i.test(s) ? s.trim() : (s.match(/\d*d\d+(?:\s*[+\-−–]\s*(?:\d*d\d+|\d+))*/i) || [''])[0];
 };
-function rollHit(bonus, who, label, mode) {
+// f: a lapos harcos lapjának hatásai (harcFx / lapDobasFx): előny, hátrány, automatikus kudarc, plusz kocka – a kézi móddal együtt
+function rollHit(bonus, who, label, mode, f = null) {
   const b = parseInt(bonus) || 0;
-  const a = rnd(20), a2 = rnd(20);
+  const h = f && (f.adv.length || f.dis.length || f.fail.length || f.bonus.length) ? Sheet.d20Hatassal(f, mode || '') : null;
+  if (h?.fail) {
+    const html = `<span class="who">${esc(who)}</span> ${esc(label)}: <b>✗</b> <small>automatikus kudarc (${esc(h.fail)})</small>`;
+    Ertesito.naplo(html);
+    return {html, cls: '', total: '✗'};
+  }
+  const a = h ? h.a : rnd(20), a2 = h ? h.b : rnd(20);
+  if (h) mode = h.mode;
   const d = mode === 'adv' ? Math.max(a, a2) : mode === 'dis' ? Math.min(a, a2) : a;
-  const tag = mode === 'adv' ? ` előny [${a},${a2}]` : mode === 'dis' ? ` hátrány [${a},${a2}]` : ` [${a}]`;
+  const tag = mode === 'adv' ? ` előny [${a},${a2}]` : mode === 'dis' ? ` hátrány [${a},${a2}]` : h && (h.adv || h.dis) ? ` normál [${a},${a2}]` : ` [${a}]`;
+  const total = d + b + (h?.plusz || 0);
   const cls = d === 20 ? 'crit' : d === 1 ? 'fumble' : '';
-  const html = `<span class="who">${esc(who)}</span> ${esc(label)}: <b>${d + b}</b> <small>d20${tag} ${sgn(b)}${d === 20 ? ' — KRITIKUS!' : d === 1 ? ' — elvétve' : ''}</small>`;
+  const html = `<span class="who">${esc(who)}</span> ${esc(label)}: <b>${total}</b> <small>d20${tag} ${sgn(b)}${esc(h?.extra || '')}${h?.why ? ' · ' + esc(h.why) : ''}${d === 20 ? ' — KRITIKUS!' : d === 1 ? ' — elvétve' : ''}</small>`;
   Ertesito.naplo(html, cls);
-  return {html, cls, total: d + b};
+  return {html, cls, total};
+}
+// d20 az Initiative-hez: lapos harcosnál a lap hatásaival (pl. Poisoned: hátrány); az okot az okok listába gyűjti
+function initDobas(x, okok = []) {
+  const f = harcFx(x, 'init');
+  if (!f || !(f.adv.length || f.dis.length)) return roll('1d20').total;
+  const r = Sheet.d20Hatassal(f);
+  okok.push(`${esc(nameOf(x))}: ${esc(r.why)}`);
+  return r.nat + r.plusz;
 }
 // leiras = {type, kind}: a sebzés típusa és a támadás fajtája – ha van támadó és ezekből legalább egy, a sor alá flavour text kerül (leiras.js)
-function rollDmg(expr, who, label, crit, leiras = null) {
+// hatas: a lapos harcos fegyversebzéséhez járó hatások (harcSebzes)
+function rollDmg(expr, who, label, crit, leiras = null, hatas = null) {
   if (crit) expr = expr.replace(/(\d*)d(\d+)/g, (m, n, d) => `${2 * (+n || 1)}d${d}`);
-  const r = roll(expr);
-  const flv = who && leiras ? leirasHtml({...leiras, expr, total: r.total, crit}) : '';
-  Ertesito.naplo(`<span class="who">${esc(who)}</span> ${esc(label)}: <b>${r.total}</b> <small>${esc(expr)}${crit ? ' (krit)' : ''} ${esc(r.detail)}</small>${flv}`);
+  const r = roll(expr), h = hatas ? Sheet.sebzesHatasok(hatas.e, hatas.kind, crit) : {plusz: 0, extra: '', kif: ''};
+  const total = r.total + h.plusz;
+  const flv = who && leiras ? leirasHtml({...leiras, expr: expr + h.kif, total, crit}) : '';
+  Ertesito.naplo(`<span class="who">${esc(who)}</span> ${esc(label)}: <b>${total}</b> <small>${esc(expr)}${crit ? ' (krit)' : ''} ${esc(r.detail)}${esc(h.extra)}</small>${flv}`);
 }
 function atkInfo(text) {
   const hit = (text.match(/([+\-]\d+)(?= to hit)/) || text.match(/Attack(?: Roll)?:\s?([+\-]\d+)/) || [])[1];
@@ -59,18 +78,19 @@ function addToEncounter(creature, count = 1, mentettHp = false) {  // mentettHp:
     const c = structuredClone(c0);
     c.libId = creature.libId || creature.id;
     const num = c.kind === 'pc' ? 0 : (count > 1 || same.length ? next++ : 0);
+    // telefonos lapnál a lap szerinti HP, temp, koncentráció, állapotok; NPC-nél minden példánynál (ha végül egy marad, az ő állása megy a lapra: lapszinkron.js harcosEgyeztet)
+    const sheet = SHEETS[c.libId];
     let hp = c.hp.cur ?? c.hp.max;
-    if (S.settings.rollHp && c.hp.formula && c.kind !== 'pc' && !(mentettHp && c.hp.cur != null)) { const f = hpKocka(c.hp.formula); if (f) hp = Math.max(1, roll(f).total); }
-    if (c.kind !== 'pc') c.hp.max = Math.max(c.hp.max, hp);
+    if (S.settings.rollHp && c.hp.formula && c.kind !== 'pc' && !sheet && !(mentettHp && c.hp.cur != null)) { const f = hpKocka(c.hp.formula); if (f) hp = Math.max(1, roll(f).total); }
+    if (sheet) { hp = sheet.hp.cur; if (c.kind !== 'pc') c.hp.max = sheet.hp.max; }
+    else if (c.kind !== 'pc') c.hp.max = Math.max(c.hp.max, hp);
     delete c.hp.cur; delete c.hp.temp; delete c.init; delete c.used;  // a mentett állás (used) a harcosra kerül: encounterBetoltese
-    const sheet = c.kind === 'pc' && SHEETS[c.libId];  // telefonos lapnál a lap szerinti HP és temp HP
-    if (sheet) hp = sheet.hp.cur;
-    const x = {cid: uid(), num, c, hp, temp: sheet ? sheet.hp.temp : 0, init: null, cond: sheet ? condsFromSheet(sheet) : [], conc: !!sheet?.concentration, dead: false, notes: '', leg: 0, group: c.kind === 'pc' ? null : group, hiddenP: false, publicName: ''};
+    const x = {cid: uid(), num, c, hp, temp: sheet ? sheet.hp.temp : 0, init: null, cond: sheet ? condsFromSheet(sheet) : [], conc: !!sheet?.concentration, dead: c.kind !== 'pc' && !!sheet && !hp, notes: '', leg: 0, group: c.kind === 'pc' ? null : group, hiddenP: false, publicName: ''};
     if (c.kind !== 'pc') { const u = npcKezdoUsed(c); if (u) x.used = u; }  // a Spellcasting „MARADT:” szerinti harc eleji állás (2026-11-28)
     S.enc.list.push(x); added.push(x);
   }
   // harc közben hozzáadott ellenfelek azonnal dobnak
-  if (S.enc.active) added.forEach(x => { if (x.c.kind !== 'pc') x.init = roll('1d20').total + initBonusOf(x.c); });
+  if (S.enc.active) added.forEach(x => { if (x.c.kind !== 'pc') x.init = initDobas(x) + initBonusOf(x.c); });
   save();
   return added;
 }
@@ -98,14 +118,17 @@ function encounterMentese(name) {
 function encounterBetoltese(enc) {
   const groups = {};
   enc.list.forEach(c => (groups[c.name] = groups[c.name] || []).push(c));
-  Object.values(groups).forEach(g => addToEncounter(g[0], g.length, true).forEach((x, i) => {
-    if (x.c.kind === 'pc') return;
-    if (g[i].init != null) x.init = g[i].init;  // futó harcban is a mentett (az addToEncounter addig dobott)
-    const h = g[i].hp;
-    if (g[i].used) x.used = {...g[i].used}; else if (h.cur != null) delete x.used;  // a mentett erőforrás-állás (TERV-npc-kovetes.md); állapottal mentett, üres: teljes (nem a MARADT)
-    if (h.cur == null) return;
+  const mentett = [];  // előbb mind a harcba kerül, csak utána tudni, hány példány van egy lényből
+  Object.values(groups).forEach(g => addToEncounter(g[0], g.length, true).forEach((x, i) => mentett.push([x, g[i]])));
+  for (const [x, m] of mentett) {
+    if (x.c.kind === 'pc') continue;
+    if (m.init != null) x.init = m.init;  // futó harcban is a mentett (az addToEncounter addig dobott)
+    const h = m.hp;
+    if (m.used) x.used = {...m.used}; else if (h.cur != null) delete x.used;  // a mentett erőforrás-állás (TERV-npc-kovetes.md); állapottal mentett, üres: teljes (nem a MARADT)
+    // egyetlen lapos NPC a lap HP-jával jön (mint a játékos): a mentett, régi HP nem írja felül a lapot
+    if (h.cur == null || (SHEETS[x.c.libId] && harcPar(x.c.libId))) continue;
     x.c.hp.max = h.max; x.hp = h.cur; x.temp = h.temp || 0; x.dead = x.hp === 0;
-  }));
+  }
   for (const p of enc.pcs || []) {
     let x = S.enc.list.find(y => y.c.libId === p.libId);  // kind nélkül: a közben NPC-vé váltott se jöjjön kétszer
     if (!x) {
@@ -153,16 +176,16 @@ function step(dir) {
   return true;
 }
 function rollInitiative(mode) {
-  const groups = {};
+  const groups = {}, okok = [];
   for (const x of S.enc.list) {
     if (mode === 'monsters' && x.c.kind === 'pc') continue;
     if (mode === 'missing' && x.init != null) continue;
     if (S.settings.groupInit && x.group) {
-      if (groups[x.group] == null) groups[x.group] = roll('1d20').total + initBonusOf(x.c);
+      if (groups[x.group] == null) groups[x.group] = initDobas(x, okok) + initBonusOf(x.c);
       x.init = groups[x.group];
-    } else x.init = roll('1d20').total + initBonusOf(x.c);
+    } else x.init = initDobas(x, okok) + initBonusOf(x.c);
   }
-  Ertesito.naplo('🎲 Initiative dobva', 'turn');
+  Ertesito.naplo('🎲 Initiative dobva' + (okok.length ? ' – ' + okok.join(' · ') : ''), 'turn');
   save();
 }
 function damage(x, n) {
@@ -171,11 +194,33 @@ function damage(x, n) {
   if (x.temp) { const t = Math.min(x.temp, rem); x.temp -= t; rem -= t; }
   x.hp = Math.max(0, x.hp - rem);
   Ertesito.naplo(`<span class="who">${esc(nameOf(x))}</span> −${esc(n)} HP → <b>${esc(x.hp)}</b>/${esc(max)}${x.temp ? ` (+${esc(x.temp)} temp)` : ''}`);
-  if (x.conc && n > 0) Ertesito.naplo(`⚠ ${esc(nameOf(x))}: koncentráció mentő, DC ${Math.max(10, Math.floor(n / 2))}`, 'warn');
+  if (x.conc && n > 0 && x.hp > 0) Ertesito.naplo(`⚠ ${esc(nameOf(x))}: koncentráció mentő, DC ${Math.max(10, Math.floor(n / 2))}`, 'warn');
   if (x.hp === 0) {
     if (x.c.kind === 'pc') Ertesito.naplo(`⚠ ${esc(nameOf(x))} 0 HP-n – death save-ek!`, 'warn');
     else { x.dead = true; Ertesito.naplo(`💀 ${esc(nameOf(x))} elesett`, 'warn'); }
   }
+  koncTores(x);
+}
+// 0 HP-n vagy cselekvésképtelen állapotban a koncentráció megszakad (PHB 203. o.), mint a telefonos lapon (concBroken)
+function koncTores(x) {
+  if (!x.conc || !(x.hp === 0 || x.cond.some(k => Sheet.INCAP.includes(k.name)))) return;
+  x.conc = false;
+  Ertesito.naplo(`⚠ ${esc(nameOf(x))}: a koncentráció megszakadt`, 'warn');
+}
+// ---------- új harc: az ellenfelek törlése, a játékosok maradnak ----------
+// van-e megkérdezni való: megmaradó játékoson varázshatás vagy koncentráció
+const ujHarcKerdes = () => S.enc.list.some(x => x.c.kind === 'pc' && (x.conc || x.cond.some(k => Sheet.varazsHatas?.(k.name))));
+// maradnakVarazsok: csak az állapotok kerülnek le, a varázshatások és a koncentráció marad; különben minden
+function ujHarc(maradnakVarazsok) {
+  S.enc.list = S.enc.list.filter(y => y.c.kind === 'pc');
+  S.enc.list.forEach(y => {
+    y.init = null; y.leg = 0;
+    y.cond = maradnakVarazsok ? y.cond.filter(k => Sheet.varazsHatas?.(k.name)) : [];
+    if (!maradnakVarazsok) y.conc = false;
+  });
+  S.enc.round = 1; S.enc.active = null; selected = null;
+  Ertesito.naplo('— Új harc —', 'round');
+  save();
 }
 function heal(x, n) {
   x.hp = Math.min(x.c.hp.max, x.hp + n);

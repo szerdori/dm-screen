@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 11);
+modul('harcter', 12);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -132,7 +132,7 @@ function tileHtml(x) {
   const hpCls = pct <= 25 ? 'low' : pct <= 50 ? 'mid' : '';
   const tmpPct = x.temp ? Math.min(100, x.temp / max * 100) : 0;
   const chips = (x.conc ? `<span class="chip conc" data-act="toggleConc" title="Koncentráció – kattints a megszüntetéshez">Koncentráció</span>` : '') +
-    x.cond.map((k, i) => `<span class="chip" data-act="condInfo" data-i="${i}" title="Kattints a leírásért (onnan veheted le)">${esc(k.name)}${k.rounds != null ? ' (' + k.rounds + ')' : ''}</span>`).join('');
+    x.cond.map((k, i) => condChip(x, k, i)).join('') + exhChip(x);
   const {atkRows, others} = tileTamadasok(x);
   const legN = c.legendary.length ? (c.legendaryCount || 3) : 0;
   const pips = legN ? `<span class="pips" title="Legendás akciók">LA ${Array.from({length: legN}, (_, i) => `<span class="pip ${i < x.leg ? 'used' : 'free'}" data-act="leg" data-i="${i}"></span>`).join('')}</span>` : '';
@@ -167,13 +167,31 @@ function tileHtml(x) {
 function condAblak(x, i) {
   const k = x.cond[i];
   if (!k) return '';
-  const l = Sheet.condLeiras(k.name, betoltottSzabalykonyv());
+  const nev = condNev(x, k), l = Sheet.condLeiras(nev, betoltottSzabalykonyv());
   const tx = [l.hu, ...l.szintek.map(y => `${y.l}. szint: ${y.t}`), l.fx ? '✨ Hatás (a telefonos lapon): ' + l.fx : ''].filter(Boolean).join('\n');
-  return `<div data-cid="${esc(x.cid)}"><h2>${esc(k.name)}</h2>
+  return `<div data-cid="${esc(x.cid)}"><h2>${esc(nev)}</h2>
     <p class="muted">${esc(nameOf(x))}${k.rounds != null ? ` · még ${esc(k.rounds)} kör` : ''}</p>
     <p class="condtx">${esc(tx || 'Saját állapot, nincs leírás.')}</p>
     ${l.en ? `<p class="muted">PHB (angolul):</p><p class="condtx">${esc(l.en)}</p>` : ''}
     <div class="row" style="justify-content:flex-end;gap:8px"><button data-act="condClose">Bezár</button><button data-act="condRmAblak" data-i="${esc(i)}" data-name="${esc(k.name)}">Eltávolítás</button></div></div>`;
+}
+// a lap Exhaustion szintje (csak kijelzés): ha a harcoson kézzel felvett „Exhaustion” is van, az kapja a szintet, nincs második címke
+const exhSzint = x => harcLapja(x)?.exhaustion || 0;
+const condNev = (x, k) => k.name === 'Exhaustion' && exhSzint(x) ? 'Exhaustion ' + exhSzint(x) : k.name;
+const condChip = (x, k, i) => `<span class="chip" data-act="condInfo" data-i="${i}" title="Kattints a leírásért (onnan veheted le)">${esc(condNev(x, k))}${k.rounds != null ? ' (' + k.rounds + ')' : ''}</span>`;
+const exhLeiras = x => Sheet.condLeiras('Exhaustion ' + exhSzint(x), betoltottSzabalykonyv());
+function exhChip(x) {
+  if (!exhSzint(x) || x.cond.some(k => /^exhaustion/i.test(k.name))) return '';
+  return `<span class="chip" data-act="exhInfo" title="${esc(exhLeiras(x).szintek.map(y => `${y.l}. szint: ${y.t}`).join('\n'))}">Exhaustion ${esc(exhSzint(x))}</span>`;
+}
+function exhAblak(x) {
+  if (!exhSzint(x)) return '';
+  const l = exhLeiras(x);
+  return `<div data-cid="${esc(x.cid)}"><h2>Exhaustion ${esc(exhSzint(x))}</h2>
+    <p class="muted">${esc(nameOf(x))} · a szintet a karakterlapon lehet átírni</p>
+    <p class="condtx">${esc([l.hu, ...l.szintek.map(y => `${y.l}. szint: ${y.t}`)].filter(Boolean).join('\n'))}</p>
+    ${l.en ? `<p class="muted">PHB (angolul):</p><p class="condtx">${esc(l.en)}</p>` : ''}
+    <div class="row" style="justify-content:flex-end;gap:8px"><button data-act="condClose">Bezár</button></div></div>`;
 }
 // ⚡ Erőforrások (TERV-npc-kovetes.md, 3. lépés): a statblokk fogyó dolgai pöttyökkel, a harcos állásával (x.used, a legendás akció x.leg); harcos nélkül (könyvtár) nincs
 const NPC_PER_HU = {day: '/nap', rest: '/pihenő', week: '/hét'};
@@ -286,7 +304,7 @@ function statblock(c, x = null) {
     <h2>${esc(c.name)}</h2>
     <div class="sub">${esc([[c.size, c.type].filter(Boolean).join(' '), c.alignment].filter(Boolean).join(', '))}${c.source ? ' · ' + esc(c.source) : ''}</div>
     <p class="line"><b>AC</b> ${esc(c.ac)}${c.acNote ? ' (' + esc(c.acNote) + ')' : ''} &nbsp; <b>HP</b> ${esc(c.hp.max)}${c.hp.formula ? ' (' + linkify(c.hp.formula) + ')' : ''} &nbsp;
-      <b>Init</b> <span class="roll hit" data-hit="${sgn(initBonusOf(c))}" data-label="Initiative" title="${TIP_HIT}">${sgn(initBonusOf(c))}</span></p>
+      <b>Init</b> <span class="roll hit" data-hit="${sgn(initBonusOf(c))}" data-label="Initiative" data-d20="init" title="${TIP_HIT}">${sgn(initBonusOf(c))}</span></p>
     ${line('Speed', c.speed)}
     <div class="abil">${ABIL.map(a => `<div data-check="${a}" title="Kattints: ${ABIL_FULL[a]} próba${c.saves[a] != null ? '' : ' / mentő'}"><small>${a.toUpperCase()}</small>${esc(c.abilities[a])} (${sgn(mod(c.abilities[a]))})${c.saves[a] != null ? `<div class="sv" data-save="${a}">mentő ${sgn(+c.saves[a])}</div>` : ''}</div>`).join('')}</div>
     ${line('Saving Throws', saves)}${line('Skills', c.skills)}${line('Damage Vulnerabilities', c.vuln)}${line('Damage Resistances', c.resist)}
@@ -372,8 +390,9 @@ function statblokkFrissit() {
 // lap módban NPC-nél a hat képesség és a mentők a lapból (TERV-npc-kovetes.md, 5. lépés: a játékostól a DM megkérdezi, az NPC-nél kell); kattintásra próba / mentő
 function lapStatSor(s) {
   if (!s) return '';
-  return `<div class="abil lapstat">${ABIL.map(a => `<div><span class="roll hit" data-hit="${esc(sgn(mod(s.abilities[a])))}" data-label="${ABIL_FULL[a]} próba" title="${ABIL_FULL[a]} próba"><small>${a.toUpperCase()}</small>${esc(s.abilities[a])} (${esc(sgn(mod(s.abilities[a])))})</span>
-    <span class="sv roll hit" data-hit="${esc(sgn(Sheet.saveBonus(s, a)))}" data-label="${ABIL_FULL[a]} mentő" title="${ABIL_FULL[a]} mentő">mentő ${esc(sgn(Sheet.saveBonus(s, a)))}${s.saveProf.includes(a) ? ' ●' : ''}</span></div>`).join('')}</div>`;
+  const proba = a => typeof Sheet.abilityCheck === 'function' ? Sheet.abilityCheck(s, a) : mod(s.abilities[a]);
+  return `<div class="abil lapstat">${ABIL.map(a => `<div><span class="roll hit" data-hit="${esc(sgn(proba(a)))}" data-d20="check:${a}" data-label="${ABIL_FULL[a]} próba" title="${ABIL_FULL[a]} próba"><small>${a.toUpperCase()}</small>${esc(s.abilities[a])} (${esc(sgn(mod(s.abilities[a])))})</span>
+    <span class="sv roll hit" data-hit="${esc(sgn(Sheet.saveBonus(s, a)))}" data-d20="save:${a}" data-label="${ABIL_FULL[a]} mentő" title="${ABIL_FULL[a]} mentő">mentő ${esc(sgn(Sheet.saveBonus(s, a)))}${s.saveProf.includes(a) ? ' ●' : ''}</span></div>`).join('')}</div>`;
 }
 // az oldalpanel részei (a renderDetail rakja össze; a kompakt és a teljes nézet is ezeket használja)
 let tovabbiakNyitva = false;  // lap módban a ▾ Továbbiak nyitva (amíg az oldal nyitva van)
@@ -386,7 +405,7 @@ function condSor(x) {
         <label><input type="checkbox" data-f="conc" ${x.conc ? 'checked' : ''}> Koncentráció</label>
       </div>`;
 }
-const condChips = x => x.cond.length || x.conc ? `<div class="conds">${x.conc ? '<span class="chip conc" data-act="toggleConc">Koncentráció</span>' : ''}${x.cond.map((k, i) => `<span class="chip" data-act="condInfo" data-i="${i}" title="Kattints a leírásért (onnan veheted le)">${esc(k.name)}${k.rounds != null ? ' (' + k.rounds + ')' : ''}</span>`).join('')}</div>` : '';
+const condChips = x => x.cond.length || x.conc || exhSzint(x) ? `<div class="conds">${x.conc ? '<span class="chip conc" data-act="toggleConc">Koncentráció</span>' : ''}${x.cond.map((k, i) => condChip(x, k, i)).join('')}${exhChip(x)}</div>` : '';
 function nyilvanosSor(x) {
   return `<div class="row">
         <label>Játékosok ezt látják:</label><input data-f="pubName" value="${esc(x.publicName || '')}" placeholder="${esc(nameOf(x))}" title="Ha üres, a valódi nevét látják. Pl. „Csuklyás alak” egy még ismeretlen NPC-nél" style="flex:1">

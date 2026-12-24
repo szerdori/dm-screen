@@ -1,14 +1,14 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 19);
+modul('akciok', 20);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
 const dobasMod = e => e.shiftKey ? 'adv' : e.ctrlKey ? 'dis' : '';  // Shift = előny, Ctrl = hátrány
 const harcos = el => byId(el.closest('[data-cid]')?.dataset.cid);
 const hpMezo = el => el.closest('.tile').querySelector('.hpin').value;
-const harcMod = (el, fn) => { fn(harcos(el)); save(); render(); };  // a gomb harcosán változtat, aztán ment és rajzol
+const harcMod = (el, fn) => { const x = harcos(el); fn(x); koncTores(x); save(); render(); };  // a gomb harcosán változtat, aztán ment és rajzol
 const konyvtari = el => { const libEl = el.closest('[data-lib]'); return libEl && S.library.find(c => c.id === libEl.dataset.lib); };
 const darab = el => Math.max(1, +(el.closest('.lrow')?.querySelector('.cnt')?.value) || 1);
 const fiveTalalat = async el => convert5e(await resolveCopy(structuredClone(fiveResults[+el.closest('[data-five]').dataset.five])));
@@ -58,6 +58,7 @@ const AKCIOK = {
   // állapot: a címke a leírást nyitja (TERV-fejlesztesek-2026-11-21.md, 1. lépés), az eltávolítás az ablak gombjával
   condInfo: el => { const x = harcos(el), h = x && condAblak(x, +el.dataset.i); if (h) openModal(h); },
   condClose: () => closeModal(),
+  exhInfo: el => { const x = harcos(el), h = x && exhAblak(x); if (h) openModal(h); },
   condRmAblak: el => {
     const x = harcos(el), i = +el.dataset.i;
     closeModal();
@@ -99,7 +100,10 @@ const AKCIOK = {
   saveToLib: el => {
     const x = harcos(el), c = structuredClone(x.c);
     c.id = c.libId && S.library.some(l => l.id === c.libId) ? c.libId : uid();
+    // lapos NPC: a könyvtári HP megy a lapra is, ezért egyetlen példánynál a harcbeli marad, több példánynál a könyvtári
+    const lib = S.library.find(l => l.id === c.id);
     if (c.kind === 'pc') c.hp.cur = x.hp;
+    else if (lib && SHEETS[c.id]) { if (harcPar(c.id)) c.hp.cur = x.hp; else c.hp = {...lib.hp}; }
     const saved = upsertLibrary(c);
     x.c.libId = saved.id;
     log(`📚 ${esc(saved.name)} elmentve a könyvtárba`); save();
@@ -296,11 +300,16 @@ const AKCIOK = {
 
   // menü
   newFight: () => {
-    S.enc.list = S.enc.list.filter(y => y.c.kind === 'pc');
-    S.enc.list.forEach(y => { y.init = null; y.cond = []; y.conc = false; y.leg = 0; });
-    S.enc.round = 1; S.enc.active = null; selected = null;
-    log('— Új harc —', 'round'); closeModal(); save(); render();
+    if (!ujHarcKerdes()) { ujHarc(false); closeModal(); render(); return; }
+    openModal(`<h2>Új harc</h2><p>Valamelyik játékoson varázshatás vagy koncentráció van. Mi legyen vele?</p>
+      <div class="rows">
+        <div class="lrow"><span class="nm">Csak az állapotok (pl. Prone, Poisoned) kerülnek le; a varázslatok hatása és a koncentráció marad</span><button class="primary" data-act="ujHarcMarad">Varázshatások maradnak</button></div>
+        <div class="lrow"><span class="nm">Minden állapot, varázshatás és koncentráció lekerül</span><button data-act="ujHarcTorol">Minden törlése</button></div>
+      </div>
+      <div class="toolbar"><button data-act="edCancel">Mégse</button></div>`);
   },
+  ujHarcMarad: () => { ujHarc(true); closeModal(); render(); },
+  ujHarcTorol: () => { ujHarc(false); closeModal(); render(); },
   clearAll: () => {
     if (confirm('Mindenkit eltávolítasz az encounterből?')) { S.enc = {list: [], round: 1, active: null}; selected = null; closeModal(); save(); render(); }
   },
@@ -340,8 +349,10 @@ const KATTINTASOK = [
     const x = cidEl ? byId(cidEl.dataset.cid) : null;
     const who = x ? nameOf(x) : '';
     const label = r.closest('[data-label]')?.dataset.label || r.dataset.label || '';
-    if (r.dataset.hit) rollHit(r.dataset.hit, who, label || 'Támadás', dobasMod(e));
-    else if (r.dataset.roll) rollDmg(r.dataset.roll, who, label || 'Dobás', e.shiftKey, r.dataset.type === '-' ? null : {type: r.dataset.type || '', kind: r.closest('[data-kind]')?.dataset.kind || ''});
+    if (r.dataset.hit) rollHit(r.dataset.hit, who, label || 'Támadás', dobasMod(e), harcFx(x, r.dataset.d20 || 'atk'));
+    // a lap fegyverhatásai (Rage, Hunter's Mark…) csak a támadás első sebzéskockájához járnak, mint a telefon egyetlen sebzésgombjánál
+    else if (r.dataset.roll) rollDmg(r.dataset.roll, who, label || 'Dobás', e.shiftKey, r.dataset.type === '-' ? null : {type: r.dataset.type || '', kind: r.closest('[data-kind]')?.dataset.kind || ''},
+      r.closest('[data-label]')?.querySelector('[data-roll]') === r ? harcSebzes(x, label) : null);
     else if (r.dataset.rech) {
       const d = rnd(6), ok = d >= +r.dataset.rech;
       log(`<span class="who">${esc(who)}</span> ${esc(label || 'Recharge')}: d6 = <b>${d}</b> — ${ok ? 'feltöltődött ✓' : 'nem töltődött'}`, ok ? 'crit' : '');
@@ -353,8 +364,8 @@ const KATTINTASOK = [
   ['[data-check],[data-save]', (chk, e) => {
     const x = byId(chk.closest('[data-cid]')?.dataset.cid); if (!x) return;
     const sv = e.target.closest('[data-save]');
-    if (sv) rollHit(sgn(+x.c.saves[sv.dataset.save]), nameOf(x), ABIL_FULL[sv.dataset.save] + ' mentő', dobasMod(e));
-    else { const a = chk.dataset.check; rollHit(sgn(mod(x.c.abilities[a])), nameOf(x), ABIL_FULL[a] + ' próba', dobasMod(e)); }
+    if (sv) rollHit(sgn(+x.c.saves[sv.dataset.save]), nameOf(x), ABIL_FULL[sv.dataset.save] + ' mentő', dobasMod(e), harcFx(x, 'save:' + sv.dataset.save));
+    else { const a = chk.dataset.check; rollHit(sgn(harcProba(x, a)), nameOf(x), ABIL_FULL[a] + ' próba', dobasMod(e), harcFx(x, 'check:' + a)); }
   }],
   ['[data-die]', d => { rollDmg(d.dataset.die, '', d.dataset.die.replace('1', '')); }],
   ['[data-tab]', f => { libTab = f.dataset.tab; renderLib(); }],
@@ -406,12 +417,13 @@ function mezoValtozott(e) {
   if (f === 'conc') x.conc = t.checked;
   else if (f === 'init') x.init = t.value === '' ? null : +t.value;
   else if (f === 'hp') { x.hp = Math.max(0, +t.value || 0); x.dead = x.hp === 0 && x.c.kind !== 'pc'; }
-  else if (f === 'max') x.c.hp.max = Math.max(1, +t.value || 1);
+  else if (f === 'max') { x.c.hp.max = Math.max(1, +t.value || 1); harcMezoLapra(x, 'max'); }
   else if (f === 'temp') x.temp = Math.max(0, +t.value || 0);
-  else if (f === 'ac') x.c.ac = +t.value || 0;
+  else if (f === 'ac') { x.c.ac = +t.value || 0; harcMezoLapra(x, 'ac'); }
   else if (f === 'side') x.side = t.value;
   else if (f === 'hiddenP') x.hiddenP = t.checked;
   else if (f === 'pubName') x.publicName = t.value.trim();
+  if (f === 'hp' || f === 'conc') koncTores(x);
   save(); render();
 }
 function gepeles(e) {
@@ -426,7 +438,7 @@ function billentyu(e) {
   if (e.key === 'Escape') { if (!$('#modal').hidden) closeModal(); else if (selected) { selected = null; render(); } return; }
   if (t.classList?.contains('hpin') && e.key === 'Enter') {
     const x = byId(t.closest('[data-cid]').dataset.cid), n = parseInt(t.value);
-    if (n > 0) damage(x, n); else if (n < 0) heal(x, -n);
+    if (n > 0) damage(x, n); else if (n < 0) { heal(x, -n); koncTores(x); }
     if (n) { save(); render(); }
     return;
   }

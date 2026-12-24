@@ -355,10 +355,10 @@ describe('Szerződés (szerzodes.js)', () => {
     eq(st.settings.rollHp, A('S.settings.rollHp'), 'a hiányzó beállítás az alapértékből jön');
     try {
       A(`S.library = [${JSON.stringify(pc('Rella', 3, {id: 'p1', owner: 'a@x.hu'}))}, ${JSON.stringify({...npc, id: 'n1'})}].map(normCreature)`);
-      const pub = W.publicChars(); eq(pub.length, 2);
+      const pub = W.publicChars(); eq(pub.length, 1, 'NPC nem kerül ki');
       // kulcssorrendtől függetlenül (a Firestore sem őrzi a sorrendet)
       for (const p of pub) eq(W.stableJson(normPublicChar(p)), W.stableJson(p), 'a DM Screen által írt nyilvános rész a karakter.html tisztítóján változatlan: ' + p.name);
-      eq(pub.find(p => p.id === 'n1').status, 'bloodied');
+      eq(normPublicChar({id: 'n1', kind: 'npc', status: 'bloodied'}).status, 'bloodied', 'a régi NPC-dokumentum is olvasható');
     } finally { A('S.library = []'); }
   });
   test('egy helyen: az állapotkódok (Sheet.hpStatus → ALLAPOTOK → a karakter.html címkéi) és az alapbeállítások', () => {

@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-akciok, a karakter.html része): a gombok nyilvántartása (LAP_AKCIOK: data-act → kezelő), módosítás, gépelés, billentyűk
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-akciok', N) és a karakter.html-ben a lap-akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-akciok', 13);
+modul('lap-akciok', 14);
 
 // ---------- nyilvántartás: data-act="nev" → LAP_AKCIOK.nev(el, s, i, act) ----------
 // Új gomb = új bejegyzés (s = a nyitott lap, i = a gomb data-i értéke). A kezelő maga ír és rajzol, ha kell.
@@ -78,7 +78,7 @@ const LAP_AKCIOK = {
   hpDmg: hpGomb, hpHeal: hpGomb, hpTemp: hpGomb,
   ds(el, s, i) { const k = el.dataset.kind; patch({deathSaves: {...s.deathSaves, [k]: pipToggle(s.deathSaves[k], i)}}); },
   dsRoll(el, s) {
-    const r = rollD20(0, 'Halálmentő'), ds = {...s.deathSaves};
+    const r = rollD20(0, 'Halálmentő', 'save'), ds = {...s.deathSaves};  // 'save': a minden mentőre szóló hatások (Bless, Bane, Exhaustion 3+)
     if (r.nat === 20) { patch({hp: {...s.hp, cur: 1}, deathSaves: {ok: 0, fail: 0}}); return; }
     if (r.nat === 1) ds.fail += 2; else if (r.total >= 10) ds.ok++; else ds.fail++;
     patch({deathSaves: ds});

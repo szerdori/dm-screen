@@ -1,10 +1,11 @@
 // Telefonos karakterlapok szinkronja (logika, DOM nélkül): lap ↔ könyvtári lény és harcbeli példány, shadow-összevetéssel (SZERZODES.md).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('lapszinkron', N) és az index.html-ben a lapszinkron.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lapszinkron', 21);
+modul('lapszinkron', 22);
 
 // ---------- telefonos karakterlapok (sheets/{könyvtár-id}, formátum: sheet.js) ----------
 // A lap a játékosé: a telefonján írja, a DM Screen élőben figyeli, és a könyvtári lényt + a harcban lévő példányát frissíti belőle.
+// Lappal rendelkező NPC harci állása (HP, temp, koncentráció, állapotok) ugyanígy kétirányú, de csak egyetlen példánynál (harcPar).
 // Fordítva: amit a DM itt átír (HP a harcban; név, AC, HP, képességek, felszerelés, pénz, gazda a szerkesztőben), az mezőnként
 // visszaíródik a lapra. Hogy melyik oldal változott, azt a „shadow” dönti el: a legutóbb egyeztetett értékek másolata.
 let SHEETS = {}, shadow = {}, cshadow = {}, sheetOps = {set: new Set(), del: new Set()}, sheetUnsub = null, sheetsWarn = '';
@@ -50,7 +51,7 @@ function sheetToCreature(s, base) {
       ...Object.keys(by).sort((a, b) => a - b).map(l => `${l == 0 ? 'Cantrips' : ordinal(+l) + ' level'}: ${by[l].join(', ')}`)].filter(Boolean).join('\n')});
   }
   // az AC és a speed az aktív hatásokkal (Mage Armor, Haste, Grappled…) együtt; a hatások a lap állapotai között vannak
-  const fx = H.effects(s);
+  const fx = H.effects(s, betoltottSzabalykonyv());  // a szabálykönyv ismeri fel a páncélt, mint a telefonon (pl. Elven Chain)
   // a típus a könyvtári lényé marad: NPC-vé tett játékosnál a lap változása se állítsa vissza Játékosra
   return normCreature({...base, kind: base?.kind === 'npc' ? 'npc' : 'pc', name: s.name, portrait: s.portrait, cr: 'Szint ' + H.level(s),
     type: [s.race, H.classLabel(s)].filter(Boolean).join(' — '), alignment: s.alignment, ac: fx.ac,
@@ -86,11 +87,51 @@ function applySheet(id) {
   else if (!lib.owner && s.owner) lib.owner = s.owner;  // a visszahozás után a könyvtár mentése elmaradt (bezárt lap, hiba, másik DM Screen)
   S.library[i] = lib; shadow[id] = stableJson(linkFields(lib));
   for (const x of S.enc.list) if (x.c.libId === id) lapHarcosra(x, s);
+  // a páncéltól függő hatásnál (Mage Armor, Bladesong) az AC-hoz kell a szabálykönyv; ha betölt, a lapAcFrissit újraszámol
+  if (s.conditions.some(n => { const f = Sheet.effectOf(n); return f?.armorless || f?.acAbil; })) szabalykonyvKell(() => {});
 }
-// a lap a harcban lévő példányra: statblokk, HP, temp, koncentráció, állapotok
+// a (később) betöltött szabálykönyvvel változó AC a könyvtárba és a harcba is átmegy
+function lapAcFrissit() {
+  const rb = betoltottSzabalykonyv();
+  if (!rb) return;
+  const ujra = Object.keys(SHEETS).filter(id => { const c = S.library.find(x => x.id === id); return c && c.ac !== Sheet.effects(SHEETS[id], rb).ac; });
+  if (!ujra.length) return;
+  if (saveTimer) { clearTimeout(saveTimer); doSave(); }  // a függő helyi változás előbb kimegy
+  ujra.forEach(applySheet); save(); Ertesito.lapokValtoztak();
+}
+// a harci állás (HP, temp, koncentráció, állapotok) közös-e a lappal: játékosnál mindig; NPC-nél csak egyetlen példánynál,
+// több példánynál mindegyik a sajátját tartja (a statblokkjuk ilyenkor is a lapról frissül)
+const harcPar = id => S.library.find(c => c.id === id)?.kind === 'pc' || S.enc.list.filter(x => x.c.libId === id).length === 1;
+// a lap a harcban lévő példányra: statblokk, és ha közös az állás, HP, temp, koncentráció, állapotok
+// (cshadow = null: a példány most saját állást tart; ha egyedül marad, a harcbeli állása megy a lapra – harcosEgyeztet)
 function lapHarcosra(x, s) {
-  const c = sheetToCreature(s, x.c); delete c.hp.cur; x.c = c;
+  const max = x.c.hp.max, volt = x.hp, c = sheetToCreature(s, x.c); delete c.hp.cur; x.c = c;
+  if (!harcPar(c.libId)) { c.hp.max = max; cshadow[x.cid] = null; return; }
   x.hp = s.hp.cur; x.temp = s.hp.temp; x.conc = !!s.concentration; x.cond = condsFromSheet(s, x.cond); cshadow[x.cid] = hpShadow(x);
+  if (c.kind !== 'pc') { if (!x.hp) x.dead = true; else if (!volt) x.dead = false; }  // a kézzel jelölt 💀 megmarad
+}
+// a harcos lapja a dobásokhoz és a kijelzéshez, a harcbeli állapotaival; nincs (vagy törölt) lapja: null
+function harcLapja(x) {
+  const s = x && SHEETS[x.c.libId];
+  return s && !s.deleted ? {...s, conditions: x.cond.map(k => k.name).filter(n => n !== 'Exhaustion')} : null;
+}
+// a lap hatásai egy d20-dobásra (kind: Sheet.rollFx); null = nincs lap (vagy régi sheet.js)
+const lapDobasFx = (s, kind) => s && typeof Sheet.d20Hatassal === 'function' ? Sheet.rollFx(Sheet.effects(s, betoltottSzabalykonyv()), kind) : null;
+const harcFx = (x, kind) => lapDobasFx(harcLapja(x), kind);
+// a harcos sima képességpróbája: lapos karakternél Jack of All Trades / Remarkable Athlete is
+const harcProba = (x, a) => { const s = harcLapja(x); return s && typeof Sheet.abilityCheck === 'function' ? Sheet.abilityCheck(s, a) : mod(x.c.abilities[a]); };
+// a lap fegyvertámadásának sebzéséhez járó hatások (Rage, Hunter's Mark…), mint a telefonon; nev = a támadás neve; nem a lap támadása: null
+function harcSebzes(x, nev) {
+  const s = harcLapja(x), a = s?.attacks.find(y => y.name === nev);
+  return a && typeof Sheet.sebzesHatasok === 'function' ? {e: Sheet.effects(s, betoltottSzabalykonyv()), kind: Sheet.tavolsagiFegyver(a.name, a.note) ? 'wdmg' : 'wdmg:melee'} : null;
+}
+// a harci vezérlőben átírt AC / max HP a könyvtári lényre is: onnan a syncSheets viszi a lapra, ugyanúgy, mint a ✎ szerkesztőből
+function harcMezoLapra(x, mezo) {
+  const id = x.c.libId, c = S.library.find(l => l.id === id);
+  if (!c || !SHEETS[id] || !harcPar(id)) return;
+  if (mezo === 'ac') { c.ac = x.c.ac; return; }
+  c.hp.max = x.c.hp.max; x.hp = Math.min(x.hp, c.hp.max);
+  if (c.hp.cur != null) c.hp.cur = Math.min(c.hp.cur, c.hp.max);
 }
 const setPath = (o, path, v) => { const ks = path.split('.'); ks.slice(0, -1).reduce((a, k) => a[k] = a[k] || {}, o)[ks.at(-1)] = v; };
 // ---------- a DM oldali változások visszaírása a lapokra: a syncSheets lépései ----------
@@ -101,7 +142,7 @@ function toroltLapokKiir(ops) {
 }
 // gazda és törölt állapot: a könyvtári lényt igazítja, a lapra menő gazdát a patch-be írja
 // NPC-vé tett játékos: a lapja gazda nélküli, így a játékos nem látja és nem szerkeszti; a gazda e-mailje a könyvtárban marad,
-// Játékosra visszaállítva a lap visszakapja. A név, AC, HP, képességek, tárgyak szinkronja közben is megy (nincs mit szétválni), a harcbeli HP nem.
+// Játékosra visszaállítva a lap visszakapja. A név, AC, HP, képességek, tárgyak szinkronja közben is megy (nincs mit szétválni), a harci állása pedig egyetlen példánynál (harcPar).
 function gazdaEgyeztet(c, s, patch) {
   const jatekos = c.kind === 'pc';
   if (!jatekos && !c.owner && s.owner && !s.deleted) c.owner = s.owner;  // a régebben NPC-vé tett: az e-mail csak a lapon maradt meg
@@ -112,10 +153,13 @@ function gazdaEgyeztet(c, s, patch) {
 }
 // egy harcos egyeztetése a lappal (cshadow): ami a harcban változott (HP, temp, koncentráció, állapotok), a patch-be kerül
 function harcosEgyeztet(x, c, s, patch) {
+  // eddig saját állást tartott (több példány volt), most egyedül maradt: a maximum a lapé, a harcbeli állása lent a lapra megy
+  const egyedul = cshadow[x.cid] === null;
+  if (egyedul) { x.c.hp.max = c.hp.max; x.hp = Math.min(x.hp, c.hp.max); }
   // most került harcba: a lap értékeihez mérjük (a hozzáadáskor onnan kapta a HP-t)
   const prev = cshadow[x.cid] ?? JSON.stringify([s.hp.cur, s.hp.temp, !!s.concentration, syncedConds(s.conditions)]);
   const [ph, pt, pc, pk] = JSON.parse(prev);
-  if (ph !== x.hp || pt !== x.temp) { patch['hp.cur'] = Math.min(x.hp, s.hp.max); patch['hp.temp'] = x.temp; c.hp.cur = patch['hp.cur']; }
+  if (ph !== x.hp || pt !== x.temp) { patch['hp.cur'] = Math.min(x.hp, c.hp.max); patch['hp.temp'] = x.temp; c.hp.cur = patch['hp.cur']; }  // c.hp.max: az esetleg épp átírt maximum
   // a DM a harcban tett fel / vett le állapotot (vagy lejárt a körszáma): a lapra is, ott a hatása is érvényesül
   let conds = JSON.stringify(pk) !== JSON.stringify(syncedConds(x.cond)) ? syncedConds(x.cond) : s.conditions;
   // a DM a harcban kapcsolta a koncentrációt: ki → a lapon is vége (a koncentrációs hatás is lekerül); be → jelölés név nélkül
@@ -126,6 +170,7 @@ function harcosEgyeztet(x, c, s, patch) {
   if (JSON.stringify(conds) !== JSON.stringify(s.conditions)) patch.conditions = conds;
   if (!x.conc && s.concentration) x.cond = x.cond.filter(k => k.name === 'Exhaustion' || conds.some(n => n.toLowerCase() === k.name.toLowerCase()));
   cshadow[x.cid] = hpShadow(x);
+  return egyedul;
 }
 // a könyvtári mezők (LINK) közül a shadow óta változottak a patch-be, és a shadow frissül
 function konyvtarKulonbseg(c, patch) {
@@ -135,8 +180,10 @@ function konyvtarKulonbseg(c, patch) {
 }
 // a patch kiegészítése: AC-alapérték, és szabálymotoros lapnál a felülírások (ov) / a gyorsítótár
 function motorosKiegeszit(s, patch) {
-  // a könyvtárban a hatásokkal együtti AC látszik (pl. Shield of Faith +2): a lapra az alapérték megy
-  if ('ac' in patch) patch.ac = Math.max(0, patch.ac - Sheet.effects(s).acAdd);
+  // a könyvtárban a hatásokkal együtti AC és speed látszik (pl. Shield of Faith +2, Haste): a lapra az alapérték megy
+  const rb = betoltottSzabalykonyv();
+  if ('ac' in patch) patch.ac = Math.max(0, patch.ac - Sheet.effects(s, rb).acAdd);
+  if ('speed' in patch && typeof Sheet.speedAlap === 'function') patch.speed = Sheet.speedAlap(s, patch.speed, rb);
   // szabálymotoros lapnál az AC, max HP, speed, képesség átírása felülírásként (ov) is megy, különben a telefon következő
   // újraszámolása eltüntetné; képességnél a mentők / skillek gyorsítótára törlődik, amíg a telefon újra nem számol
   if (s.auto) {
@@ -165,17 +212,29 @@ function syncSheets(ops) {
   if (regiFajl()) { if (!syncSheets.warned) Ertesito.naplo('⚠ Az oldal egy része régi változatból töltődött be: frissítsd (Ctrl + F5), addig a karakterlapokra nem írok.'); syncSheets.warned = true; return; }
   const now = new Date().toISOString(), by = authInfo.email || 'DM';
   toroltLapokKiir(ops);
+  const ujra = [];  // amit a lapról újra kell venni (a mutatott AC / speed eltér a beírttól, pl. Mage Armor)
+  let atvett = false;
   for (const c of S.library) {
     const s = SHEETS[c.id]; if (!s) continue;
     const patch = {};
     gazdaEgyeztet(c, s, patch);
-    if (c.kind === 'pc') for (const x of S.enc.list) if (x.c.libId === c.id) harcosEgyeztet(x, c, s, patch);
+    for (const x of S.enc.list) if (x.c.libId === c.id) {
+      if (harcPar(c.id)) atvett = harcosEgyeztet(x, c, s, patch) || atvett;
+      else cshadow[x.cid] = null;
+    }
     konyvtarKulonbseg(c, patch);  // a harcosok után: a harcbeli HP már a könyvtári lényen is rajta van
     if (!Object.keys(patch).length) continue;
     motorosKiegeszit(s, patch);
+    if (s.hp.cur === 0 && patch['hp.cur'] > 0) patch.deathSaves = {ok: 0, fail: 0};  // felgyógyult: mint a Sheet.heal
     lapPatchIr(c.id, s, patch, now, by, ops);
+    if ('ac' in patch || 'speed' in patch || 'conditions' in patch) {  // a fel- / lekerült hatás is más AC-t, speedet mutat
+      const e = Sheet.effects(SHEETS[c.id], betoltottSzabalykonyv());
+      if (e.ac !== c.ac || e.speed !== c.speed) ujra.push(c.id);
+    }
   }
+  ujra.forEach(applySheet);
   teljesLapokKiir(now, by, ops);
+  if (ujra.length || atvett) Ertesito.lapokValtoztak();
 }
 // élő figyelés: a teljes sheets gyűjtemény minden változáskor
 function onSheets(docs) {

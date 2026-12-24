@@ -2,7 +2,7 @@
 // A kérés a lap rollReq mezőjébe megy (csak a DM írja); a válasz a lap rolls listájában jön vissza (req = a kérés azonosítója), a jatekosDobasok naplózza és ide adja; a ✕ a rollSkip-be.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('dobaskeres', N) és az index.html-ben a dobaskeres.js?v=N és a VART_MODULOK.
 'use strict';
-modul('dobaskeres', 1);
+modul('dobaskeres', 2);
 
 // a DM Screen memóriájában: a kérések (a DC csak itt van, a játékos nem látja); a legutóbbi a Csapat nézet állapotsora
 let keresek = [];  // [{id, kind, label, mode, dc, ids, at}], legújabb elöl
@@ -16,7 +16,9 @@ const mentoBonusz = (c, a) => c.saves?.[a] != null && c.saves[a] !== '' && Numbe
 // a DM-oldali bónusz (annak, akinek nincs telefonos lapja: a DM Screen dob helyette, mint eddig)
 function keresBonusz(c, kind) {
   if (kind === 'init') return initBonusOf(c);
-  const [t, a, sk] = kind.split(':');
+  const [t, a, sk] = kind.split(':'), s = SHEETS[c.id];
+  // lapos karakter sima próbája: Jack of All Trades / Remarkable Athlete is
+  if (t === 'check' && !sk && s && !s.deleted && typeof Sheet.abilityCheck === 'function') return Sheet.abilityCheck(s, a);
   return t === 'save' ? mentoBonusz(c, a) : sk ? partySkill(c, sk).b : mod(c.abilities[a]);
 }
 // dobáskérés: ids = könyvtári azonosítók; mode = '' | adv | dis; dc = szám vagy null.
@@ -30,7 +32,11 @@ function dobastKer(ids, kind, mode = '', dc = null) {
     const c = S.library.find(x => x.id === id);
     if (!c) continue;
     if (!kerheto(id) && kind === 'init') continue;  // Initiative: annak, akinek nincs lapja, a DM írja be, mint eddig
-    if (!kerheto(id)) { helyben.push(rollHit(sgn(keresBonusz(c, kind)), c.name, label + dcSzoveg(keres.dc), keres.mode)); continue; }
+    if (!kerheto(id)) {
+      // a lapja hatásai (pl. Poisoned, Bless); ha harcban van, a harcbeli állapotaival
+      const x = S.enc.list.find(y => y.c.libId === id), f = x ? harcFx(x, kind) : lapDobasFx(SHEETS[id]?.deleted ? null : SHEETS[id], kind);
+      helyben.push(rollHit(sgn(keresBonusz(c, kind)), c.name, label + dcSzoveg(keres.dc), keres.mode, f)); continue;
+    }
     const rollReq = Sheet.normRollReq({id: keres.id, kind, label, mode: keres.mode, by, at});
     keres.ids.push(id);
     SHEETS[id] = Sheet.norm({...SHEETS[id], rollReq});
