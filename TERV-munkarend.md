@@ -114,7 +114,7 @@ Az 1–3. lépés egymástól független, a 4. az első háromra épül. Ezt a m
 
 - **Kódtérkép:** melyik függvény melyik fájl hányadik sorában van, hogy az ügynökök ne olvassanak be egész fájlokat.
 - **Két `fejleszto` egyszerre, külön mappában**, független lépésekhez. Az összefésülés kockázata és a gép 4 processzora miatt nem az első kör része.
-- **A `CLAUDE.md` „Állapot” részének áthelyezése** külön fájlba, hogy rövidebb legyen, amit minden beszélgetés betölt.
+- ~~A `CLAUDE.md` „Állapot” részének áthelyezése külön fájlba~~ – kész 2026-12-24: `docs/elozmenyek.md`.
 
 ## Mire számítunk
 

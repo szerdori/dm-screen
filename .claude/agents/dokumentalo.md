@@ -10,7 +10,8 @@ Te a DM Screen dokumentálója vagy. **Csak `*.md` fájlt szerkesztesz** (kód, 
 ## A tudás helye (a `CLAUDE.md` „Hol mi van" táblázata)
 | Mi | Hova |
 |---|---|
-| új szabály, konvenció, fájl a fájltérképbe, állapot („élesben", „a felhasználó teendője") | `CLAUDE.md` |
+| új szabály, konvenció, fájl a fájltérképbe, nyitott ügy és függő felhasználói teendő | `CLAUDE.md` |
+| elkészült fejlesztés („élesben”), a felhasználó hozzá tartozó döntései | `docs/elozmenyek.md` vége; a `CLAUDE.md` nyitott ügyei közül vedd ki |
 | adatformátum, gyűjtemény, mező, jogosultság | `SZERZODES.md` |
 | a funkció elfogadott viselkedése | `docs/mukodes.md` |
 | hosszú távú technikai döntés (háttér, döntés, következmény) | `docs/dontesek/NNNN-*.md`, következő szám, a meglévők mintájára; régit nem törölsz |
