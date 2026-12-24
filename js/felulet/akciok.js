@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 17);
+modul('akciok', 18);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -71,7 +71,7 @@ const AKCIOK = {
   // ✨ Cast a statblokk varázslatsorából (TERV-npc-kovetes.md, 4. lépés): slotos varázslatnál előbb a választó, X/day-nél és koncentrációs at willnél rögtön
   npcCastNyit: el => { const x = harcos(el), id = x ? x.cid + '|' + el.dataset.n : ''; npcCastNyitva = npcCastNyitva === id ? '' : id; render(); },
   npcCast: el => {
-    const x = harcos(el), nev = el.dataset.n, rb = betoltottSzabalykonyv(), r = rb ? Sheet.byRef(rb.spells || [], '', nev) : null;
+    const x = harcos(el), nev = el.dataset.n, r = npcSzabalyVarazslat(nev);
     if (!x) return;
     npcCastNyitva = '';
     if (!npcCast(x, {kulcs: el.dataset.k || '', nev: r?.n || nev, szint: +el.dataset.l || 0, konc: !!r?.k || el.dataset.konc === '1'})) alert('Nincs szabad keret ehhez a varázslathoz.');

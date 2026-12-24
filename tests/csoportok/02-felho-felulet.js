@@ -1187,7 +1187,7 @@ describe('✨ Varázslatsorok a statblokkban (TERV-npc-kovetes.md, 4. lépés)',
   test('szabálykönyv nélkül is: a sorok és a Cast a keretből; a (N/Day) és a Recharge pöttye / ✓-ja csak az ⚡ Erőforrásokban (egy helyen, mint a lapon)', () => {
     const [x] = add(mk('Sámán', {traits: [{name: 'Spellcasting', text: '1st level (1 slot): sleep'}], actions: [{name: 'Howl (2/Day)', text: 'Loud.'}, {name: 'Fire Breath (Recharge 5–6)', text: 'DC 12, 3d6 fire damage.'}]}));
     nyit(x);
-    has(sor('sleep').querySelector('.tx').textContent, 'Nincs leírás a szabálykönyvben');
+    has(sor('sleep').querySelector('.tx').textContent, 'A leíráshoz be kell lépni', 'felhő nélkül');
     click(sor('sleep').querySelector('[data-act="npcCastNyit"]')); click($('#detail .castpick [data-l="1"]')); eq(x.used, {'slot:1': 1});
     const howl = sor('Howl (2/Day)');
     eq([howl.querySelectorAll('.pip').length, howl.querySelector('summary b').textContent, howl.querySelector('summary small').textContent], [0, 'Howl', '2/Day'], 'a sorban nincs pötty');
@@ -1310,5 +1310,62 @@ describe('Varázslat a szekcióban: koncentráció a szövegből, XSS (2026-11-2
     eq([x.used, x.conc], [{'slot:2': 1}, true]);
     click(W.document.querySelectorAll('#detail .csiklista')[0].children[1].querySelector('[data-act="npcCastNyit"]'));
     assertNoXss();
+  });
+});
+describe('NPC varázslatainak leírása: a szabálykönyv magától betöltődik (2026-12-24)', () => {
+  const KONYV = {spells: [{n: 'Mage Hand', s: 'PHB', l: 0, sc: 'conjuration', tx: 'A spectral, floating hand appears.'}, {n: "Tasha's Hideous Laughter", s: 'PHB', l: 1, k: true, tx: 'Wisdom saving throw or fall prone.'}, {n: 'Web', s: 'PHB', l: 2, k: true, tx: 'Sticky webbing.'}]};
+  const npc = (extra = {}) => mk('Mágus', {kind: 'npc', cr: '3', traits: [{name: 'Spellcasting', text: 'DC 13.\nCantrips (at will): mage hand\n1st level (2 slots): Tasha’s hideous laughter, házi varázslat'}], ...extra});
+  const nyit = x => { W.render(); click(`#tiles [data-cid="${x.cid}"] .t-name`); };
+  const leiras = n => $(`#detail .csik[data-label="${n}"] .tx`)?.textContent || '';
+  const alap = () => A('rulebook = null; szabalyToltes = null; szabalyHibaAt = 0');
+  // ál-felhő: a betöltés a fogd() ígéretére vár; hivas: hányszor kérték
+  const felho = async (betolt, fn) => {
+    const f = makeFakeDb(), eredeti = W.Sheet.loadRulebook; let hivas = 0;
+    W.__fdb = f.db; alap(); W.Sheet.loadRulebook = () => { hivas++; return betolt(); };
+    A('Tar.kapcsol(window.__fdb)');
+    try { await fn(() => hivas); } finally { await until(() => !A('szabalyToltes')); W.Sheet.loadRulebook = eredeti; A('Tar.kapcsol(null)'); delete W.__fdb; alap(); }
+  };
+  test('az NPC megnyitása egyszer tölti be; addig „Leírás betöltése…”, utána a leírás; a közben beírt HP megmarad', async () => {
+    let kesz; const igeret = new Promise(r => { kesz = r; });
+    await felho(() => igeret, async hivas => {
+      const [x] = add(npc()); nyit(x);
+      has(leiras('mage hand'), 'Leírás betöltése…'); W.render(); W.render(); eq(hivas(), 1, 'többszöri rajzolás: egy betöltés');
+      const hp = $('#detail [data-f="hp"]'); hp.value = '7';
+      kesz({version: 'v1', counts: {}, rb: KONYV});
+      await until(() => leiras('Mage Hand').includes('spectral, floating hand'));
+      ok($('#detail [data-f="hp"]') === hp && hp.value === '7', 'a mező nem rajzolódott újra');
+      has(leiras("Tasha's Hideous Laughter"), 'Wisdom saving throw', 'tipográfiai aposztróffal is');
+      has($(`#detail .csik[data-label="Tasha's Hideous Laughter"] summary`).textContent, 'WIS 13');
+      has(leiras('házi varázslat'), 'Nincs leírás a szabálykönyvben');
+      W.render(); eq(hivas(), 1);
+    });
+  });
+  test('sikertelen betöltés: érthető üzenet, nem próbálja minden rajzolásnál; fél perc múlva újra', async () => {
+    let jo = false;
+    await felho(async () => { if (!jo) throw new Error('nincs net'); return {version: 'v1', counts: {}, rb: KONYV}; }, async hivas => {
+      const [x] = add(npc()); nyit(x);
+      await until(() => leiras('mage hand').includes('nem sikerült betölteni'));
+      W.render(); W.render(); eq(hivas(), 1);
+      jo = true; A('szabalyHibaAt -= 31000'); W.render();
+      await until(() => leiras('Mage Hand').includes('spectral')); eq(hivas(), 2);
+    });
+  });
+  test('betöltés közben frissített szabálykönyvet a régi betöltés nem írja felül', async () => {
+    let kesz; const igeret = new Promise(r => { kesz = r; });
+    await felho(() => igeret, async () => {
+      const [x] = add(npc()); nyit(x);
+      A(`rulebook = ${JSON.stringify({version: 'v2', counts: {}, rb: {spells: [{n: 'Mage Hand', l: 0, tx: 'Frissített szöveg.'}]}})}`);
+      kesz({version: 'v1', counts: {}, rb: KONYV});
+      await until(() => leiras('Mage Hand').includes('Frissített')); eq(A('rulebook.version'), 'v2');
+    });
+  });
+  test('varázslat nélküli lénynél nem tölt; közben másik lényre váltva a látható lény frissül', async () => {
+    let kesz; const igeret = new Promise(r => { kesz = r; });
+    await felho(() => igeret, async hivas => {
+      const [g, a, b] = [add(mk('Goblin', {actions: [{name: 'Scimitar', text: '+4 to hit. Hit: 1d6 slashing damage.'}]}))[0], add(npc())[0], add(npc({name: 'Másik', traits: [{name: 'Spellcasting', text: '2nd level (1 slot): web'}]}))[0]];
+      nyit(g); eq(hivas(), 0);
+      nyit(a); nyit(b); kesz({version: 'v1', counts: {}, rb: KONYV});
+      await until(() => leiras('Web').includes('Sticky')); eq($('#detail .sb h2').textContent, 'Másik'); eq(hivas(), 1);
+    });
   });
 });

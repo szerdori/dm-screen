@@ -4,7 +4,7 @@
 // A kulcsok (a harcos used mezőjének kulcsai; a 2. lépésben a SZERZODES.md-be; minden kulcs kisbetűs): slot:N (N. szintű slot), slot:p (warlock-szerű közös slot), nap:<név> (X/day varázslat vagy képesség),
 // rech:<név> (Recharge), kov:<név> (a Követendő sora); a legendás akció a harcos leg mezője, itt csak kiírásra (kulcs: la).
 'use strict';
-modul('npc-eroforras', 3);
+modul('npc-eroforras', 4);
 
 const NPC_ABIL = {strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha'};
 // a varázslatnevek egy sorban: vesszővel, de a zárójelen belüli vessző nem választ el; a „*” (MM: előre megvan) és a zárójeles megjegyzés nem része a névnek
@@ -250,6 +250,11 @@ function npcKezdoUsed(c) {
   npcEroforrasok(c, vk);
   for (const v of vk) if (v.kezdo) for (const s of v.sorok) if (s.fajta === 'slot' && v.kezdo[s.szint] > 0) u[s.kulcs] = Math.min(s.max, v.kezdo[s.szint]);
   return Object.keys(u).length ? u : null;
+}
+// a varázslat a betöltött szabálykönyvből a neve szerint (a tipográfiai aposztróf is jó: „Tasha’s Hideous Laughter”); nincs: null
+function npcSzabalyVarazslat(nev) {
+  const rb = betoltottSzabalykonyv();
+  return rb && Sheet.byRef(rb.spells || [], '', String(nev || '').replace(/[’‘ʼ`]/g, "'").trim()) || null;
 }
 // a szekció eleme varázslat-e a neve szerint: „Web (2. szint)”, „Shield (lvl 1)”, „Fire Bolt (cantrip)” → {nev, szint: 2 | 0}; nem: null
 function npcElemVarazslat(e) {

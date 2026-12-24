@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 9);
+modul('harcter', 10);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -210,7 +210,7 @@ function elemCsik(c, x, e, k, i) {
   // varázslat a szekcióban (a neve szerint: „Web (2. szint)”, „Fire Bolt (cantrip)”; 2026-11-28): „lvl N” a név után, és ✨ Cast a lény slotjaiból, mint a Varázslatok alatt
   const sp = x && c.kind !== 'pc' ? npcElemVarazslat(e) : null;
   if (sp) {
-    const rb = betoltottSzabalykonyv(), r = rb ? Sheet.byRef(rb.spells || [], '', sp.nev) : null, id = x.cid + '|' + sp.nev, nyitva = npcCastNyitva === id;
+    const r = npcSzabalyVarazslat(sp.nev), id = x.cid + '|' + sp.nev, nyitva = npcCastNyitva === id;
     const up = /at higher levels|higher[- ]level/i.test(r?.tx || ''), valaszt = nyitva ? npcCastValasztas(x, Math.max(1, sp.szint)) : [];
     const cast = sp.szint ? `<button class="small cast ${nyitva ? 'on' : ''}" data-act="npcCastNyit" data-n="${esc(sp.nev)}">✨ Cast</button>` : '';
     const pick = nyitva ? `<div class="row castpick">${valaszt.map(o => `<button class="small" data-act="npcCast" data-k="${esc(o.kulcs)}" data-n="${esc(sp.nev)}" data-konc="${r?.k || /\bconcentration\b/i.test(tx) ? 1 : ''}" data-l="${esc(o.szint)}">${esc(o.szint)}. szint (${esc(o.szabad)} szabad)${o.szint > sp.szint ? (up ? ' ⬆ erősebb' : ' ⬆') : ''}</button>`).join('')
@@ -222,9 +222,12 @@ function elemCsik(c, x, e, k, i) {
   return csik(x, k + ':' + i, {label: e.name, kind: tamadasFajta(e.name, tx), nev: esc(nev),
     kicsi: esc([...zarojel, tipusok.join(', ')].filter(Boolean).join(' · ')), gombok, tx: linkify(tx)});
 }
+// a leírás helyén, ha nincs meg: betölt / nem elérhető / tényleg nincs a szabálykönyvben
+const NINCS_LEIRAS = {kesz: 'Nincs leírás a szabálykönyvben (a PHB, XGE és TCE varázslatai vannak benne).', tolt: 'Leírás betöltése…',
+  nincsFelho: 'A leíráshoz be kell lépni (a szabálykönyv a felhőben van).', hiba: 'A szabálykönyvet nem sikerült betölteni. Ellenőrizd az internetet, és fél perc múlva nyisd meg újra a lényt (Menü → Szabálykönyv: fel van-e töltve).'};
 // egy varázslat csíkja: név (×N), információ, spell attack, kocka, 🌀, ✨ Cast; a törzsben a szabálykönyv leírása
 function npcSpellSor(x, v, s, nev, allas) {
-  const rb = betoltottSzabalykonyv(), r = rb ? Sheet.byRef(rb.spells || [], '', nev) : null, tx = r?.tx || '';
+  const r = npcSzabalyVarazslat(nev), tx = r?.tx || '';
   const mento = tx && v.dc ? Sheet.spellSave(tx) : '', gyogy = Sheet.spellGyogyit(tx), atk = v.atk != null && (r?.atk || /\bspell attack\b/i.test(tx));
   let kocka = (atkInfo(tx).dice.find(d => !d.nem) || {}).expr || '';
   const szint = r?.l ?? s.szint ?? 0;
@@ -243,7 +246,7 @@ function npcSpellSor(x, v, s, nev, allas) {
     || '<span class="hint">Nincs szabad slot ehhez a szinthez.</span>'}<button class="small" data-act="npcCastNyit" data-n="${esc(nev)}">Mégse</button></div>` : '';
   const gombok = (atk ? csikHit(sgn(v.atk)) : '') + (kocka ? csikDmg(kocka, gyogy ? '-' : Sheet.dmgType(tx)) : '') + (r?.k ? '<span class="hint" title="koncentráció">🌀</span>' : '') + cast;
   return csik(x, 'sp:' + v.forras + ':' + nev, {label: nevKi, kind: tamadasFajta(nev, tx), nev: esc(nevKi) + (szint || r || s.fajta === 'cantrip' ? ` <span class="lvl">${szint ? 'lvl ' + esc(szint) : 'cantrip'}</span>` : '') + (darab > 1 ?` <span class="hint">(×${esc(darab)})</span>` : ''), kicsi: esc(info), gombok,
-    tx: r ? esc(r.tx).replace(/\n/g, '<br>') : '<span class="hint">Nincs leírás a szabálykönyvben.</span>'}) + pick;
+    tx: r ? esc(r.tx).replace(/\n/g, '<br>') : `<span class="hint">${esc(NINCS_LEIRAS[szabalyAllapot()])}</span>`}) + pick;
 }
 function npcVarazslasHtml(c, x, e, k, i) {
   // a logika adja a végleges kulcsokat (azonos szintű slot két varázslásban: slot:1 és slot:1#2) és a fel nem ismert sorokat (fej)
@@ -350,6 +353,12 @@ function renderDetail() {
     </div>
     ${statblock(c, x)}
   </div>`;
+  if ($('#detail .sb .lvl, #detail .sb .npcvar')) szabalykonyvKell(statblokkFrissit);  // van varázslata: kell a szabálykönyv
+}
+// csak a statblokk rajzolódik újra (a szabálykönyv betöltése után): a fölötte lévő mezőkbe közben beírt érték megmarad
+function statblokkFrissit() {
+  const x = byId(selected) || byId(S.enc.active), sb = $('#detail .sb');
+  if (x && sb && sb.closest('[data-cid]')?.dataset.cid === x.cid) sb.outerHTML = statblock(x.c, x);
 }
 // lap módban NPC-nél a hat képesség és a mentők a lapból (TERV-npc-kovetes.md, 5. lépés: a játékostól a DM megkérdezi, az NPC-nél kell); kattintásra próba / mentő
 function lapStatSor(s) {
