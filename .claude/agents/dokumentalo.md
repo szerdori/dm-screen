@@ -1,6 +1,6 @@
 ---
 name: dokumentalo
-description: Dokumentáló a DM Screenhez. Egy lépés végén, az ellenőrzés után hívd meg a változás leírásával és a felhasználó döntéseivel: a tudást a „Hol mi van" táblázat szerinti helyére írja (CLAUDE.md, docs/mukodes.md, SZERZODES.md, docs/dontesek/, TERV-*.md), és megírja a felhasználó teendőit kattintásonként. Csak *.md fájlokhoz nyúl.
+description: Dokumentáló a DM Screenhez. Nagy feladat lezáró lépésében, az ellenőrzés után hívd meg (kicsi és közepes feladatnál a fő session dokumentál) a változás leírásával és a felhasználó döntéseivel: a tudást a „Hol mi van" táblázat szerinti helyére írja (CLAUDE.md, docs/mukodes.md, SZERZODES.md, docs/dontesek/, TERV-*.md), és megírja a felhasználó teendőit kattintásonként. Csak *.md fájlokhoz nyúl.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 ---

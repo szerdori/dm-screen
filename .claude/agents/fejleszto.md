@@ -20,15 +20,15 @@ Te a DM Screen (vanilla JS webapp D&D 5e mesélőnek, nincs build) fejlesztője 
 3. **Rétegek:** logika (`js/logika/`): DOM nélkül, a felületet nem hívja, csak az `Ertesito`-n át szól. Felület (`js/felulet/`): `Tar` nélkül. Új gomb = `data-act="nev"` + `AKCIOK.nev` (`js/felulet/akciok.js`) vagy `LAP_AKCIOK.nev` (`js/lap/lap-akciok.js`); a kezelő rajzol. A fájlok legfelső szintjén csak deklaráció van, az eseményfigyelő egy `…Esemenyek()` függvényben.
 4. **Verzióőr:** ha egy közös fájl (`kozos.js`, `sheet.js`, `sheet-adat.js`, `szerzodes.js`, `js/**`) olyan nevet kap vagy úgy változik, amire más fájl támaszkodik: `.\verzio.ps1 név [név2 …]`. Kimenetét ne irányítsd át `*>&1`-gyel.
 5. **Biztonság:** minden kívülről jövő mező (import, felhő, játékos, fájl) menjen át a tisztítón, és minden HTML-be írt érték `esc()`-pel. Új mezőre `assertNoXss` teszt.
-6. **Teszt az új viselkedésre** a `tests\csoportok\` megfelelő fájljába. Fix várakozás (`wait(500)`) helyett `await mentve()` vagy `await until(() => feltétel)`. Új `const`-os app-segédet add a `tests/keret.js` `APP_NEVEK` listájához. Az új tesztet **ellenőrizd ideiglenes visszarontással**: vond vissza a változást (csak a saját szerkesztésedet, kézzel), nézd meg, hogy a teszt elbukik, aztán állítsd vissza. A végén a fájl legyen a helyes állapotban.
-7. **Futtatás fejlesztés közben szűrten:** `powershell -NoProfile -File .\teszt.ps1 -Csoport "részlet" | Select-String -NotMatch '^OK '` (vagy `-Szuro`; ha a végrehajtási házirend megállítja, a gyerekfolyamat kapja meg a `-ExecutionPolicy Bypass` kapcsolót). Ez **részleges** futás. A teljes futást a `tesztelo` ügynök végzi a lépés végén, azt te ne indítsd, hacsak a hívó nem kéri.
+6. **Teszt az új viselkedésre** a `tests\csoportok\` megfelelő fájljába. Fix várakozás (`wait(500)`) helyett `await mentve()` vagy `await until(() => feltétel)`. Új `const`-os app-segédet add a `tests/keret.js` `APP_NEVEK` listájához. Az új tesztet **ellenőrizd visszarontással, a szkripttel**: `powershell -NoProfile -ExecutionPolicy Bypass -File ./visszarontas.ps1 -Csoport "részlet"` (az új tesztek a régi kóddal), vagy célzott elrontásokhoz `-Lista probak.json` (a formátum a szkript elején; a JSON a scratchpadbe vagy a `%TEMP%`-be kerüljön, több próba egy listában). Ideiglenes másolaton dolgozik: a munkafában kézzel ne ronts el semmit. Ami „NEM KAPTA EL”, azt a tesztet javítsd.
+7. **Futtatás fejlesztés közben szűrten:** `powershell -NoProfile -File .\teszt.ps1 -Csoport "részlet" | Select-String -NotMatch '^OK '` (vagy `-Szuro`; ha a végrehajtási házirend megállítja, a gyerekfolyamat kapja meg a `-ExecutionPolicy Bypass` kapcsolót). Ez **részleges** futás. A teljes futást a hívó végzi a lépés végén (`lepeszaras.ps1`), azt te ne indítsd, hacsak a hívó nem kéri.
 8. **Szöveg:** a felületi szöveg magyar (D&D szakkifejezés maradhat angolul); a prepared spell **bekészített**, nem „felkészített".
 9. **Fájlkódolás:** ékezetes `.ps1` csak UTF-8 BOM-mal, vagy maradj ASCII-nál. Új `.ps1`-et csak a terv kifejezett kérésére készíts.
 10. Az új kódot a meglévő stílusban írd, ne bontsd át a környező kódot, és ne húzz be többsoros sablonszöveget tartalmazó kódot áthelyezéskor.
 
 ## Amit visszaadsz (magyarul, tömören)
 - **Mit változtattál:** fájlonként egy sor.
-- **Új tesztek:** hol vannak, mit kapnak el, és hogy a visszarontásos próba elbukott-e.
+- **Új tesztek:** hol vannak, mit kapnak el, és a `visszarontas.ps1` összegző sora.
 - **Mit futtattál, és mi lett az eredménye** (szűrt futás, `verzio.ps1`). Ha valamit nem futtattál vagy nem tudtál ellenőrizni, mondd ki.
 - **Ami eltért a tervtől, vagy amit a terv nem tisztázott**, és amit másik fájlban kellene még megtenni.
 - **A felhasználó teendője**, ha van (kattintásonként), vagy „nincs".
