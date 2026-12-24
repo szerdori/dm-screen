@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-indulas, a karakter.html része): a Firebase-modul kapuja (KApp), a figyelők felkapcsolása és az első rajzolás (az utolsó betöltött fájl)
 // Csak ez a fájl futtat kódot betöltéskor (a többi js/lap/ fájl csak deklarál). Ha változik, amire más fájl támaszkodik: modul('lap-indulas', N) és a karakter.html-ben a lap-indulas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-indulas', 3);
+modul('lap-indulas', 4);
 
 // a Firebase-modul (lent) hívja; a tesztek közvetlenül is
 window.KApp = {
@@ -42,6 +42,7 @@ function lapIndulas() {
   if (beagyazva) document.documentElement.dataset.beagyazva = '1';
   utvonalEsemenyek();
   gesztusEsemenyek();
+  dobasEsemenyek();
   akciokEsemenyek();
   route();
 }

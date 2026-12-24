@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-akciok, a karakter.html része): a gombok nyilvántartása (LAP_AKCIOK: data-act → kezelő), módosítás, gépelés, billentyűk
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-akciok', N) és a karakter.html-ben a lap-akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-akciok', 10);
+modul('lap-akciok', 11);
 
 // ---------- nyilvántartás: data-act="nev" → LAP_AKCIOK.nev(el, s, i, act) ----------
 // Új gomb = új bejegyzés (s = a nyitott lap, i = a gomb data-i értéke). A kezelő maga ír és rajzol, ha kell.
@@ -67,6 +67,12 @@ const LAP_AKCIOK = {
   signIn() { window.KAuth?.signIn(); },
   signOut() { $('#infoPop').hidden = true; window.KAuth?.signOut(); },
   reload() { location.reload(); },
+  // szabad dobás (a dobósáv 🎲 panelje, lap-dobas.js)
+  kockaNyit() { kockaPanel(); },
+  kockaAd(el) { kockaAd(+el.dataset.d); },
+  kockaMod(el) { kockaMod(+el.dataset.m); },
+  kockaTorol() { kockaTorol(); },
+  kockaDob() { szabadDobas(); },
   d20(el) { rollD20(+el.dataset.bonus || 0, el.dataset.label, el.dataset.kind || ''); },
   dmg(el) { rollDamage(el.dataset.expr, el.dataset.label, el.dataset.kind || '', {dt: el.dataset.dt || '', dk: el.dataset.dk || ''}); },
   hpDmg: hpGomb, hpHeal: hpGomb, hpTemp: hpGomb,

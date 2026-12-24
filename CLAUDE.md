@@ -86,7 +86,7 @@ Ha adatformátum, gyűjtemény, mező vagy jogosultság változik:
 Minden eddigi fejlesztés a `main`-en és élesben van. A kész munkák leírása és a felhasználó döntései: `docs/elozmenyek.md` – ha egy meglévő funkcióhoz nyúlsz, előbb keress rá ott a nevére. **Ide csak nyitott ügy és minden munkára érvényes döntés kerül;** ami elkészült, azt a `docs/elozmenyek.md` végére írd, és innen vedd ki.
 
 ## Nyitott / félretett ügyek
-- **Következő:** a `TERV-munkarend.md` 5. lépése, a 🎲 kockadobó a telefonos lapon (kicsi sáv, méréssel; előbb rövid terv és jóváhagyás). Utána a felhasználó dönt (a „Ráér később” listából vagy új kérés).
+- **Következő:** a felhasználó dönt (a „Ráér később” listából vagy új kérés). A `TERV-munkarend.md` mind az 5 lépése kész; a későbbi ötletei (kódtérkép, két fejlesztő) csak ha a mérések indokolják.
 - **Figyelendő menet közben (a felhasználó kérése, 2026-11-14):** a hosszú rajzolók bontása és a refaktor 6. lépése után nyitva maradt apróságok (`TERV-refaktor.md`) – ha egy feladat amúgy is azokhoz a fájlokhoz nyúl, szólj a felhasználónak, hogy most meg lehetne csinálni.
 - **Ráér később (a felhasználó döntése, 2026-11-08, megerősítve 2026-11-14):** flavour text bővítése (HP-hoz mért súlyosság, halálos csapás, mellétalálás); homebrew-szerkesztő; wishlist: egy érték kinagyítása hosszú nyomásra (`TERV-olvashato-mod.md`).
 - **Csak ha kell:** magasabb oldalpanel (`TERV-oldalpanel-bekeszites.md` A pontja, ⤢ Nagy lap); párhuzamos tesztfutás (`TERV-teszt-gyorsitas.md` 5. lépés); az NPC válasz „később” pontjai (`TERV-npc-valasz.md` 4.: 🔎 Mélyebb keresés, import a DM Screenből, napló-export).

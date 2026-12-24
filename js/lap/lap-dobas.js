@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-dobas, a karakter.html része): kockadobás, a DM dobáskérése, dobógombok
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-dobas', N) és a karakter.html-ben a lap-dobas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-dobas', 1);
+modul('lap-dobas', 2);
 
 // ---------- kocka (az rnd a kozos.js-ben: kriptográfiai véletlen) ----------
 function rollExpr(expr, crit = false) {
@@ -113,6 +113,45 @@ function tamadasFx(s, a) {
   const sp = s.spells.find(x => x.name.toLowerCase() === a.name.toLowerCase()), r = sp && rbSpell(sp);
   const dk = sp ? varazsFajta(r?.tx) : H.fegyverFajta(a.name, a.note);  // ugyanaz a döntés, mint a DM Screenen (sheet.js)
   return {dt: H.dmgType(a.dmg + ' ' + a.note) || H.dmgType(r?.tx), dk};
+}
+// ---------- szabad dobás: a dobósáv 🎲 panelje, bármilyen kocka (docs/mukodes.md „🎲 Szabad dobás”) ----------
+// Az összeállítás dobás után megmarad (egy koppintással ismételhető); nem mentődik. A lap hatásai (Bless, Poisoned…) és a krit nem módosítják.
+const KOCKAK = [4, 6, 8, 10, 12, 20, 100], KOCKA_MAX = 30, KOCKA_MOD_MAX = 99;
+let szabad = {db: {}, mod: 0};  // db: {oldalszám: darab}
+const szabadDb = () => KOCKAK.reduce((n, d) => n + (szabad.db[d] || 0), 0);
+const szabadKif = () => KOCKAK.filter(d => szabad.db[d]).map(d => szabad.db[d] + 'd' + d).join('+') + (szabad.mod ? sgn(szabad.mod) : '');
+function kockaRajz() {
+  const n = szabadDb();
+  for (const b of document.querySelectorAll('#kockak [data-d]')) {
+    const db = szabad.db[b.dataset.d] || 0;
+    b.textContent = (db || '') + 'd' + b.dataset.d; b.classList.toggle('on', db > 0); b.disabled = n >= KOCKA_MAX;
+  }
+  $('#kockaMod').textContent = sgn(szabad.mod);
+  const dob = $('#kockaDob');
+  dob.disabled = !n; dob.textContent = n ? 'Dobás: ' + szabadKif() : 'Válassz kockát';
+}
+function kockaPanel(nyit = $('#kockak').hidden) {
+  $('#kockak').hidden = !nyit;
+  document.body.classList.toggle('kockas', nyit);  // a lap alján több hely kell, hogy a magasabb sáv ne takarja el
+  const g = $('#kockaGomb'); g.classList.toggle('on', nyit); g.setAttribute('aria-expanded', String(nyit));
+  kockaRajz();
+}
+function kockaAd(d) { if (KOCKAK.includes(d) && szabadDb() < KOCKA_MAX) szabad.db[d] = (szabad.db[d] || 0) + 1; kockaRajz(); }
+function kockaMod(m) { szabad.mod = Math.max(-KOCKA_MOD_MAX, Math.min(KOCKA_MOD_MAX, szabad.mod + m)); kockaRajz(); }
+function kockaTorol() { szabad = {db: {}, mod: 0}; kockaRajz(); }
+// az előny / hátrány csak akkor számít (és fogy el), ha pontosan egy d20 van; másnál a következő d20-ig megmarad
+function szabadDobas() {
+  if (!szabadDb()) return;
+  const kif = szabadKif(), label = 'Szabad dobás';
+  if (szabadDb() !== 1 || !szabad.db[20]) { const r = rollExpr(kif); showRoll({label, total: r.total, detail: `${kif}: ${r.detail}`}); return; }
+  const mode = rollMode === 'adv' || rollMode === 'dis' ? rollMode : '', a = rnd(20), b = mode ? rnd(20) : a;
+  if (mode) setMode('');
+  const nat = mode === 'dis' ? Math.min(a, b) : Math.max(a, b);
+  showRoll({label, total: nat + szabad.mod, nat, detail: `${kif}: ` + (mode ? `[${a}, ${b}] ${mode === 'adv' ? 'előny' : 'hátrány'}` : `[${a}]`) + (szabad.mod ? ' ' + sgn(szabad.mod) : '')});
+}
+// figyelő (a lap-indulas.js kapcsolja fel): a nyitott panelnél a lap alján pont annyi hely marad, amilyen magas a sáv (a hosszú összeállítás több sor)
+function dobasEsemenyek() {
+  new ResizeObserver(() => document.body.style.setProperty('--sav', $('#rollbar').offsetHeight + 'px')).observe($('#rollbar'));
 }
 // sebzés-szövegből a kocka (pl. „1d8+3 slashing” → 1d8+3)
 const diceOf = t => (String(t).replace(/−/g, '-').match(/\d*d\d+(?:\s*[+-]\s*\d+(?!\s*d))*/i) || [''])[0].replace(/\s/g, '');

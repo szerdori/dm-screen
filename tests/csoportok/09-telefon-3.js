@@ -826,3 +826,83 @@ describe('Telefonos lap: csak valós támadás (2026-12-03)', () => {
     eq(W.sheetToCreature(W.Sheet.norm({...sheetDoc(), owner: ''}), {kind: 'npc'}).actions.map(a => a.name), ['Shortsword', 'Shortbow'], 'NPC lapja: mind');
   });
 });
+
+// ---------- szabad dobás: a dobósáv 🎲 panelje ----------
+describe('Szabad dobás (telefonos lap, 🎲 panel)', () => {
+  const kocka = d => kclick(`#kockak [data-d="${d}"]`), dobas = () => kclick('#kockaDob');
+  const eredmeny = () => [kq('#lastRoll b').textContent, kq('#lastRoll span').textContent];
+  const sorozat = (...n) => { K.rnd = () => { if (!n.length) throw new Error('több kockát dobott a vártnál'); return n.shift(); }; };
+  const nyit = (extra, email) => { openSheet(extra, email); K.eval('kockaTorol(); setMode(""); kockaPanel(false)'); kclick('#kockaGomb'); };
+  const vege = () => K.eval('kockaTorol(); setMode(""); kockaPanel(false)');
+  const stest = (nev, fn) => ktest(nev, async () => { try { await fn(); } finally { vege(); } });
+  stest('a 🎲 gomb nyitja és zárja a panelt; üresen nem lehet dobni', () => {
+    nyit();
+    ok(!kq('#kockak').hidden); eq(kq('#kockaGomb').getAttribute('aria-expanded'), 'true');
+    eq(kqa('#kockak [data-d]').map(b => b.textContent), ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100']);
+    ok(kq('#kockaDob').disabled);
+    K.eval('szabadDobas()'); eq(klog.length, 0, 'kocka nélkül nincs dobás');
+    kclick('#kockaGomb');
+    ok(kq('#kockak').hidden); eq(kq('#kockaGomb').getAttribute('aria-expanded'), 'false'); ok(!K.document.body.classList.contains('kockas'));
+  });
+  stest('vegyes kockák és módosító: eredmény kockánként, a DM naplójába is; az összeállítás megmarad, a Törlés üríti', () => {
+    nyit();
+    kocka(8); kocka(6); kocka(6); for (let i = 0; i < 3; i++) kclick('#kockak [data-m="1"]');
+    eq(kq('#kockaDob').textContent, 'Dobás: 2d6+1d8+3');
+    sorozat(4, 2, 7); dobas();
+    eq(eredmeny(), ['16', 'Szabad dobás · 2d6+1d8+3: [4,2] [7] +3']);
+    const r = lastUpdate().rolls[0];
+    eq([r.label, r.total, r.detail, r.nat, r.req, r.dt], ['Szabad dobás', '16', '2d6+1d8+3: [4,2] [7] +3', 0, undefined, undefined]);
+    sorozat(1, 1, 1); dobas(); eq(eredmeny()[0], '6', 'ismételhető');
+    kclick('#kockak [data-act="kockaTorol"]');
+    ok(kq('#kockaDob').disabled); eq(kq('#kockaMod').textContent, '+0');
+    kocka(100); kclick('#kockak [data-m="-1"]'); sorozat(73); dobas();
+    eq(eredmeny(), ['72', 'Szabad dobás · 1d100-1: [73] −1']);
+  });
+  stest('előny / hátrány csak egyetlen d20-nál számít és fogy el; természetes 20 jelölve', () => {
+    nyit();
+    kocka(20); K.eval('setMode("adv")'); sorozat(5, 20); dobas();
+    eq(eredmeny()[0], '20'); has(eredmeny()[1], '[5, 20] előny'); has(eredmeny()[1], 'természetes 20'); eq(K.eval('rollMode'), '');
+    K.eval('setMode("dis")'); sorozat(5, 18); dobas(); eq(eredmeny()[0], '5'); has(eredmeny()[1], 'hátrány');
+    sorozat(12); dobas(); eq(eredmeny()[0], '12', 'utána normál');
+    kocka(20); K.eval('setMode("adv")'); sorozat(3, 4); dobas();
+    eq(eredmeny()[0], '7', '2d20: összeg'); eq(K.eval('rollMode'), 'adv', 'az előny megmarad a következő d20-ig');
+  });
+  stest('a krit nem duplázza és nem fogy el; a lap hatásai (Poisoned) nem módosítják', () => {
+    nyit({conditions: ['Poisoned']});
+    kocka(6); K.eval('setMode("crit")'); sorozat(4); dobas();
+    eq([eredmeny()[0], K.eval('rollMode')], ['4', 'crit']);
+    kclick('#kockak [data-act="kockaTorol"]'); kocka(20); sorozat(9); dobas();
+    eq(eredmeny()[0], '9'); hasNot(eredmeny()[1], 'hátrány'); eq(K.eval('rollMode'), 'crit');
+    K.rnd = () => 9; K.eval(`setMode(""); rollD20(0, "Próba", "check:dex:stealth")`); has(eredmeny()[1], "hátrány: Poisoned", "ellenpróba: a rendes dobást módosítja");
+  });
+  stest('korlátok: legfeljebb 30 kocka, a módosító ±99; más lapján csak helyben dob', () => {
+    nyit({}, 'mas@x.hu');
+    for (let i = 0; i < 35; i++) K.eval('kockaAd(4)');
+    eq(K.eval('szabadKif()'), '30d4'); ok(kq('#kockak [data-d="4"]').disabled);
+    K.eval('kockaMod(500)'); eq(kq('#kockaMod').textContent, '+99'); K.eval('kockaMod(-500)'); eq(K.eval('szabad.mod'), -99);
+    K.rnd = () => 1; dobas(); eq(eredmeny()[0], '-69'); eq(klog.filter(l => l[0] === 'update').length, 0, 'nem ír');
+  });
+  stest('megjelenés 360 képpontos kijelzőn, normál és extra nagy betűvel: semmi nem lóg ki, a lap alja nem marad a sáv alatt', async () => {
+    const d = K.document.documentElement;
+    K.frameElement.width = 360; const magas = K.frameElement.style.height;
+    try {
+      nyit(); for (const k of [4, 6, 8, 10, 12, 20, 100]) kocka(k);
+      for (let i = 0; i < 23; i++) kocka(100);  // a legrosszabb eset: 30 kocka, hosszú részletezés
+      K.rnd = d => d; dobas();
+      for (const [m, be] of [[''], ['nagy'], ['extra'], ['', 1], ['extra', 1]]) {
+        if (be) d.dataset.beagyazva = '1'; else delete d.dataset.beagyazva;  // a DM oldalpanelén is
+        if (m) d.dataset.meret = m; else delete d.dataset.meret;
+        const w = d.clientWidth;
+        ok(w > 0, 'látható keret');
+        eq(kqa('#rollbar button').filter(b => { const r = b.getBoundingClientRect(); return r.right > w + 1 || r.left < -1 || b.scrollWidth > b.clientWidth + 1; }).map(b => b.textContent), [], 'kilóg: ' + (m || 'normál'));
+        const hely = () => parseFloat(K.getComputedStyle(kq('main')).paddingBottom), sav = () => kq('#rollbar').getBoundingClientRect().height;
+        await until(() => hely() >= sav(), 2000, `${m || 'normál'}: a lap alján elég hely`);
+        const sp = kq('#lastRoll span'); ok(sp.scrollHeight > sp.clientHeight && sp.clientHeight <= 4.5 * parseFloat(K.getComputedStyle(sp).fontSize), 'a hosszú részletezés görgethető, nem nyújtja a sávot');
+        K.frameElement.style.height = '300px';  // fekvő telefon: a sáv teteje sem csúszhat ki, a kockák görgetéssel elérhetők
+        const bar = kq('#rollbar'); await until(() => bar.getBoundingClientRect().height <= 300, 2000, 'alacsony kijelző');
+        ok(bar.getBoundingClientRect().top >= 0, 'a sáv teteje látszik'); bar.scrollTop = 0; ok(kq('#kockak [data-d]').getBoundingClientRect().top >= 0, 'az első kocka elérhető');
+        K.frameElement.style.height = magas;
+      }
+    } finally { delete d.dataset.meret; K.frameElement.style.height = magas; delete d.dataset.beagyazva; }
+  });
+});

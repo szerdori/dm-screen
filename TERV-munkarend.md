@@ -1,6 +1,10 @@
 # Gyorsabb orchestrator-munkarend és szkriptek – terv
 
-*Készült: 2026-12-24. Állapot: **elfogadva 2026-12-24**; az 1–4. lépés kész, az 5. (próba a 🎲 kockadobón) hátravan.*
+*Készült: 2026-12-24. Állapot: **elfogadva 2026-12-24**; mind az 5 lépés kész (2026-12-24).*
+
+## A próba eredménye (5. lépés, 2026-12-24)
+
+A 🎲 Szabad dobás kicsi sávban: **≈8 perc aktív idő** (a cél legfeljebb 12 volt; a terv elkészítése nélkül), 28 ezer írt és 2,6 millió összes token, ebből az `ellenorzo` 1,1 perc. A teljes teszt két valódi megjelenési hibán bukott el egymás után, az `ellenorzo` 1 közepes és 5 apró hibát talált; mind javítva. Tanulság: a dobósávot érintő változásnál rögtön a legrosszabb esettel (sok kocka, extra nagy betű, alacsony kijelző) érdemes a tesztet kezdeni.
 
 ## Mi lett belőle (1–4. lépés, 2026-12-24)
 
