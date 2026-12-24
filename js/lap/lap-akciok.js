@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-akciok, a karakter.html része): a gombok nyilvántartása (LAP_AKCIOK: data-act → kezelő), módosítás, gépelés, billentyűk
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-akciok', N) és a karakter.html-ben a lap-akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-akciok', 11);
+modul('lap-akciok', 12);
 
 // ---------- nyilvántartás: data-act="nev" → LAP_AKCIOK.nev(el, s, i, act) ----------
 // Új gomb = új bejegyzés (s = a nyitott lap, i = a gomb data-i értéke). A kezelő maga ír és rajzol, ha kell.
@@ -125,7 +125,15 @@ const LAP_AKCIOK = {
     if (s.concentration && s.conditions[i]?.toLowerCase() === s.concentration.toLowerCase()) p.concentration = '';
     patch(p);
   },
-  spellRm(el, s, i) { if (confirm(`Eltávolítod: ${s.spells[i].name}?`)) patch({spells: s.spells.filter((_, k) => k !== i)}); },
+  // a saját varázslat a lapról törlődik; a számolt (választott) a Felépítés választásából, különben az újraszámolás visszatenné
+  spellRm(el, s, i) {
+    const sp = s.spells[i]; if (!sp) return;
+    const tobb = !!sp.auto && varazslatTobbForras(s, sp);
+    if (!confirm(`Eltávolítod: ${sp.name}?${tobb ? ' Más forrásból (másik osztály, domain, faj…) is megvan, ezért a lapon marad, csak ez a választás szabadul fel.' : sp.auto && sp.note ? ' A jegyzete is törlődik.' : ''}`)) return;
+    castOpen = null;
+    if (!sp.auto) patch({spells: s.spells.filter((_, k) => k !== i)});
+    else if (varazslatLevesz(s, sp)) toast(tobb ? `✓ A választás levéve, de más forrásból továbbra is megvan: ${sp.name}.` : `✓ ${sp.name} levéve. A helyére másikat a Felépítésben választhatsz (Alapadatok fül).`, true);
+  },
   spellAdd(el, s) {
     const sp = H.byRef(RB().spells, el.dataset.ref); if (!sp) return;
     const uj = [...s.spells, {name: sp.n, level: sp.l || 0, prepared: !sp.l, ref: H.refOf(sp)}];

@@ -906,3 +906,58 @@ describe('Szabad dobás (telefonos lap, 🎲 panel)', () => {
     } finally { delete d.dataset.meret; K.frameElement.style.height = magas; delete d.dataset.beagyazva; }
   });
 });
+
+// ---------- varázslat törlése a szabálymotoros lapról (2026-12-24) ----------
+describe('Telefonos lap: varázslat törlése a Varázslat fülön (szabálymotoros lap is)', () => {
+  const sor = n => kqa('details').find(d => d.dataset.key === 'sp:' + n), torol = n => kclick(sor(n).querySelector('[data-act="spellRm"]'));
+  const lap = () => K.eval('sheets.get("p1")'), nevek = () => lap().spells.map(x => x.name).sort();
+  const nyit = (extra, rb = rbVarazs()) => { K.KApp.setRulebook({version: 'v', rb}); openSheet({spells: [], ...extra}); kclick('[data-tab="var"]'); };
+  const varazslo = (extra = {}) => ({auto: true, build: {base: {int: 16}, levels: lv('Wizard', 1), spells: {Wizard: {cantrips: ['Light|PHB', 'Fire Bolt|PHB'], book: ['Shield|PHB', 'Sleep|PHB']}}}, ...extra});
+  ktest('cantrip és szintes varázslat: a választásból is kikerül, újraszámolás után sem jön vissza; a többi és a saját marad; Mégse = marad', () => {
+    nyit(varazslo({spells: [{name: 'Saját', level: 1, prepared: true}]}));
+    eq(nevek(), ['Fire Bolt', 'Light', 'Saját', 'Shield', 'Sleep']);
+    K.confirm = () => false; torol('Light'); eq(nevek().length, 5, 'Mégse');
+    K.confirm = () => true; torol('Light');
+    eq(lap().build.spells.Wizard, {cantrips: ['Fire Bolt|PHB'], book: ['Shield|PHB', 'Sleep|PHB']}); eq(nevek(), ['Fire Bolt', 'Saját', 'Shield', 'Sleep']);
+    ok(lastUpdate().build && lastUpdate().spells, 'a felhőbe is'); has(kq('#toast').textContent, 'Light levéve');
+    torol('Shield'); torol('Saját'); eq(nevek(), ['Fire Bolt', 'Sleep']);
+    K.KApp.setSheets([{...sheetDoc(), id: 'p1', ...lap()}]); eq(nevek(), ['Fire Bolt', 'Sleep'], 'újratöltés után sem jön vissza');
+    torol('Fire Bolt'); torol('Sleep'); eq(nevek(), [], 'az utolsó is törölhető');
+    K.KApp.setSheets([{...sheetDoc(), id: 'p1', ...lap()}]); eq(nevek(), [], 'üresen sem jön vissza');
+  });
+  ktest('multiclass: csak a látható sor osztályából veszi le; jegyzetnél a kérdés szól róla', () => {
+    nyit({auto: true, build: {base: {int: 16, cha: 16}, levels: [...lv('Wizard', 1), ...lv('Sorcerer', 1)], spells: {Wizard: {cantrips: ['Light|PHB']}, Sorcerer: {cantrips: ['Light|PHB', 'Mage Hand|PHB']}}}});
+    const cls = lap().spells.find(x => x.name === 'Light').cls, masik = cls === 'Wizard' ? 'Sorcerer' : 'Wizard';
+    let kerdes = ''; K.confirm = m => { kerdes = m; return true; };
+    torol('Light');
+    ok(!(lap().build.spells[cls]?.cantrips || []).includes('Light|PHB'), 'a sor osztályából levéve'); ok(lap().build.spells[masik].cantrips.includes('Light|PHB'), 'a másiké marad');
+    has(kerdes, 'Más forrásból'); has(kq('#toast').textContent, 'továbbra is megvan'); eq(lap().spells.find(x => x.name === 'Light').cls, masik, 'a másik osztály sora marad');
+    torol('Light'); ok(!sor('Light'), 'másodszorra eltűnik'); has(kq('#toast').textContent, 'Light levéve');
+    nyit(varazslo({spells: [{name: 'Shield', level: 1, auto: true, note: 'fontos', ref: 'Shield|PHB', cls: 'Wizard'}]}));
+    K.confirm = m => { kerdes = m; return false; }; torol('Shield'); has(kerdes, 'jegyzete is törlődik');
+  });
+  ktest('ismert varázslat (Bard) törölhető, az ismeretlen ref megmarad; a fixen is kapott cantripnél az üzenet jelzi, hogy marad; szabálykönyv-varázslatok nélkül magyarázat', () => {
+    const rb = rbVarazs();
+    rb.races.push({n: 'Fényes', s: 'PHB', fx: [{spells: [{t: 'known', lvl: 1, sp: ['light']}]}], traits: []});
+    nyit({auto: true, build: {race: 'Fényes|PHB', base: {cha: 16}, levels: lv('Bard', 1), spells: {Bard: {cantrips: ['Light|PHB'], known: ['Sleep|PHB', 'Cure Wounds|PHB', 'Eltűnt|XYZ']}}}}, rb);
+    torol('Sleep'); eq([...lap().build.spells.Bard.known].sort(), ['Cure Wounds|PHB', 'Eltűnt|XYZ']); ok(!sor('Sleep'));
+    torol('Light'); has(kq('#toast').textContent, 'továbbra is megvan'); eq(lap().build.spells.Bard.cantrips || [], []);
+    ok(sor('Light') && !sor('Light').querySelector('[data-act="spellRm"]'), 'a faji marad, már gomb nélkül'); has(sor('Light').textContent, 'Nem törölhető');
+    K.KApp.setRulebook({version: 'v2', rb: {...rb, spells: []}}); kclick('[data-tab="var"]');
+    ok(!sor('Cure Wounds').querySelector('[data-act="spellRm"]')); has(sor('Cure Wounds').textContent, 'nincsenek betöltve');
+  });
+  ktest('faji választott cantrip törölhető; a fixen kapott nem (magyarázat a gomb helyén); más lapján nincs gomb', () => {
+    const rb = rbVarazs();
+    rb.races.push({n: 'Probaelf', s: 'PHB', subs: 1, fx: [{spells: [{t: 'known', lvl: 1, sp: ['mage hand']}]}], traits: []});
+    rb.subraces.push({n: 'High', race: 'Probaelf', s: 'PHB', fx: [{todo: 'known varázslat választása (1. szinttől)'}], traits: [{n: 'Cantrip', tx: 'Egy wizard cantrip.'}]});
+    const extra = {auto: true, build: {race: 'Probaelf|PHB', subrace: 'High|PHB', base: {int: 16}, levels: lv('Fighter', 1), spells: {}}};
+    nyit(extra, rb);
+    const c = K.eval('calcOf(cur())').choices.find(x => x.kind === 'spell'); ok(c, 'van faji választás');
+    K.eval('patch')({build: K.Sheet.setChoice(lap().build, c, ['Fire Bolt|PHB'])});
+    eq(nevek(), ['Fire Bolt', 'Mage Hand']);
+    ok(!sor('Mage Hand').querySelector('[data-act="spellRm"]')); has(sor('Mage Hand').textContent, 'Nem törölhető');
+    torol('Fire Bolt'); eq(nevek(), ['Mage Hand']);
+    openSheet(varazslo({spells: [{name: 'Light', level: 0, auto: true, ref: 'Light|PHB', cls: 'Wizard'}]}), 'mas@x.hu'); kclick('[data-tab="var"]');
+    ok(sor('Light'), 'látszik'); eq(kqa('[data-act="spellRm"]').length, 0);
+  });
+});

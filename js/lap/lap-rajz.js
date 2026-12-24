@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-rajz, a karakter.html része): a szabálykönyv segédei és a lap rajzolása (fülek)
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-rajz', N) és a karakter.html-ben a lap-rajz.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-rajz', 12);
+modul('lap-rajz', 13);
 
 // ---------- szabálykönyv ----------
 const RB = () => rbInfo?.rb || null;
@@ -149,6 +149,11 @@ function spellDobasok(sp, r, s) {
   return {kocka, bon, gyogy: !!kocka && H.spellGyogyit(tx), darab: sp.level ? 1 : H.cantripDarab(tx, lvl), cast,
     atk: !!cast && (!!r?.atk || /\bspell attack\b/i.test(tx)), mento: cast ? H.spellSave(tx) : ''};
 }
+// a 🗑 gomb a varázslat leírása alatt; amit az osztály, a faj vagy egy feat fixen ad, az nem törölhető: a gomb helyén ez áll
+function spellTorles(sp, i, s) {
+  if (!sp.auto || varazslatHely(s, sp)) return `<div class="row" style="margin-top:8px"><button class="small" data-act="spellRm" data-i="${i}">🗑 Eltávolítás</button></div>`;
+  return `<p class="hint" style="margin:8px 0 0">${calcOf(s) && RB()?.spells?.length ? 'Nem törölhető: az osztályod, a fajod, egy feat vagy más választásod adja. Ha választásból jön (pl. terep, Invocation), azt a Felépítésben cserélheted.' : 'A törléshez a szabálykönyv varázslatai kellenek, és ezek most nincsenek betöltve.'}</p>`;
+}
 function spellRow(sp, i, ed, s) {
   const r = rbSpell(sp), d = spellDobasok(sp, r, s);
   const info = [r ? H.spellLine(r) : '', d.mento ? `${d.mento.toUpperCase()} ${d.cast.dc}` : '', d.gyogy ? 'gyógyítás' : '', ...d.bon.map(b => `${b.src}: ${H.sgn(b.v)}`), sp.always ? 'mindig bekészítve' : '', sp.note];
@@ -159,7 +164,7 @@ function spellRow(sp, i, ed, s) {
   const ch = ed && sp.level && castOpen === i ? castChoices(s, sp, r) : null;
   const pick = ch ? `<div class="row castpick">${ch.map(c => `<button class="small" data-act="cast" data-i="${i}" data-how="${esc(c.how)}">${esc(c.text)}</button>`).join('')
     || '<span class="hint">Nincs szabad slot ehhez a szinthez.</span>'}<button class="small" data-act="castOpen" data-i="${i}">Mégse</button></div>` : '';
-  return det('sp:' + sp.name, sum, `${r ? `<div class="tx">${esc(r.tx)}</div>` : '<div class="hint">Nincs leírás a szabálykönyvben.</div>'}${ed && !sp.auto ? `<div class="row" style="margin-top:8px"><button class="small" data-act="spellRm" data-i="${i}">🗑 Eltávolítás</button></div>` : ''}`) + pick;
+  return det('sp:' + sp.name, sum, `${r ? `<div class="tx">${esc(r.tx)}</div>` : '<div class="hint">Nincs leírás a szabálykönyvben.</div>'}${ed ? spellTorles(sp, i, s) : ''}`) + pick;
 }
 // a „csak a bekészítettek” szűrő eszközönként marad meg (böngésző-tároló; ha nem elérhető, alapból minden látszik)
 // (ha a tárolóba nem sikerül írni, a választás a memóriában marad, amíg az oldal nyitva van)

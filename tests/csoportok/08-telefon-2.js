@@ -209,7 +209,7 @@ describe('Telefonos karakterlap (karakter.html)', () => {
     eq([doc.reason, doc.sheet.auto], ['manual', false]);
     ok(kq('[data-hist]'), 'a backup a motoros lapon is ott van');
   });
-  ktest('varázslat-választó a Felépítésen: besorolás betöltéskor, választás, keresés, a tanult varázslat a Varázslat fülön, nem távolítható el; a teli hely tilt, a spellbook nem', () => {
+  ktest('varázslat-választó a Felépítésen: besorolás betöltéskor, választás, keresés, a tanult varázslat a Varázslat fülön; a teli hely tilt, a spellbook nem', () => {
     K.KApp.setRulebook({version: 'v', rb: rbVarazs()});
     openSheet({auto: true, build: {base: {int: 16}, levels: lv('Wizard', 1)}, spells: [{name: 'Light', level: 0, prepared: true, ref: 'Light|PHB'}, {name: 'Shield', level: 1, prepared: true, note: 'jegyzet', ref: 'Shield|PHB'}, {name: 'Saját', level: 1, prepared: true}]});
     let s = K.eval('sheets.get("p1")');
@@ -236,7 +236,7 @@ describe('Telefonos karakterlap (karakter.html)', () => {
     kclick('[data-tab="var"]');
     has(ktext(), 'Sleep'); has(ktext(), 'Saját');
     const rows = kqa('details').filter(d => d.dataset.key?.startsWith('sp:'));
-    eq(rows.filter(d => d.querySelector('[data-act="spellRm"]')).map(d => d.dataset.key), ['sp:Saját'], 'csak a sajátnál van eltávolítás');
+    eq(rows.filter(d => !d.querySelector('[data-act="spellRm"]')).map(d => d.dataset.key), [], 'a tanultnál és a sajátnál is van eltávolítás');
     const n = klog.length;
     K.KApp.setSheets([{...sheetDoc(), id: 'p1', ...K.eval('sheets.get("p1")')}]);
     eq(klog.slice(n).filter(l => l[2].build), [], 'egyszer sorol be');

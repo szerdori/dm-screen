@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-felepites, a karakter.html része): a szabálymotoros lap választásai (Felépítés)
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-felepites', N) és a karakter.html-ben a lap-felepites.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-felepites', 3);
+modul('lap-felepites', 4);
 
 // ---------- szabálymotoros lap: Felépítés (választások), Számolt értékek (ℹ bontás, ✎ felülírás), Teendők ----------
 let calcMemo = {sig: null, r: null};
@@ -31,6 +31,25 @@ function spellPicker(c, o, lock, cr) {
     ${szintek.map(l => det('chl:' + c.key + ':' + l, `<b>${l ? esc(H.ORD[l]) + ' level' : 'Cantrip'}</b> <span class="hint">(${rest.filter(x => x.lvl === l).length})</span>`,
       `<div class="chopts" style="margin-top:6px">${rest.filter(x => x.lvl === l).map(item).join('')}</div>`)).join('')}
     ${o.opts.length ? '' : '<p class="hint">Nincs választható varázslat.</p>'}`;
+}
+// a számolt (auto) varázslat választási helye: osztály cantrip / ismert / spellbook, vagy faji / feat-választás; null = nem választás (domain, oath, fix faji), vagy nincs szabálykönyv.
+// Ha két osztálynál is megvan, a lapon látható sor osztálya az első.
+const varazslatHelyek = (s, sp) => (calcOf(s)?.choices || []).filter(c => (H.SPELL_KINDS.includes(c.kind) || c.kind === 'spell') && c.ok.some(r => H.refName(r).toLowerCase() === String(sp.name).toLowerCase()));
+function varazslatHely(s, sp) {
+  const jo = varazslatHelyek(s, sp);
+  return jo.find(c => sp.cls ? c.ctx?.cls === sp.cls && c.kind !== 'spell' : c.kind === 'spell') || jo[0] || null;
+}
+// több forrásból is megvan-e (két osztály választása, vagy választás + fixen kapott, pl. Light domain): egy levétel után a lapon marad
+function varazslatTobbForras(s, sp) {
+  const jo = varazslatHelyek(s, sp), fix = calcOf(s)?.always.some(x => x.name.toLowerCase() === String(sp.name).toLowerCase()) && !jo.some(c => c.kind === 'spell');
+  return jo.length + (fix ? 1 : 0) > 1;
+}
+// a választás levétele a lapról (ugyanaz, mint a Felépítés pipájának levétele): a hely üres lesz, másik választható
+function varazslatLevesz(s, sp) {
+  const c = varazslatHely(s, sp); if (!c) return false;
+  const nev = String(sp.name).toLowerCase(), kell = r => H.refName(r).toLowerCase() !== nev;
+  const v = [...(H.SPELL_KINDS.includes(c.kind) ? H.spellKept(c, H.choiceOptions(c, null, RB()), RB()) : []), ...c.ok].filter(kell);
+  return patch({build: H.setChoice(s.build, c, v)});
 }
 // a választható tétel neve gomb: koppintásra a szabálykönyvi leírást nyitja (leirasMutat, lap-fiok.js), onnan is kiválasztható; a pipa közvetlenül választ
 const LEIRAS_SUGO = '<p class="hint" style="margin:4px 0">A névre koppintva elolvashatod a leírását.</p>';
