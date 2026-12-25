@@ -297,6 +297,14 @@ describe('Felület', () => {
     W.lep(1); eq($$('.halott').length, 2); click('.halott [data-act="toggleDead"]'); eq([a.dead, $$('.halott').length], [false, 1]);
     click('.halott [data-act="select"]'); eq(A('selected'), b.cid); setVal('#detail [data-f="hp"]', '4'); eq([b.dead, $$('.halott').length], [false, 0], 'HP-t kapva is visszajön');
   });
+  test('„Most / Következik” sáv: a soros és a következő kettő, a halott kimarad, a kör végén a következő kör száma; a névre kattintva az adatlap', () => {
+    const [a, b, c, d] = ['<i>A', 'B', 'C', 'D'].map((n, i) => { const [x] = add(mk(n)); x.init = 20 - i; return x; }); W.render();
+    ok($('#sorrend').hidden, 'harc előtt nincs'); b.dead = true; W.lep(1);
+    const nevek = () => $$('#sorrend button').map(x => x.textContent); eq(nevek(), ['<i>A', 'C', 'D']); hasNot($('#sorrend').textContent, 'kör)');
+    W.lep(1); eq(nevek(), ['C', 'D', '<i>A']); has($('#sorrend').textContent, '(2. kör)');
+    click($$('#sorrend button')[1]); eq(A('selected'), d.cid);
+    W.lep(1); W.lep(1); eq([nevek()[0], A('S.enc.round')], ['<i>A', 2]); c.dead = d.dead = true; W.render(); eq(nevek(), ['<i>A']); hasNot($('#sorrend').textContent, 'Következik');
+  });
   test('a rejtett lény csempéje teljes fényerejű, szaggatott kerettel; csak a halott halvány', () => {
     const [a] = add(mk('A')); a.hiddenP = true; W.render();
     const st = W.getComputedStyle($('.tile.hiddenp')); eq([st.opacity, st.borderTopStyle], ['1', 'dashed']);

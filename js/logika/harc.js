@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 13);
+modul('harc', 14);
 
 // ---------- kocka ----------
 // szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
@@ -155,6 +155,16 @@ function startTurn(x) {
   if (x.c.kind !== 'pc') npcRechargeKorElejen(x);  // az elhasznált Recharge dob (MM 2014; TERV-npc-kovetes.md)
   expired.forEach(k => Ertesito.naplo(`${esc(nameOf(x))}: ${esc(k.name)} lejárt`, 'warn'));
   if (x.conc) Ertesito.naplo(`${esc(nameOf(x))} koncentrál`, 'warn');
+}
+// a soros után következő legfeljebb n harcos: [{x, kor}], ugyanazzal a kihagyással, mint a step (a legyőzött szörny / NPC kimarad)
+function kovetkezok(n) {
+  const o = order(), i = o.findIndex(x => x.cid === S.enc.active), ki = [];
+  if (i < 0) return ki;
+  for (let k = 1; k < o.length && ki.length < n; k++) {
+    const x = o[(i + k) % o.length];
+    if (!(x.dead && x.c.kind !== 'pc')) ki.push({x, kor: S.enc.round + (i + k >= o.length ? 1 : 0)});
+  }
+  return ki;
 }
 // igazat ad, ha volt kire lépni (ilyenkor a hívó rajzol)
 function step(dir) {

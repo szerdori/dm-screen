@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 19);
+modul('harcter', 20);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -44,7 +44,7 @@ function linkify(s) {
 // ---------- megjelenítés ----------
 function render() {
   $('#roundNo').textContent = S.enc.round || 1;
-  renderKijeloles(); renderTiles(); renderDetail(); renderDiff(); renderNag(); renderVissza(); broadcast();
+  renderSorrend(); renderKijeloles(); renderTiles(); renderDetail(); renderDiff(); renderNag(); renderVissza(); broadcast();
 }
 // ↩ Visszavonás gomb: szürke, ha nincs mit; fölé állva látszik, mit von vissza
 function renderVissza() {
@@ -54,8 +54,22 @@ function renderVissza() {
 }
 // escape-elt szöveg vissza sima szöveggé (title tulajdonsághoz, nem HTML-be)
 const szovegge = h => new DOMParser().parseFromString(h, 'text/html').body.textContent;
+// „Most / Következik” sáv a csempék fölött (harc előtt nincs); a névre kattintva az adatlapja
+function renderSorrend() {
+  const el = $('#sorrend'), most = byId(S.enc.active);
+  el.hidden = !most;
+  if (!most) { el.innerHTML = ''; return; }
+  const gomb = (x, cls = '') => `<span data-cid="${esc(x.cid)}"><button class="${cls}" data-act="select" title="Adatlap az oldalpanelen">${esc(nameOf(x))}${x.hiddenP ? ' 🙈' : ''}</button></span>`;
+  const jon = kovetkezok(2);
+  el.innerHTML = `<span>Most:</span>${gomb(most, 'most')}${jon.length ? `<span>Következik:</span>${jon.map(({x, kor}) => gomb(x) + (kor > S.enc.round ? `<small>(${esc(kor)}. kör)</small>` : '')).join('<span>›</span>')}` : ''}`;
+}
 // a soron következő csempe látszódjon (lep)
-function aktivCsempeMutat() { document.querySelector('.tile.active')?.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
+// (a fölötte lévő ragadós sáv ne takarja el)
+function aktivCsempeMutat() {
+  const el = document.querySelector('.tile.active'); if (!el) return;
+  el.style.scrollMarginTop = $('#felso').offsetHeight + 'px';
+  el.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+}
 // ---------- nehézség (megjelenítés) ----------
 const DIFF_HU = {trivial: 'Triviális', easy: 'Könnyű', medium: 'Közepes', hard: 'Nehéz', deadly: 'Halálos'};
 function renderDiff() {
