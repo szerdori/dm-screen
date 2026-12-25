@@ -1219,6 +1219,16 @@ describe('Homebrew támadás a DM statblokkjában', () => {
     const sor = [...d.querySelectorAll('[data-label="Árnyékpenge"]')][0].parentElement;
     eq([...sor.querySelectorAll('.csik[data-label="Árnyékpenge"] [data-roll].rb')].map(x => x.dataset.roll), ['1d8+3', '1d4', '2d6']);
   });
+  test('a sebzés típusa ikonnal a csempén és a statblokkban (szörnynél is), a neve a súgóban; ismeretlen szó marad szövegnek', () => {
+    const c = mk('Ikonos', {actions: [{name: 'Bite', text: 'Melee Weapon Attack: +4 to hit. Hit: 7 (2d4 + 2) piercing damage plus 3 (1d6) poison damage.'}, {name: 'Csapás', text: '+4 to hit. 1d8 extra damage.'}]});
+    add(c);
+    const g = sel => [...W.document.querySelectorAll(sel + ' [data-roll]')].map(x => [x.textContent, x.dataset.roll, x.dataset.type]);
+    eq(g('.tile .atk'), [['2d4+2 🗡️', '2d4+2', 'piercing'], ['1d6 🐍', '1d6', 'poison'], ['1d8', '1d8', '']]);
+    has(W.document.querySelector('.tile .atk [data-roll]').title, 'piercing');
+    eq([...W.document.querySelectorAll('.tile .atk small')].map(x => x.textContent), ['extra']);
+    const d = W.document.createElement('div'); d.innerHTML = W.statblock(W.normCreature(c));
+    eq([...d.querySelectorAll('.csik [data-roll].rb')].map(x => x.textContent), ['2d4+2 🗡️', '1d6 🐍', '1d8']);
+  });
   test('darabszám nélküli kocka (d8) is gombot kap; fő sebzés nélkül az opcionális kockához nem jár a fegyverhatás (Rage)', () => {
     const s = W.Sheet.norm(sheetDoc({attacks: [{name: 'Alap', hit: '+6', dmg: 'd8+3 slashing', sajat: true, plusz: 'd4 necrotic'}, {name: 'Csak plusz', hit: '+6', dmg: '', sajat: true, plusz: '1d4 necrotic'},
       {name: 'Sugár', hit: '+6', dmg: '1d8 fire', note: 'range 60 ft.', sajat: true}]}));

@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-akciok, a karakter.html része): a gombok nyilvántartása (LAP_AKCIOK: data-act → kezelő), módosítás, gépelés, billentyűk
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-akciok', N) és a karakter.html-ben a lap-akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-akciok', 15);
+modul('lap-akciok', 16);
 
 // ---------- nyilvántartás: data-act="nev" → LAP_AKCIOK.nev(el, s, i, act) ----------
 // Új gomb = új bejegyzés (s = a nyitott lap, i = a gomb data-i értéke). A kezelő maga ír és rajzol, ha kell.
@@ -29,6 +29,7 @@ function hbMent(s) {
 // varázslat kitétele a Harc fülre / levétele
 function harcJel(s, i, nev) {
   if (!canEdit(s) || s.spells[i]?.name !== nev) return render(true);
+  openKeys.delete('hsp:' + nev); if (castOpen === i) castOpen = null;  // a Harc fülre mindig csukva kerül ki
   patch({spells: s.spells.map((sp, k) => { if (k !== i) return sp; const {harc, ...x} = sp; return harc ? x : {...x, harc: true}; })});
 }
 let helyValaszt = null;  // gyűrűcsere: {id, i, targy, k, nev, utk, utkNev} – melyik felszerelt tárgyat cserélje (lap-rajz.js helyCsereSor)

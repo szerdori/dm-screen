@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 25);
+modul('harcter', 26);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -171,7 +171,8 @@ function tileTamadasok(x) {
       atkRows.push({nev: a.name, html: `<div class="atk" data-label="${esc(a.name)}" data-kind="${esc(tamadasFajta(a.name, a.text))}">${t ?`<span class="tag">${t}</span>` : ''}<span class="an" title="${esc(a.text)}">${esc(a.name.replace(/\s*\(Recharge[^)]*\)/, ''))}</span>` +
         (rech ? rechJel(allas.find(r => r.fajta === 'rech' && r.forras === a.name), rech) : '') +
         (inf.hit ? `<span class="roll hit" data-hit="${inf.hit}" title="${TIP_HIT}">${inf.hit}</span>` : '') +
-        inf.dice.slice(0, 3).map(d => `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(Sheet.dmgType(d.type))}" title="${TIP_DMG}">${d.expr}</span>${d.type ? `<small class="muted">${esc(d.type)}</small>` : ''}`).join(' ') + '</div>'});
+        inf.dice.slice(0, 3).map(d => { const t = d.nem ? '' : Sheet.dmgType(d.type);  // az ismert típus ikonnal, a neve a súgóban
+          return `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(t)}" title="${t ? esc(t) + ' – ' : ''}${TIP_DMG}">${d.expr}${Sheet.sebzesIkon(t)}</span>${d.type && !t ? `<small class="muted">${esc(d.type)}</small>` : ''}`; }).join(' ') + '</div>'});
     } else others.push((t ? t + ': ' : '') + a.name);
   });
   c.reactions.forEach(a => others.push('R: ' + a.name));
@@ -324,7 +325,8 @@ function csik(x, mi, {label = '', kind = '', nev, kicsi = '', gombok = '', tx = 
   return `<details class="csik" data-nyit="${esc(k)}" data-label="${esc(label)}" data-kind="${esc(kind)}" ${csikNyitva.has(k) ? 'open' : ''}><summary><span class="nm"><b>${nev}</b>${kicsi ? `<small>${kicsi}</small>` : ''}</span>${gombok}</summary>${tx ? `<div class="tx">${tx}</div>` : ''}</details>`;
 }
 const csikHit = b => `<span class="roll hit rb" data-hit="${esc(b)}" title="${TIP_HIT}">${esc(b)}</span>`;
-const csikDmg = (expr, type) => `<span class="roll rb" data-roll="${esc(expr)}" data-type="${esc(type)}" title="${TIP_DMG}">${esc(expr)}</span>`;
+// a sebzés típusa ikonnal (Sheet.sebzesIkon, mint a telefonos lapon), a neve a súgóban; tipusok: ha a típus kétféle lehet (pl. radiant / necrotic), mindkettő
+const csikDmg = (expr, type, tipusok = [type]) => { const l = tipusok.filter(t => Sheet.DMG_IKON[t]); return `<span class="roll rb" data-roll="${esc(expr)}" data-type="${esc(type)}" title="${l.length ? esc(l.join(' / ')) + ' – ' : ''}${TIP_DMG}">${esc(expr)}${Sheet.sebzesIkon(...l)}</span>`; };
 // a nyitott slotválasztó a csík alatt: a lény slotjai a varázslat szintjén és fölötte
 // forras: csak ennek a varázslásnak a slotjai (nélküle mindé); konc: data-konc a gombokon (null = nincs ilyen attribútum); up: a magasabb slot erősebb
 function castValasztoHtml(x, nev, {szint, forras, konc = null, up}) {
@@ -364,7 +366,7 @@ function npcSpellSor(x, v, s, nev, allas) {
   let kocka = (atkInfo(tx).dice.find(d => !d.nem) || {}).expr || '';
   const szint = r?.l ?? s.szint ?? 0;
   if (kocka && !szint) { const k = Sheet.cantripKocka(tx, v.szint); if (k) kocka = kocka.replace(/^\d*d\d+/i, k); }
-  const darab = kocka && !szint ? Sheet.cantripDarab(tx, v.szint) : 1;
+  const darab = kocka && !szint ? Sheet.cantripDarab(tx, v.szint) : 1, tip = Sheet.spellSebzesTipus(tx);
   // a szint nem itt, hanem a név után („lvl 2”, halványan, mint a telefonos lapon); itt az iskola, idő, távolság…
   const info = [r ? Sheet.spellLine(r).replace(/^(?:\d+\w* level|Cantrip)(?: · )?/, '') : '', mento ? `${mento.toUpperCase()} ${v.dc}` : '', gyogy ? 'gyógyítás' : ''].filter(Boolean).join(' · ');
   // a keret: slotos sor → választó; X/day → a saját (vagy a közös) kulcs; at will / cantrip → nem fogy (Cast csak koncentrációnál)
@@ -374,7 +376,7 @@ function npcSpellSor(x, v, s, nev, allas) {
     : nap ? `<button class="small cast" data-act="npcCast" data-k="${esc(nap.kulcs)}" data-n="${esc(nev)}" ${nap.used >= nap.max ? 'disabled title="Elfogyott"' : ''}>✨ Cast${s.each ? ` <small>${esc(nap.max - nap.used)}/${esc(nap.max)}</small>` : ''}</button>`
     : r?.k ? `<button class="small cast" data-act="npcCast" data-k="" data-n="${esc(nev)}">✨ Cast</button>` : '';
   const pick = nyitva ? castValasztoHtml(x, nev, {szint, forras: v.forras, up}) : '';
-  const gombok = (atk ? csikHit(sgn(v.atk)) : '') + (kocka ? csikDmg(kocka, gyogy ? '-' : Sheet.dmgType(tx)) : '') + (r?.k ? '<span class="hint" title="koncentráció">🌀</span>' : '') + cast;
+  const gombok = (atk ? csikHit(sgn(v.atk)) : '') + (kocka ? csikDmg(kocka, gyogy ? '-' : tip.length === 1 ? tip[0] : Sheet.dmgType(tx), gyogy ? [] : tip) : '') + (r?.k ? '<span class="hint" title="koncentráció">🌀</span>' : '') + cast;
   return csik(x, 'sp:' + v.forras + ':' + nev, {label: nevKi, kind: tamadasFajta(nev, tx), nev: esc(nevKi) + (szint || r || s.fajta === 'cantrip' ? ` <span class="lvl">${szint ? 'lvl ' + esc(szint) : 'cantrip'}</span>` : '') + (darab > 1 ?` <span class="hint">(×${esc(darab)})</span>` : ''), kicsi: esc(info), gombok,
     tx: r ? esc(r.tx).replace(/\n/g, '<br>') : `<span class="hint">${esc(NINCS_LEIRAS[szabalyAllapot()])}</span>`}) + pick;
 }

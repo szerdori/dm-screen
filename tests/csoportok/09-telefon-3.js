@@ -1013,6 +1013,7 @@ describe('Telefon: Harc fül – leírás, plusz sebzés, homebrew támadás, va
     const d = sor('Sword of Wounding').querySelector('details');
     has(d.textContent, "start of each of the wounded creature"); has(d.textContent, 'Jegyzet: a nagyapáé');
     ok(!d.open); d.querySelector('summary b').click(); ok(d.open, 'a név nyitja');
+    eq(kqa('.atkli [data-act="dmg"]')[0].textContent, '1d8+3 🪓', 'a fő sebzésen is ikon'); eq(kqa('.atkli [data-act="dmg"]')[0].dataset.expr, '1d8+3');
     const p = kqa('.atkli [data-act="dmg"]')[1];
     eq(p.textContent, '＋1d4 💀'); has(p.title, 'necrotic damage'); eq(p.getAttribute('aria-label'), 'Plusz sebzés: 1d4 necrotic');
     has(p.closest('details').querySelector('.pluszok').textContent, '1d4 💀 necrotic');
@@ -1107,6 +1108,43 @@ describe('Telefon: Harc fül – leírás, plusz sebzés, homebrew támadás, va
     openSheet({spells: spells()}, 'mas@x.hu'); kclick('[data-tab="harc"]');
     ok(varazsSor('Fireball') && varazsSor('Fireball').querySelector('.tx'), 'a leírás látszik');
     ok(!kq('#harcAdd') && !kq('[data-act="spellHarc"]'), 'szerkesztő gombok nincsenek');
+  });
+  ktest('a varázslat sebzésgombján a sebzéstípus ikonja (mindkét fülön), a neve a lenyitott sorban; választható típusnál és gyógyításnál nincs ikon', async () => {
+    const rb = await fakeRb(), uj = (n, tx) => rb.spells.push({n, s: 'PHB', l: 1, sc: 'evocation', tx});
+    uj('Teszt Jég', 'It stops fire damage. The target takes 2d8 cold damage.'); uj('Teszt Kettős', 'It takes 5d10 radiant or necrotic damage.');
+    uj('Teszt Gömb', 'Choose acid, cold, or fire. The target takes 3d8 damage of the type you chose.'); uj('Teszt Gyógy', 'The target regains 1d8 hit points.');
+    K.KApp.setRulebook({version: 'v1', rb});
+    openSheet({spellcasting: {ability: 'int', slots: [2]}, spells: ['Teszt Jég', 'Teszt Kettős', 'Teszt Gömb', 'Teszt Gyógy'].map(name => ({name, level: 1, prepared: true, harc: true}))});
+    const g = () => Object.fromEntries(kqa('#main details').filter(d => /^h?sp:/.test(d.dataset.key)).map(d => [d.querySelector('b').textContent.slice(6), d.querySelector('[data-act="dmg"]').textContent]));
+    const vart = {Jég: '2d8 ❄️', Kettős: '5d10 💀☀️', Gömb: '3d8', Gyógy: '1d8'};
+    const rend = o => Object.entries(o).sort(([a], [b]) => a < b ? -1 : 1);
+    eq(rend(g()), rend(vart), 'Harc fül');
+    has(varazsSor('Teszt Jég').querySelector('.sebzestipus').textContent, '2d8 ❄️ cold'); ok(!varazsSor('Teszt Gömb').querySelector('.sebzestipus'));
+    K.rnd = () => 3; kclick(varazsSor('Teszt Jég').querySelector('[data-act="dmg"]'));
+    eq([lastUpdate().rolls[0].total, lastUpdate().rolls[0].dt], ['6', 'cold'], 'az ikon nem zavarja a dobást');
+    kclick('[data-tab="var"]'); eq(rend(g()), rend(vart), 'Varázslat fül');
+  });
+  ktest('a Harc fülre kitett varázslatok szintenként, ábécérendben, a spell slotokkal; csukva kerülnek ki', () => {
+    const sp = (name, level, x = {}) => ({name, level, prepared: true, ...x});
+    openSheet({attacks: [], spellcasting: {ability: 'wis', slots: [4, 2], used: [1, 0]}, spells: [sp('Web', 2, {harc: true}), sp('Shield', 1, {harc: true}), sp('Bless', 1), sp('Light', 0, {harc: true})]});
+    const rend = () => [...kq('#harcSpells').querySelectorAll('h3, summary b')].map(x => x.textContent.trim());
+    eq(rend(), ['Cantripek', 'Light', '1st level', 'Shield', '2nd level', 'Web']);
+    // a Varázslat fülön nyitott sorból kitéve is csukva jön ki, és a Varázslat fülön nyitva marad
+    kclick('[data-tab="var"]');
+    K.eval("openKeys.add('sp:Bless'); castOpen = 2; render(true)");
+    kclick('[data-act="spellHarc"][data-name="Bless"]');
+    ok(kqa('#main details').find(d => d.dataset.key === 'sp:Bless').open);
+    kclick('[data-tab="harc"]');
+    eq(rend(), ['Cantripek', 'Light', '1st level', 'Bless', 'Shield', '2nd level', 'Web']);
+    ok(kqa('#harcSpells details').every(d => !d.open) && !kq('#harcSpells .castpick'), 'csukva');
+    // nyitva levéve, majd újra kitéve: megint csukva
+    K.eval("openKeys.add('hsp:Bless'); render(true)"); ok(varazsSor('Bless').open);
+    kclick(varazsSor('Bless').querySelector('[data-act="spellHarc"]')); kset('#harcAdd', '2'); ok(!varazsSor('Bless').open);
+    // a slotok pöttyei itt is használhatók
+    eq(kqa('#harcSlots .li').length, 2);
+    kclick('#harcSlots [data-act="slot"][data-l="1"][data-j="0"]'); eq(lastUpdate().spellcasting.used.slice(0, 2), [1, 1]);
+    openSheet({attacks: [], spellcasting: {ability: 'wis', slots: [4]}, spells: [sp('Bless', 1)]});
+    ok(!kq('#harcSlots') && !kq('#harcSpells') && kq('#harcAdd'), 'kitett varázslat nélkül nincs slot és lista');
   });
   ktest('újraszámolás és felszerelés: a harc jel és a homebrew sor (azonos névvel is) megmarad, a sorrendjével; visszaállításnál a harc jel a mostani lapé', () => {
     const H = K.Sheet, rb = rb3();

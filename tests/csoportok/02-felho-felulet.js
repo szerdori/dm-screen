@@ -1240,6 +1240,7 @@ describe('✨ Varázslatsorok a statblokkban (TERV-npc-kovetes.md, 4. lépés)',
       eq([...$('#detail .sb').querySelectorAll('.npcvar .vcim')].map(e => e.textContent), ['Cantrips (at will)', '2. szint · 2 / 2 slot', '3. szint · 1 / 1 slot', '1/nap']);
       eq([sor('Ray of Frost').querySelector('.roll.hit')?.dataset.hit, sor('Ray of Frost').querySelector('[data-roll]')?.dataset.roll], ['+7', '2d8'], 'a 9. szinten 2d8');
       has(sor('Lightning Bolt').textContent, 'DEX 15'); eq(sor('Lightning Bolt').querySelector('[data-roll]').dataset.type, 'lightning');
+      eq(['Ray of Frost', 'Lightning Bolt'].map(n => sor(n).querySelector('[data-roll]').textContent), ['2d8 ❄️', '8d6 ⚡'], 'a sebzéstípus ikonja');
       ok(sor('Hold Person').textContent.includes('🌀') && !sor('light').querySelector('.cast'), 'koncentráció jele; a light (nincs a szabálykönyvben, nem koncentrál) nem castolható');
       // a leírás csukva; a névre kattintva nyílik, és rajzolás után is nyitva marad; a gombok nem nyitják
       ok(!sor('Lightning Bolt').open, 'csukva'); has(sor('Lightning Bolt').querySelector('.tx').textContent, 'Dexterity saving throw');

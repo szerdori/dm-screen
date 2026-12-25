@@ -499,6 +499,13 @@ describe('Harc fül: homebrew támadás és harc-jel (szerződés)', () => {
     eq(H.tamadasTisztitas(s).map(a => a.name), ['Árnyékpenge', 'Longsword']);
     eq([H.tamadasTargy(s, s.attacks[2]), H.tamadasLeiras(s, {...s.attacks[0], desc: 'Saját szöveg'}).tx], [null, 'Saját szöveg']);
   });
+  test('spellSebzesTipus: a varázslat első kockájának típusa; választható típusnál és nem sebzés kockánál üres', () => {
+    const f = W.Sheet.spellSebzesTipus;
+    eq(['takes 8d6 fire damage, or half', 'takes 1d8 + your spellcasting ability modifier radiant damage', 'takes 5d10 radiant or necrotic damage (your choice)', 'takes force damage equal to 1d8 + your modifier',
+      'deals fire damage. The base damage is 12d6.', '2d8 fire damage from a warm shield, or 2d8 cold damage', 'Choose acid, cold or fire. It takes 3d8 damage of the type you chose', 'deal 1d6 bludgeoning, piercing, or slashing damage',
+      'an extra 1d6 damage to the target', 'roll a d4 and add it to the save against poison damage', 'takes 2d8 + 1d6 damage. 1 acid damage', '', null].map(f),
+    [['fire'], ['radiant'], ['necrotic', 'radiant'], ['force'], ['fire'], ['fire'], [], [], [], [], [], [], []]);
+  });
   test('tamadasPluszok: a tárgy leírásának sebzéskockái (a Note bekezdés és a töltetek nem), homebrew a plusz mezőből; legfeljebb 4, egyedi', () => {
     const H = W.Sheet, it = (n, tx) => ({n, s: 'DMG', tc: 'M', dmg: '1d8 slashing', tx});
     const rb = {baseItems: [], variants: [], spells: [], items: [

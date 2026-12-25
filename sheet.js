@@ -8,7 +8,7 @@ window.Sheet = (() => {
   const ADAT = window.SheetAdat || {};
   const FORMAT = 'dmscreen-karakter';
   // a sheet.js változata: az oldalak ezzel ellenőrzik, hogy nem a böngésző régi, gyorsítótárazott példányát kapták (kozos.js: modul, elteroModulok)
-  const VERSION = 38;
+  const VERSION = 39;
   const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const ABIL_FULL = {str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma'};
   const SKILLS = {acrobatics: 'dex', 'animal-handling': 'wis', arcana: 'int', athletics: 'str', deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha', investigation: 'int', medicine: 'wis', nature: 'int', perception: 'wis', performance: 'cha', persuasion: 'cha', religion: 'int', 'sleight-of-hand': 'dex', stealth: 'dex', survival: 'wis'};
@@ -166,6 +166,19 @@ window.Sheet = (() => {
   // a sebzés típusa egy szövegből: előbb a „… fire damage” alak, különben az első típusnév (pl. „1d8+3 slashing”); '' = nincs benne
   const DMG_RE = new RegExp(`\\b(${DMG_TYPES.join('|')})\\b`, 'i'), DMG_DAMAGE_RE = new RegExp(`\\b(${DMG_TYPES.join('|')})\\s+damage\\b`, 'i');
   const dmgType = t => ((String(t || '').match(DMG_DAMAGE_RE) || String(t || '').match(DMG_RE) || [])[1] || '').toLowerCase();
+  // a dobógomb felirata után: „ 🔥”; ismeretlen típusnál '' (a telefonos lap és a DM Screen ugyanezt mutatja)
+  const sebzesIkon = (...tipusok) => { const l = tipusok.map(t => DMG_IKON[t]).filter(Boolean).join(''); return l ? ' ' + l : ''; };
+  // a varázslat első kockájának sebzéstípusa(i) a leírásból: „8d6 fire damage”, „1d8 + your … modifier radiant damage”, „5d10 radiant or necrotic damage” (mindkettő),
+  // „force damage equal to 1d8”, „damage is 12d6” (a szöveg első sebzéstípusa). [] = nincs, vagy választható / háromnál több típus (pl. Chromatic Orb), vagy a kocka nem sebzés (Bless)
+  const TIPUS_UTAN_RE = new RegExp(`^(?:\\s*\\+[^.;\\d]{0,45}?)?\\s+((?:${DMG_TYPES.join('|')})(?:(?:,| or|, or)\\s+(?:${DMG_TYPES.join('|')}))*)\\s+damage\\b`, 'i');
+  const TIPUS_ELOTT_RE = new RegExp(`\\b(${DMG_TYPES.join('|')})\\s+damage\\s+equal\\s+to\\s*$`, 'i');
+  function spellSebzesTipus(tx) {
+    tx = String(tx || '');
+    const m = /\d*d\d+(?:\s*[+−-]\s*\d+(?!\s*d))*/i.exec(tx); if (!m) return [];
+    const elott = tx.slice(0, m.index), l = tx.slice(m.index + m[0].length).match(TIPUS_UTAN_RE)?.[1] || elott.match(TIPUS_ELOTT_RE)?.[1] || (/\bdamage\s+is\s*$/i.test(elott) ? dmgType(tx) : '');
+    const t = DMG_TYPES.filter(x => new RegExp(`\\b${x}\\b`, 'i').test(l));
+    return t.length > 2 ? [] : t;
+  }
   // fegyveres támadás fajtája a nevéből és a megjegyzéséből (nat / rw / mw); a DM Screen és a telefonos lap is ezt használja, hogy ugyanazt döntsék
   const TERMESZETES_RE = /\b(bite|claws?|talons?|tail|gore|slam|tentacles?|horns?|hooves|sting|beak|tusks?|pincers?|fist)\b/i;
   const TAVOLSAGI_RE = /\brange|\b(?:cross|long|short)?bows?\b|\bsling(?:s|shot)?\b|\bdarts?\b/i;  // range 80/320, ranged, Longbow, Light Crossbow, Hand Crossbows, Sling, Slingshot, Dart (az Elbow, Rainbow nem)
@@ -2242,7 +2255,7 @@ window.Sheet = (() => {
   // verzióőr: a kozos.js nyilvántartásába (az oldalak a kozos.js-t a sheet.js előtt töltik)
   if (typeof modul === 'function') modul('sheet', VERSION);
 
-  return {FORMAT, VERSION, DMG_IKON, ABIL, ABIL_FULL, SKILLS, skillLabel, SKILL_INFO, CONDITIONS, COINS, RESETS, CLASSES, EMAIL_RE, TEMPLATE, ORD,
+  return {FORMAT, VERSION, DMG_IKON, sebzesIkon, spellSebzesTipus, ABIL, ABIL_FULL, SKILLS, skillLabel, SKILL_INFO, CONDITIONS, COINS, RESETS, CLASSES, EMAIL_RE, TEMPLATE, ORD,
     num, str, isObj, mod, sgn, safeUrl, propOf, norm, normHist, normInventory, targyLista, findClass, level, pb, saveBonus, skillProfOf, skillBonus, passive, initiative,
     spellAbility, spellDc, spellAtk, spellCasts, varazslatKeret, spellSave, spellCastOf, cantripKocka, cantripDarab, spellBonuszok, spellGyogyit, condLeiras, COND_INFO, resLeiras, resKapcsolt, attacksPerAction, tamadasSzabaly, tamadasForras, tamadasLathato, tamadasTisztitas, tamadasTargy, tamadasLeiras, tamadasPluszok, classLabel, hitDice, attuned, HELYEK, helyJeloltek, targyHely, helyKetes, helyOf, helyUtkozes, helyTultelt, helyTulteltSzoveg, hpStatus, slotsFor, shortRest, longRest, damage, heal,
     FEATURE_FX, TCE_FX, TCE_CSERE, TCE_LISTA, tceKey, tceIgen, spellOnList, classInfo, calc, CALC_LEPESEK, featOk, mcCheck, materialize, ovEdits, refName, maxSpellLevel, adoptSpells, spellKept, SPELL_KINDS, stableJson, levelUpBuild, levelUpPlan, levelUpApply, restorePatch, HIST_MAX, ROLLS_MAX, normRoll, DMG_TYPES, DMG_KINDS, dmgType, termeszetesFegyver, tavolsagiFegyver, fegyverFajta, REQ_TTL_MS, normRollReq, reqAktiv, reqRoll, backupPatch, backupAllowed, exportLap, exportNev, torlesPatch, STASH_MAX, STASH_LOG_MAX, stashKulcs, normStash, stashMove, stashMozgatott, penzSzoveg, todoInfo, freeInfo, MEZO_INFO,
