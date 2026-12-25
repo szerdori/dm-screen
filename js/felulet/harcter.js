@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 13);
+modul('harcter', 14);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -44,8 +44,16 @@ function linkify(s) {
 // ---------- megjelenítés ----------
 function render() {
   $('#roundNo').textContent = S.enc.round || 1;
-  renderTiles(); renderDetail(); renderDiff(); renderNag(); broadcast();
+  renderTiles(); renderDetail(); renderDiff(); renderNag(); renderVissza(); broadcast();
 }
+// ↩ Visszavonás gomb: szürke, ha nincs mit; fölé állva látszik, mit von vissza
+function renderVissza() {
+  const b = $('#undoBtn'), van = visszaLepesek().length > 0;
+  b.disabled = !van;
+  b.title = van ? `Visszavonás (Ctrl+Z): ${szovegge(visszaCimke()) || 'az utolsó lépés'}` : 'Nincs mit visszavonni (Ctrl+Z)';
+}
+// escape-elt szöveg vissza sima szöveggé (title tulajdonsághoz, nem HTML-be)
+const szovegge = h => new DOMParser().parseFromString(h, 'text/html').body.textContent;
 // a soron következő csempe látszódjon (lep)
 function aktivCsempeMutat() { document.querySelector('.tile.active')?.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
 // ---------- nehézség (megjelenítés) ----------
@@ -360,7 +368,7 @@ function renderDetail() {
   const x = byId(selected) || byId(S.enc.active), lapId = lapjaOf(x), lapMod = !!lapId && oldalNezet() === 'lap';
   lapNezetFrissit(lapMod ? lapId : '');
   if (!x) { $('#detail').innerHTML = `<div class="pad muted">Kattints egy csempe nevére a részletes adatlaphoz.<br><br>
-    Gyorsbillentyűk: <span class="kbd">N</span> / <span class="kbd">Szóköz</span> következő, <span class="kbd">P</span> előző, <span class="kbd">Esc</span> ablak bezárása.<br>
+    Gyorsbillentyűk: <span class="kbd">N</span> / <span class="kbd">Szóköz</span> következő, <span class="kbd">P</span> előző, <span class="kbd">Ctrl+Z</span> visszavonás, <span class="kbd">Esc</span> ablak bezárása.<br>
     Dobások: kattints a <span class="roll">1d6+2</span> / <span class="roll hit">+4</span> értékekre. Shift = előny / kritikus, Ctrl = hátrány.</div>`; return; }
   const c = x.c;
   // lap módban kompakt (TERV-oldalpanel-bekeszites.md, 1. lépés): felül egy sor (név, Init, HP, AC, a kapcsoló), a címkék; a többi a ▾ Továbbiak alatt

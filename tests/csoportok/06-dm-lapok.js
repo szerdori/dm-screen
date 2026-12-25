@@ -1082,6 +1082,16 @@ describe('Lap ↔ DM Screen: a két nézet egyezése (2026-12-24)', () => {
     const x = harcba(); W.damage(x, 99); W.save(); await mentve();
     eq([lap(f).concentration, lap(f).conditions, conds(list()[0]), list()[0].conc], ['', ['Prone'], ['Prone'], false]);
   });
+  test('visszavonás lapos karakternél: a koncentráció a varázslat nevével és a hatással együtt jön vissza a lapra; a telefonon közben átírt HP marad', async () => {
+    const f = await npcLoad({hp: {max: 24, cur: 20, temp: 0}, concentration: 'Bless', conditions: ['Bless', 'Prone']}, 'pc');
+    const x = harcba(); W.save(); await mentve(); W.render();
+    const seb = v => { $('.tile .hpin').value = v; click('.tile [data-act="dmg"]'); };
+    seb('99'); await mentve(); eq([lap(f).hp.cur, lap(f).concentration], [0, '']);
+    click('#undoBtn'); await mentve();
+    eq([lap(f).hp.cur, lap(f).concentration, lap(f).conditions.slice().sort()], [20, 'Bless', ['Bless', 'Prone']]);
+    seb('5'); await mentve(); await change(f, {hp: {max: 24, cur: 9, temp: 0}});
+    click('#undoBtn'); await mentve(); eq([lap(f).hp.cur, list()[0].hp], [9, 9]); has(lastLog(), 'máshonnan');
+  });
   test('Exhaustion a csempén és az oldalpanelen a lap szintjével; kézi „Exhaustion” mellett sincs két címke', async () => {
     await npcLoad({exhaustion: 2}, 'pc');
     const x = harcba(); A(`selected = ${JSON.stringify(x.cid)}`); W.render();

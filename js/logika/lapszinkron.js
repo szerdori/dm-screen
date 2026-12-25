@@ -1,7 +1,7 @@
 // Telefonos karakterlapok szinkronja (logika, DOM nélkül): lap ↔ könyvtári lény és harcbeli példány, shadow-összevetéssel (SZERZODES.md).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('lapszinkron', N) és az index.html-ben a lapszinkron.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lapszinkron', 22);
+modul('lapszinkron', 23);
 
 // ---------- telefonos karakterlapok (sheets/{könyvtár-id}, formátum: sheet.js) ----------
 // A lap a játékosé: a telefonján írja, a DM Screen élőben figyeli, és a könyvtári lényt + a harcban lévő példányát frissíti belőle.
@@ -151,6 +151,7 @@ function gazdaEgyeztet(c, s, patch) {
   // a lap gazdája mindig a könyvtárból jön (NPC-nél üres; NPC-ből visszaállítva, vagy ha egy korábbi írás elmaradt, helyreáll)
   if (!s.deleted && (s.owner || '') !== gazda) patch.owner = gazda;
 }
+const koncNevVissza = new Map();  // visszavont megszakítás: harcos-azonosító → a varázslat neve, amire a lap újra koncentrál (visszavonas.js)
 // egy harcos egyeztetése a lappal (cshadow): ami a harcban változott (HP, temp, koncentráció, állapotok), a patch-be kerül
 function harcosEgyeztet(x, c, s, patch) {
   // eddig saját állást tartott (több példány volt), most egyedül maradt: a maximum a lapé, a harcbeli állása lent a lapra megy
@@ -164,7 +165,8 @@ function harcosEgyeztet(x, c, s, patch) {
   let conds = JSON.stringify(pk) !== JSON.stringify(syncedConds(x.cond)) ? syncedConds(x.cond) : s.conditions;
   // a DM a harcban kapcsolta a koncentrációt: ki → a lapon is vége (a koncentrációs hatás is lekerül); be → jelölés név nélkül
   if (pc !== !!x.conc) {
-    patch.concentration = x.conc ? s.concentration || 'Koncentráció' : '';
+    patch.concentration = x.conc ? s.concentration || koncNevVissza.get(x.cid) || 'Koncentráció' : '';
+    koncNevVissza.delete(x.cid);
     if (!x.conc && s.concentration) conds = Sheet.dropConc(conds, s.concentration);
   }
   if (JSON.stringify(conds) !== JSON.stringify(s.conditions)) patch.conditions = conds;

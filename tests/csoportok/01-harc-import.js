@@ -325,6 +325,43 @@ describe('Sebzés és gyógyítás', () => {
 });
 
 // ======================================================================
+describe('Visszavonás (↩, Ctrl+Z; visszavonas.js, 2026-12-25)', () => {
+  const vissza = () => click('#undoBtn'), T = (x, sel) => `#tiles [data-cid="${x.cid}"] ${sel}`;
+  const seb = (x, n) => { $(T(x, '.hpin')).value = n; click(T(x, '[data-act="dmg"]')); };
+  test('sebzés: több lépés visszafelé; a gomb szürke, ha nincs mit; a gomb súgója a lépés neve', () => {
+    const [g] = add(mk('Ogre <b>', {hp: {max: 30}})); ok($('#undoBtn').disabled);
+    seb(g, 5); seb(g, 99); eq([g.hp, g.dead], [0, true]); has($('#undoBtn').title, 'Ogre <b> −99 HP');
+    vissza(); eq([list()[0].hp, list()[0].dead], [25, false]); has(lastLog(), 'Visszavonva'); hasNot(lastLog(), 'Ogre <b>');
+    key(null, 'z', {ctrlKey: true}); eq(list()[0].hp, 30); ok($('#undoBtn').disabled);
+    vissza(); eq(list()[0].hp, 30);
+  });
+  test('mezőben a Ctrl+Z a böngészőé; Enterrel beírt HP és mezőváltozás is visszavonható', () => {
+    const [g] = add(mk('Ogre', {hp: {max: 30}})); const i = $('.tile .hpin'); i.value = '4'; key(i, 'Enter'); eq(g.hp, 26);
+    key($('.tile .hpin'), 'z', {ctrlKey: true}); eq(g.hp, 26);
+    setVal('.tile .init', '17'); eq(list()[0].init, 17); vissza(); eq(list()[0].init, null); vissza(); eq(list()[0].hp, 30);
+  });
+  test('léptetés: a kör, a soros és az állapot körszáma visszaáll, és újra léptetve megint levon', () => {
+    const [a] = add(mk('A')), [b] = add(mk('B')); a.init = 10; b.init = 5; b.cond = [{name: 'Prone', rounds: 1}]; W.lep(1);
+    click('[data-act="next"]'); eq([A('S.enc.active'), b.cond.length], [b.cid, 0]);
+    vissza(); eq([A('S.enc.active'), list()[1].cond], [a.cid, [{name: 'Prone', rounds: 1}]]);
+    click('[data-act="next"]'); eq(list()[1].cond.length, 0);
+    click('[data-act="next"]'); eq(A('S.enc.round'), 2); vissza(); eq([A('S.enc.round'), A('S.enc.active')], [1, b.cid]);
+  });
+  test('eltávolítás, másolat, Új harc és Ürítés is visszavonható, a sorrend marad', () => {
+    const [a, b] = add(mk('A', {hp: {max: 9}}), 2); a.hp = 3; add(pc('Rella')); const sorrend = () => list().map(x => W.nameOf(x)), volt = sorrend();
+    click(T(a, '[data-act="remove"]')); eq(list().length, 2); vissza(); eq([sorrend(), list()[0].hp], [volt, 3]);
+    click(T(b, '[data-act="dup"]')); eq(list().length, 4); vissza(); eq(sorrend(), volt);
+    W.openMenu(); click('[data-act="newFight"]'); eq(list().length, 1); vissza(); eq(sorrend(), volt);
+    W.openMenu(); click('[data-act="clearAll"]'); eq(list().length, 0); vissza(); eq(sorrend(), volt);
+  });
+  test('ami közben máshonnan változott, azt nem írja felül; új állapotnál (visszaállított mentés) nincs mit visszavonni; legfeljebb 20 lépés', () => {
+    const [g] = add(mk('Ogre', {hp: {max: 90}})); seb(g, 5); g.hp = 50; vissza(); eq(list()[0].hp, 50); has(lastLog(), 'máshonnan');
+    for (let i = 0; i < 25; i++) seb(list()[0], 1); eq(A('visszaLepesek().length'), 20);
+    A('S = structuredClone(S)'); eq(A('visszaLepesek().length'), 0);
+  });
+});
+
+// ======================================================================
 describe('Ellenfél / csapattárs és nehézség (DMG 2014)', () => {
   test('alapértelmezett oldalak', () => {
     add(mk()); add(pc('Rella')); add(mk('Bárd', {kind: 'npc'}));

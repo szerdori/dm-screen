@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 21);
+modul('akciok', 22);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -20,6 +20,7 @@ const AKCIOK = {
   // harc
   next: () => lep(1),
   prev: () => lep(-1),
+  undo: () => { if (visszavon()) render(); },
   rollInit: () => openInitMenu(),
   init: el => { rollInitiative(el.dataset.mode); closeModal(); render(); },
   rollCustom: () => { const v = $('#diceInput').value.trim(); if (v) rollDmg(v, '', v); },
@@ -265,7 +266,7 @@ const AKCIOK = {
     log(`＋ ${pcs.length} játékos hozzáadva`); closeModal();
   },
   fiveSearch: () => fiveSearch(),
-  fiveAdd: async el => { const c = await fiveTalalat(el), n = darab(el); addToEncounter(c, n); render(); log(`＋ ${n}× ${esc(c.name)}`); },
+  fiveAdd: async el => { const c = await fiveTalalat(el), n = darab(el), p = harcPillanat(); addToEncounter(c, n); lepesMent(p, `＋ ${n}× ${c.name}`); render(); log(`＋ ${n}× ${esc(c.name)}`); },
   fiveSave: async el => { upsertLibrary(await fiveTalalat(el)); el.textContent = '✓ Mentve'; },
   ddbPasteImport: () => ddbImportText($('#ddbPaste').value),
   ddbClipboard: async () => {
@@ -378,10 +379,17 @@ function akciokEsemenyek() {
   // a statblokk csíkjai (harcter.js, csik): a csík gombja / dobása nem nyitja-csukja a csíkot; a nyitott csík a rajzolás után is nyitva marad
   document.addEventListener('toggle', csikNyitasValt, true);
   document.addEventListener('click', kattintas);
-  document.addEventListener('change', mezoValtozott);
+  document.addEventListener('change', e => visszavonhato(e, mezoValtozott));
   document.addEventListener('input', gepeles);
-  document.addEventListener('keydown', billentyu);
+  document.addEventListener('keydown', e => e.key.length === 1 && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) ? billentyu(e) : visszavonhato(e, billentyu));
   document.addEventListener('paste', ddbBeillesztes);
+}
+// a kezelő előtti és utáni harcállást összeveti: ha változott, a lépés visszavonható (visszavonas.js), és a gomb frissül
+function visszavonhato(e, fn, cimke = e.target.title || '') {
+  const elotte = harcPillanat(), n = visszaLepesek().length, r = fn(e);
+  if (visszaLepesek().length >= n) lepesMent(elotte, cimke.split(/[–(]/)[0].trim());  // a visszavonás maga nem lépés
+  renderVissza();
+  return r;
 }
 function csikNyitasValt(e) {
   const d = e.target; if (!d.matches?.('details[data-nyit]')) return;
@@ -393,11 +401,11 @@ async function kattintas(e) {
   if (sum && t !== sum && t.closest('button, .roll, .pip, .rechallas, input, select') && sum.contains(t.closest('button, .roll, .pip, .rechallas, input, select'))) e.preventDefault();
   for (const [valaszto, fn] of KATTINTASOK) {
     const el = t.closest(valaszto);
-    if (el) { fn(el, e); return; }
+    if (el) { visszavonhato(e, () => fn(el, e)); return; }
   }
   const el = t.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act;
-  if (Object.hasOwn(AKCIOK, act)) await AKCIOK[act](el, e);
+  if (Object.hasOwn(AKCIOK, act)) await visszavonhato(e, () => AKCIOK[act](el, e), el.title || el.textContent);
 }
 function mezoValtozott(e) {
   const t = e.target;
@@ -447,6 +455,7 @@ function billentyu(e) {
   if (t.id === 'diceInput' && e.key === 'Enter') { const v = t.value.trim(); if (v) rollDmg(v, '', v); return; }
   if (t.id === 'fiveQ' && e.key === 'Enter') { fiveSearch(); return; }
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || !$('#modal').hidden) return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); AKCIOK.undo(); return; }
   if (e.key === 'n' || e.key === 'N' || e.key === ' ') { e.preventDefault(); lep(1); }
   else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); lep(-1); }
 }

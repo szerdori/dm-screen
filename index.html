@@ -17,6 +17,7 @@ button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid 
 button:hover{border-color:var(--accent)}
 button.primary{background:var(--accent);color:#1a1405;border-color:var(--accent);font-weight:600}
 button.small{padding:2px 7px;font-size:12px}
+button:disabled{opacity:.45;cursor:default}
 button.on{background:var(--accent);color:#1a1405}
 input,select,textarea{font:inherit;color:var(--text);background:#0f1115;border:1px solid var(--line);border-radius:5px;padding:4px 6px}
 input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
@@ -187,6 +188,7 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
   <button id="diff" data-act="diffInfo" title="Encounter nehézsége (DMG 2014) – kattints a részletekért">–</button>
   <button data-act="prev" title="Előző (P)">◀</button>
   <button class="primary" data-act="next" title="Következő (N vagy Szóköz)">Következő ▶</button>
+  <button id="undoBtn" data-act="undo" disabled>↩ Visszavonás</button>
   <button data-act="rollInit">🎲 Initiative</button>
   <button data-act="openLoot" title="Zsákmány a legyőzött ellenfelek alapján (DMG 2014 kincstáblák)">🎁 Loot</button>
   <button data-act="openParty" title="Harcon kívül: a játékosok passzív értékei, skilljei, felszerelése és pénze">👥 Csapat</button>
@@ -227,7 +229,7 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
 // a közös fájlok várt változata (= a lenti <script src> ?v= száma); a verzióőr (regiFajl) ezzel veti össze a betöltött fájlokat:
 // régi, gyorsítótárazott példánynál a lapokra nem írunk (syncSheets). A fájlok előtt áll, hogy induláskor már meglegyen.
 // Új fájl vagy verzióemelés: a fájlban modul('név', N), itt és a <script src>-ben ugyanaz az N (teszt nézi).
-const VART_MODULOK = {kozos: 5, 'sheet-adat': 2, sheet: 36, szerzodes: 15, tar: 7, alap: 3, leiras: 2, harc: 10, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 2, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 9, lapszinkron: 22, dobaskeres: 2, mentes: 6, konyvtar: 1, felszereles: 2, 'veletlen-build': 1, 'npc-eroforras': 4, harcter: 13, 'jatekos-kepernyo': 3, modal: 3, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 21, indulas: 7};
+const VART_MODULOK = {kozos: 5, 'sheet-adat': 2, sheet: 36, szerzodes: 15, tar: 7, alap: 3, leiras: 2, harc: 10, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 2, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 9, lapszinkron: 23, visszavonas: 1, dobaskeres: 2, mentes: 6, konyvtar: 1, felszereles: 2, 'veletlen-build': 1, 'npc-eroforras': 4, harcter: 14, 'jatekos-kepernyo': 3, modal: 3, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 22, indulas: 7};
 </script>
 <script src="kozos.js?v=5"></script>
 <script src="sheet-adat.js?v=2"></script>
@@ -244,14 +246,15 @@ const VART_MODULOK = {kozos: 5, 'sheet-adat': 2, sheet: 36, szerzodes: 15, tar: 
 <script src="js/logika/import-ddb.js?v=3"></script>
 <script src="js/logika/import-json.js?v=2"></script>
 <script src="js/logika/szabalykonyv.js?v=9"></script>
-<script src="js/logika/lapszinkron.js?v=22"></script>
+<script src="js/logika/lapszinkron.js?v=23"></script>
+<script src="js/logika/visszavonas.js?v=1"></script>
 <script src="js/logika/dobaskeres.js?v=2"></script>
 <script src="js/logika/mentes.js?v=6"></script>
 <script src="js/logika/konyvtar.js?v=1"></script>
 <script src="js/logika/felszereles.js?v=2"></script>
 <script src="js/logika/veletlen-build.js?v=1"></script>
 <script src="js/logika/npc-eroforras.js?v=4"></script>
-<script src="js/felulet/harcter.js?v=13"></script>
+<script src="js/felulet/harcter.js?v=14"></script>
 <script src="js/felulet/jatekos-kepernyo.js?v=3"></script>
 <script src="js/felulet/modal.js?v=3"></script>
 <script src="js/felulet/konyvtar-ablak.js?v=11"></script>
@@ -259,7 +262,7 @@ const VART_MODULOK = {kozos: 5, 'sheet-adat': 2, sheet: 36, szerzodes: 15, tar: 
 <script src="js/felulet/veletlen-ablak.js?v=1"></script>
 <script src="js/felulet/szerkeszto.js?v=8"></script>
 <script src="js/felulet/ablakok.js?v=9"></script>
-<script src="js/felulet/akciok.js?v=21"></script>
+<script src="js/felulet/akciok.js?v=22"></script>
 <script src="js/indulas.js?v=7"></script>
 
 <script src="firebase-config.js"></script>
