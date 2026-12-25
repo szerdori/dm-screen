@@ -1098,4 +1098,23 @@ describe('Telefonos karakterlap (karakter.html)', () => {
       }
     } finally { fr.width = w0; megjTorol(); }
   });
+  ktest('sok pöttyös erőforrás (Lay on Hands) 320, 420 és 720 px-en, normál és nagy betűvel: a név nem törik betűnként, a pöttyök alatta, a soron belül; kevés pötty a név mellett marad', async () => {
+    const fr = document.getElementById('karakter'), w0 = fr.width;
+    fr.style.flex = 'none';  // a tesztoldal sorában a keret összemenne, és nem a kért szélesség érvényesülne
+    try {
+      for (const meret of ['', 'nagy', 'extra']) for (const w of [320, 420, 720]) {
+        const hol = `${meret || 'normál'}, ${w} px`;
+        megjTorol(); if (meret) K.megjAllit('betumeret', meret);
+        fr.width = w; await until(() => K.innerWidth === w, 2000, hol);
+        openSheet({classes: [{name: 'Paladin', level: 4}], resources: [{name: 'Lay on Hands', max: 20, used: 7, reset: 'long'}, {name: 'Ki', max: 2, used: 0, reset: 'short'}]});
+        kclick('[data-tab="harc"]');
+        const [lay, ki] = ['0', '1'].map(i => kq(`[data-act="res"][data-i="${i}"]`).closest('.li')), r = (li, q) => li.querySelector(q).getBoundingClientRect();
+        ok(r(lay, '.nm').width >= 140, `${hol}: a név széles (${r(lay, '.nm').width})`);
+        ok(r(lay, '.pips').top >= r(lay, '.nm').bottom, `${hol}: a pöttyök a név alatt`);
+        ok(r(lay, '.pips').right <= lay.getBoundingClientRect().right, `${hol}: a pöttyök a soron belül`);
+        ok(r(ki, '.pips').top < r(ki, '.nm').bottom, `${hol}: két pötty a név mellett`);
+        ok(K.document.documentElement.scrollWidth <= K.document.documentElement.clientWidth + 1, `${hol}: nincs vízszintes görgetés`);
+      }
+    } finally { fr.width = w0; fr.style.flex = ''; megjTorol(); }
+  });
 });

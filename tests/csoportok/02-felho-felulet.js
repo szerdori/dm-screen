@@ -1305,6 +1305,13 @@ describe('⚡ Erőforrások a statblokkban és a csempén (TERV-npc-kovetes.md, 
     const [p] = add(pc('Rella')); nyit(p); ok(!$('#detail .eroforras'), 'játékosnál nincs');
     const [g] = add(mk('Sima', {actions: []})); nyit(g); ok(!$('#detail .eroforras'), 'üres');
   });
+  test('sok pötty (Követendő: 20): a név nem törik betűnként, a pöttyök a blokkon belül maradnak', () => {
+    const [x] = add(mk('Paladin NPC', {actions: [], kovetendo: 'Lay on Hands: 20'})); nyit(x);
+    const sor = $('#detail .eroforras .eli'), nm = sor.querySelector('.nm').getBoundingClientRect(), pips = sor.querySelector('.pips').getBoundingClientRect();
+    eq(sor.querySelectorAll('.pip').length, 20);
+    ok(nm.width >= 110, `a név széles (${nm.width})`);
+    ok(pips.right <= sor.getBoundingClientRect().right + 1, 'a pöttyök a soron belül');
+  });
   test('Követendő a szerkesztőben: beírva menti, a harcban pöttyöt kap; XSS-biztos (név, kulcs, emlékeztető)', () => {
     let kapott = null;
     W.openEditor(W.normCreature(mk('Szerkesztett')), c => kapott = c);
