@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 22);
+modul('akciok', 23);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -44,6 +44,7 @@ const AKCIOK = {
   toggleDead: el => harcMod(el, x => { x.dead = !x.dead; }),
   toggleSide: el => harcMod(el, x => { x.side = sideOf(x) === 'enemy' ? 'ally' : 'enemy'; }),
   toggleHidden: el => harcMod(el, x => { x.hiddenP = !x.hiddenP; }),
+  tileMenu: el => { const cid = harcos(el).cid; csempeMenuNyit(csempeMenu === cid ? null : cid); },
   dup: el => { const x = harcos(el); addToEncounter({...x.c, id: x.c.libId || x.c.id}, 1); render(); },
   remove: el => {
     const x = harcos(el);
@@ -399,6 +400,7 @@ async function kattintas(e) {
   const t = e.target;
   const sum = t.closest('summary');
   if (sum && t !== sum && t.closest('button, .roll, .pip, .rechallas, input, select') && sum.contains(t.closest('button, .roll, .pip, .rechallas, input, select'))) e.preventDefault();
+  if (csempeMenu && !t.closest('[data-act="tileMenu"]')) csempeMenuNyit(null);
   for (const [valaszto, fn] of KATTINTASOK) {
     const el = t.closest(valaszto);
     if (el) { visszavonhato(e, () => fn(el, e)); return; }
@@ -444,7 +446,7 @@ function gepeles(e) {
 }
 function billentyu(e) {
   const t = e.target;
-  if (e.key === 'Escape') { if (!$('#modal').hidden) closeModal(); else if (selected) { selected = null; render(); } return; }
+  if (e.key === 'Escape') { if (csempeMenu) csempeMenuNyit(null); else if (!$('#modal').hidden) closeModal(); else if (selected) { selected = null; render(); } return; }
   if (t.classList?.contains('hpin') && e.key === 'Enter') {
     const x = byId(t.closest('[data-cid]').dataset.cid), n = parseInt(t.value);
     t.value = '';

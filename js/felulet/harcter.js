@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 14);
+modul('harcter', 15);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -147,6 +147,21 @@ function tileTamadasok(x) {
   c.reactions.forEach(a => others.push('R: ' + a.name));
   return {atkRows, others};
 }
+// a csempe „⋯” menüje (ritka, felirattal ellátott gombok): egyszerre egy csempéé van nyitva; máshová kattintva bezárul (akciok.js)
+let csempeMenu = null;
+function csempeMenuHtml(x) {
+  const ellenfel = sideOf(x) === 'enemy';
+  return `<div class="tmenu" ${csempeMenu === x.cid ? '' : 'hidden'}>
+      <button data-act="toggleSide">⇄ Legyen ${ellenfel ? 'csapattárs' : 'ellenfél'}</button>
+      <button data-act="toggleDead">${x.dead ? '❤ Újra él' : '💀 Halott'}</button>
+      <button data-act="dup">⎘ Még egy ilyen</button>
+      <button class="torles" data-act="remove">✕ Eltávolítás</button>
+    </div>`;
+}
+function csempeMenuNyit(cid) {
+  csempeMenu = cid;
+  document.querySelectorAll('#tiles .tmenu').forEach(m => { m.hidden = m.closest('[data-cid]').dataset.cid !== cid; });
+}
 function tileHtml(x) {
   const c = x.c, max = c.hp.max || 1;
   const pct = Math.max(0, Math.min(100, x.hp / max * 100));
@@ -179,13 +194,12 @@ function tileHtml(x) {
     ${chips ? `<div class="conds">${chips}</div>` : ''}
     ${atkRows.length ? `<div class="atks">${atkRows.slice(0, 6).join('')}</div>` : ''}
     ${others.length ? `<div class="other">${esc(others.join(' · '))}</div>` : ''}
-    <div class="t-foot"><button class="sidebtn ${esc(sideOf(x))}" data-act="toggleSide" title="Kattints az oldal váltásához (ellenfél ↔ csapattárs)">${SIDE_HU[sideOf(x)]}</button>${pips}<span class="grow"></span>
+    <div class="t-foot">${pips}<span class="grow"></span>
       <button class="small ${x.conc ? 'on' : ''}" data-act="toggleConc" title="Koncentráció">C</button>
       <button class="small ${x.hiddenP ? 'on' : ''}" data-act="toggleHidden" title="Elrejtés az Initiative trackerről (pl. lesben álló ellenfél)">🙈</button>
-      <button class="small" data-act="toggleDead" title="Halott / él">💀</button>
-      <button class="small" data-act="dup" title="Még egy ilyen">⎘</button>
-      <button class="small" data-act="remove" title="Eltávolítás">✕</button>
+      <button class="small" data-act="tileMenu" title="Oldal váltása, halott / él, másolat, eltávolítás">⋯</button>
     </div>
+    ${csempeMenuHtml(x)}
   </div>`;
 }
 // állapot leírása a csempéről és az oldalpanelről (TERV-fejlesztesek-2026-11-21.md, 1. lépés): név, hátralévő körök, saját magyar összefoglaló,

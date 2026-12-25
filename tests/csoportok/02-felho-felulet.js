@@ -260,6 +260,13 @@ describe('Felület', () => {
     on(b, '.t-name'); eq(A('selected'), b.cid);
     click('[data-act="deselect"]'); eq(A('selected'), null);
   });
+  test('a csempe „⋯” menüje: egyszerre egy nyitva; máshová kattintva, választásra és Escre bezárul; feliratos gombok', () => {
+    const [a] = add(mk('A')), [b] = add(mk('B')), menu = x => $(`#tiles [data-cid="${x.cid}"] .tmenu`), gomb = x => `#tiles [data-cid="${x.cid}"] [data-act="tileMenu"]`;
+    ok(menu(a).hidden && menu(b).hidden); click(gomb(a)); ok(!menu(a).hidden); W.render(); ok(!menu(a).hidden, 'újrarajzolás után is nyitva');
+    click(gomb(b)); ok(menu(a).hidden && !menu(b).hidden); has(menu(b).textContent, 'Eltávolítás'); has(menu(b).textContent, 'Legyen csapattárs');
+    click('#board'); ok(menu(b).hidden, 'máshová kattintva'); click(gomb(b)); key(null, 'Escape'); ok(menu(b).hidden, 'Esc');
+    click(gomb(b)); click(`#tiles [data-cid="${b.cid}"] [data-act="toggleSide"]`); eq(W.sideOf(b), 'ally'); ok(menu(b).hidden); has(menu(b).textContent, 'Legyen ellenfél');
+  });
   test('Menü → Ürítés (Mégse = marad), nehézség ablak bezárása, mentett encounter törlése, forráskönyvek kijelölése', () => {
     add(mk()); W.openMenu();
     W.confirm = () => false; click('[data-act="clearAll"]'); eq(list().length, 1, 'Mégse');
