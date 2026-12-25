@@ -185,7 +185,7 @@ describe('Karakterlap a DM Screenben (szinkron, import, mentés)', () => {
     // kapcsoló: statblokk, és ez megmarad
     click('#detail [data-act="oldalNezet"][data-v="statblokk"]');
     ok($('#lapNezet').hidden && $('#detail .sb'), 'statblokk'); eq(BT.olvas(k), 'statblokk');
-    ok($('#detail [data-act="addCond"]') && !$('#detail .ctl.kompakt'), 'statblokk módban a teljes vezérlő'); eq(W.getComputedStyle($('#dice')).height, '260px');
+    ok(!$('#detail [data-act="addCond"]') && $('#detail .ctl.kompakt'), 'statblokk módban is kompakt vezérlő'); eq(W.getComputedStyle($('#dice')).height, '260px');
     valaszt(a); ok($('#lapNezet').hidden && $('#detail .sb'), 'másik játékosnál is');
     click('#detail [data-act="oldalNezet"][data-v="lap"]'); ok(!$('#lapNezet').hidden && !$('#detail .sb')); eq(BT.olvas(k), null);
     // szörny: statblokk, nincs kapcsoló
@@ -1037,7 +1037,7 @@ describe('Lap ↔ DM Screen: a két nézet egyezése (2026-12-24)', () => {
     const f = await npcLoad({hp: {max: 24, cur: 20, temp: 0}});
     const x = harcba(), ment = async cid => {
       A(`selected = ${JSON.stringify(cid)}`); W.oldalNezetAllit('statblokk'); W.render();
-      try { click('#detail [data-act="saveToLib"]'); await mentve(); } finally { W.oldalNezetAllit('lap'); W.eval('selected = null'); }
+      try { A('tovabbiakNyitva = true'); W.render(); click('#detail [data-act="saveToLib"]'); await mentve(); } finally { W.oldalNezetAllit('lap'); W.eval('selected = null'); }
     };
     W.damage(x, 8); await ment(x.cid);
     eq([lap(f).hp.cur, lap(f).hp.max, lib().hp.cur], [12, 24, 12]);
@@ -1060,7 +1060,7 @@ describe('Lap ↔ DM Screen: a két nézet egyezése (2026-12-24)', () => {
     try {
       setVal('#detail [data-f="ac"]', '20'); await mentve();
       eq([lap(f).ac, lap(f).ov?.ac, lib().ac, list()[0].c.ac], [18, 18, 20, 20]);
-      setVal('#detail [data-f="max"]', '15'); await mentve();
+      click('#detail [data-act="tovabbiak"]'); setVal('#detail [data-f="max"]', '15'); await mentve();
       eq([lap(f).hp.max, lap(f).hp.cur, lap(f).ov?.hpMax, lib().hp.max, list()[0].hp], [15, 15, 15, 15, 15]);
     } finally { W.oldalNezetAllit('lap'); W.eval('selected = null'); }
   });
@@ -1076,7 +1076,7 @@ describe('Lap ↔ DM Screen: a két nézet egyezése (2026-12-24)', () => {
     A(`selected = ${JSON.stringify(h.cid)}`); W.render();
     setVal('#detail [data-f="hp"]', '0'); eq(h.conc, false);
     A(`selected = ${JSON.stringify(o.cid)}`); W.render();
-    $('#condSel').value = 'Stunned'; click('#detail [data-act="addCond"]'); eq(o.conc, false);
+    click('#detail [data-act="tovabbiak"]'); $('#condSel').value = 'Stunned'; click('#detail [data-act="addCond"]'); eq(o.conc, false);
     fresh();
     const f = await npcLoad({concentration: 'Bless', conditions: ['Bless', 'Prone']}, 'pc');
     const x = harcba(); W.damage(x, 99); W.save(); await mentve();

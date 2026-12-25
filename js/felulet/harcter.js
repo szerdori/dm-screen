@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 20);
+modul('harcter', 21);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -424,40 +424,24 @@ function renderDetail() {
     Gyorsbillentyűk: <span class="kbd">N</span> / <span class="kbd">Szóköz</span> következő, <span class="kbd">P</span> előző, <span class="kbd">Ctrl+Z</span> visszavonás, <span class="kbd">Esc</span> ablak bezárása.<br>
     Dobások: kattints a <span class="roll">1d6+2</span> / <span class="roll hit">+4</span> értékekre. Shift = előny / kritikus, Ctrl = hátrány.</div>`; return; }
   const c = x.c;
-  // lap módban kompakt (TERV-oldalpanel-bekeszites.md, 1. lépés): felül egy sor (név, Init, HP, AC, a kapcsoló), a címkék; a többi a ▾ Továbbiak alatt
+  // felül egy sor (név, Init, HP, AC) és a címkék, alatta rögtön a statblokk vagy a lap; a ritkább vezérlők a ▾ Továbbiak alatt
   const fejSor = `<div class="row"><b style="flex:1">${esc(nameOf(x))}</b><span class="muted">${KIND_HU[c.kind] || ''}</span>
-        <select data-f="side">${Object.entries(SIDE_HU).map(([k, l]) => `<option value="${k}" ${sideOf(x) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        ${selected && selected !== S.enc.active ? '<button class="small" data-act="deselect">aktuálishoz vissza</button>' : ''}</div>`;
+        <select data-f="side">${Object.entries(SIDE_HU).map(([k, l]) => `<option value="${k}" ${sideOf(x) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
   const kapcsolo = lapId ? `<span class="nezetvalto"><button class="small ${lapMod ? 'on' : ''}" data-act="oldalNezet" data-v="lap" title="A telefonos lap (fülek, dobógombok, varázslatok)">📱 Lap</button><button class="small ${lapMod ? '' : 'on'}" data-act="oldalNezet" data-v="statblokk" title="A régi, szörny-stílusú statblokk">📜 Statblokk</button></span>` : '';
-  if (lapMod) {
-    $('#detail').innerHTML = `<div data-cid="${esc(x.cid)}">
+  $('#detail').innerHTML = `<div data-cid="${esc(x.cid)}">
     <div class="ctl kompakt">
-      <div class="row"><b class="knev" title="${esc(KIND_HU[c.kind] || '')}">${esc(nameOf(x))}</b>
+      <div class="row"><b class="knev" title="${esc(nameOf(x))}${KIND_HU[c.kind] ? ` (${esc(KIND_HU[c.kind])})` : ''}">${esc(nameOf(x))}</b>
         <label>Init</label><input type="number" data-f="init" value="${esc(x.init ?? '')}" style="width:46px">
         <label>HP</label><input type="number" data-f="hp" value="${esc(x.hp)}" style="width:52px"><span class="muted">/ ${esc(c.hp.max)}${x.temp ? ' +' + esc(x.temp) : ''}</span>
         <label>AC</label><input type="number" data-f="ac" value="${esc(c.ac)}" style="width:46px">
-        <span class="grow"></span>${selected && selected !== S.enc.active ? '<button class="small" data-act="deselect" title="Vissza az aktuális harcoshoz">↩</button>' : ''}${kapcsolo}<button class="small ${tovabbiakNyitva ? 'on' : ''}" data-act="tovabbiak" title="Oldal, max HP, temp, állapot hozzáadása, nyilvános név, jegyzet, szerkesztés">${tovabbiakNyitva ? '▴' : '▾'} Továbbiak</button></div>
+        <span class="grow"></span>${selected && selected !== S.enc.active ? '<button class="small" data-act="deselect" title="Vissza az aktuális harcoshoz">↩ aktuális</button>' : ''}${kapcsolo}<button class="small ${tovabbiakNyitva ? 'on' : ''}" data-act="tovabbiak" title="Oldal, max HP, temp, állapot hozzáadása, nyilvános név, jegyzet, szerkesztés">${tovabbiakNyitva ? '▴' : '▾'} Továbbiak</button></div>
       ${condChips(x)}
-      ${c.kind === 'npc' ? lapStatSor(SHEETS[lapId]) : ''}
+      ${lapMod && c.kind === 'npc' ? lapStatSor(SHEETS[lapId]) : ''}
+      ${x.notes && !tovabbiakNyitva ? `<div class="knote" data-act="tovabbiak" title="Jegyzet – kattints a szerkesztéshez">📌 ${esc(x.notes)}</div>` : ''}
       ${tovabbiakNyitva ? `${fejSor}<div class="row"><label>Max HP</label><input type="number" data-f="max" value="${esc(c.hp.max)}" style="width:60px"><label>Temp</label><input type="number" data-f="temp" value="${esc(x.temp)}" style="width:52px"></div>
       ${condSor(x)}${nyilvanosSor(x)}` : ''}
     </div>
-  </div>`;
-    return;
-  }
-  $('#detail').innerHTML = `<div data-cid="${esc(x.cid)}">
-    <div class="ctl">
-      ${fejSor}
-      <div class="row">
-        <label>Init</label><input type="number" data-f="init" value="${esc(x.init ?? '')}" style="width:52px">
-        <label>HP</label><input type="number" data-f="hp" value="${esc(x.hp)}"> / <input type="number" data-f="max" value="${esc(c.hp.max)}">
-        <label>Temp</label><input type="number" data-f="temp" value="${esc(x.temp)}" style="width:52px">
-        <label>AC</label><input type="number" data-f="ac" value="${esc(c.ac)}" style="width:52px">
-      </div>
-      ${condSor(x)}${condChips(x)}${nyilvanosSor(x)}
-      ${kapcsolo ? `<div class="row">${kapcsolo}</div>` : ''}
-    </div>
-    ${statblock(c, x)}
+    ${lapMod ? '' : statblock(c, x)}
   </div>`;
   if ($('#detail .sb .lvl, #detail .sb .npcvar')) szabalykonyvKell(statblokkFrissit);  // van varázslata: kell a szabálykönyv
 }
@@ -473,8 +457,8 @@ function lapStatSor(s) {
   return `<div class="abil lapstat">${ABIL.map(a => `<div><span class="roll hit" data-hit="${esc(sgn(proba(a)))}" data-d20="check:${a}" data-label="${ABIL_FULL[a]} próba" title="${ABIL_FULL[a]} próba"><small>${a.toUpperCase()}</small>${esc(s.abilities[a])} (${esc(sgn(mod(s.abilities[a])))})</span>
     <span class="sv roll hit" data-hit="${esc(sgn(Sheet.saveBonus(s, a)))}" data-d20="save:${a}" data-label="${ABIL_FULL[a]} mentő" title="${ABIL_FULL[a]} mentő">mentő ${esc(sgn(Sheet.saveBonus(s, a)))}${s.saveProf.includes(a) ? ' ●' : ''}</span></div>`).join('')}</div>`;
 }
-// az oldalpanel részei (a renderDetail rakja össze; a kompakt és a teljes nézet is ezeket használja)
-let tovabbiakNyitva = false;  // lap módban a ▾ Továbbiak nyitva (amíg az oldal nyitva van)
+// az oldalpanel részei (a renderDetail rakja össze)
+let tovabbiakNyitva = false;  // a ▾ Továbbiak nyitva (amíg az oldal nyitva van)
 function condSor(x) {
   return `<div class="row">
         <select id="condSel">${CONDITIONS.map(k => `<option title="${esc(Sheet.condLeiras(k).hu)}">${k}</option>`).join('')}<option value="">egyéni…</option></select>

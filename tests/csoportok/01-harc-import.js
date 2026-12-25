@@ -325,7 +325,7 @@ describe('Sebzés és gyógyítás', () => {
     const [a] = add(mk('A')); click('.tile .t-name');
     const h = $('.tile .hpin'); h.focus(); h.value = '7'; A('Ertesito.lapokValtoztak()');
     ok($('.tile .hpin') !== h, 'újrarajzolt'); eq([$('.tile .hpin').value, W.document.activeElement === $('.tile .hpin')], ['7', true]);
-    const p = $('#detail [data-f="pubName"]');
+    click('#detail [data-act="tovabbiak"]'); const p = $('#detail [data-f="pubName"]');
     p.focus(); p.value = 'Csuk'; p.setSelectionRange(2, 2); A('Ertesito.lapokValtoztak()'); const q = $('#detail [data-f="pubName"]'); eq([q.value, q.selectionStart, W.document.activeElement === q], ['Csuk', 2, true]);
   });
   test('T gomb beállítja a temp HP-t', () => {
@@ -839,14 +839,14 @@ describe('Könyvtár', () => {
   test('az encounterben szerkesztett lény csak arra a példányra hat', () => {
     const [a] = add(mk(), 2);
     click($$('.tile [data-act="select"]').find(e => e.classList.contains('t-name')));
-    click('[data-act="editCombatant"]');
+    A('tovabbiakNyitva = true'); W.render(); click('[data-act="editCombatant"]');
     $('#edForm').elements.ac.value = '20'; click('[data-act="edSave"]');
     eq(list().map(x => x.c.ac).sort(), [15, 20]);
   });
   test('„Mentés a könyvtárba” visszaírja a módosítást', () => {
     const c = W.upsertLibrary(W.normCreature(mk())); const [x] = add(c);
     x.c.ac = 18; W.selected = x.cid; A(`selected = ${JSON.stringify(x.cid)}`); W.render();
-    click('[data-act="saveToLib"]');
+    ok(!$('[data-act="saveToLib"]'), 'a Továbbiak alatt'); click('#detail [data-act="tovabbiak"]'); click('[data-act="saveToLib"]');
     eq([A('S.library').length, A('S.library')[0].ac], [1, 18]);
   });
   test('keresés és szűrés', () => {

@@ -76,7 +76,7 @@ function fresh() {
   W.confirm = () => true; W.alert = () => {}; W.prompt = () => null;
   A(`Tar.kapcsol(null); authInfo = {status: 'unconfigured'}; clearTimeout(saveTimer); saveTimer = null;
      S = {library: [], enc: {list: [], round: 1, active: null}, saved: [], settings: {groupInit: true, rollHp: false, sources: ['MM']}};
-     selected = null; logLines = []; libTab = 'lib'; lastSaved = emptySaved();
+     selected = null; tovabbiakNyitva = false; logLines = []; libTab = 'lib'; lastSaved = emptySaved();
      fiveIndex = null; fiveData = {}; fiveResults = []; backupWarn = ''; lootData = null; lootResult = null;
      partySort = {p: {col: null, dir: 1}, s: {col: null, dir: 1}}; partySkillLeiras = null; szabalyHibaAt = 0;
      SHEETS = {}; shadow = {}; cshadow = {}; sheetOps = {set: new Set(), del: new Set()}; sheetUnsub = null; sheetsWarn = ''; rulebook = null; itemResults = []; latottDobas = {}; dobasokElso = true; keresek = [];

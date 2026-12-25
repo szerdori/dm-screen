@@ -190,7 +190,7 @@ describe('Felület', () => {
     stubRnd(10); click('#detail [data-save="con"]'); has(lastLog(), 'Constitution mentő'); has(lastLog(), '<b>15</b>');
   });
   test('adatlap: állapot hozzáadása körszámmal; a címke a leírást nyitja (nem töröl), az eltávolítás az ablak gombjával (TERV-fejlesztesek-2026-11-21.md, 1. lépés)', () => {
-    const [g] = add(mk()); click('.tile .t-name');
+    const [g] = add(mk()); click('.tile .t-name'); click('#detail [data-act="tovabbiak"]');
     $('#condSel').value = 'Prone'; $('#condRounds').value = '2'; click('[data-act="addCond"]');
     eq(g.cond, [{name: 'Prone', rounds: 2}]);
     ok($('#condSel option[title]').title.length > 10, 'a választóban a leírás a title-ben');
@@ -208,7 +208,7 @@ describe('Felület', () => {
     g.cond.shift(); click('#modalBox [data-act="condRmAblak"]'); eq(g.cond.map(k => k.name), ['Poisoned'], 'a Poisoned megmaradt');
   });
   test('adatlap mezők: initiative, HP, max HP, AC, oldal, álnév, rejtett', () => {
-    const [g] = add(mk()); click('.tile .t-name');
+    const [g] = add(mk()); click('.tile .t-name'); click('#detail [data-act="tovabbiak"]');
     setVal('#detail [data-f="init"]', '14'); setVal('#detail [data-f="hp"]', '3'); setVal('#detail [data-f="max"]', '9');
     setVal('#detail [data-f="ac"]', '17'); setVal('#detail [data-f="side"]', 'ally'); setVal('#detail [data-f="pubName"]', 'Árny');
     const hid = $('#detail [data-f="hiddenP"]'); hid.checked = true; hid.dispatchEvent(new W.Event('change', {bubbles: true}));
@@ -304,6 +304,12 @@ describe('Felület', () => {
     W.lep(1); eq(nevek(), ['C', 'D', '<i>A']); has($('#sorrend').textContent, '(2. kör)');
     click($$('#sorrend button')[1]); eq(A('selected'), d.cid);
     W.lep(1); W.lep(1); eq([nevek()[0], A('S.enc.round')], ['<i>A', 2]); c.dead = d.dead = true; W.render(); eq(nevek(), ['<i>A']); hasNot($('#sorrend').textContent, 'Következik');
+  });
+  test('oldalpanel: a statblokk a vezérlősor alatt rögtön látszik, a ritka mezők a ▾ Továbbiak alatt; a jegyzet csukva is olvasható', () => {
+    const [g] = add(mk('Ogre')); g.notes = 'Rellát támadja <b>'; click('.tile .t-name');
+    ok($('#detail .sb') && $('#detail [data-f="hp"]') && $('#detail [data-f="ac"]')); ok(!$('#detail [data-f="notes"]') && !$('#detail [data-act="addCond"]'));
+    has($('#detail .knote').textContent, 'Rellát támadja <b>'); ok($('#detail .ctl').offsetHeight < 130, 'alacsony: ' + $('#detail .ctl').offsetHeight);
+    click('#detail .knote'); eq($('#detail [data-f="notes"]').value, 'Rellát támadja <b>'); ok(!$('#detail .knote') && $('#detail [data-act="editCombatant"]'));
   });
   test('a rejtett lény csempéje teljes fényerejű, szaggatott kerettel; csak a halott halvány', () => {
     const [a] = add(mk('A')); a.hiddenP = true; W.render();

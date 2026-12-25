@@ -114,7 +114,7 @@ describe('Játékos app: láthatóság és közzététel', () => {
     const [x] = W.addToEncounter(A('S.library[0]'), 1);
     A('S.library[0].share.vis = "dm"');  // hozzáadás után a könyvtárban változott
     A(`selected = ${JSON.stringify(x.cid)}`); W.render();
-    click('[data-act="editCombatant"]');
+    A('tovabbiakNyitva = true'); W.render(); click('[data-act="editCombatant"]');
     const fm = $('#edForm');
     ok(fm && !$('#shareBox').hidden, 'nincs játékos app rész');
     eq([fm.elements.owner.value, fm.elements.shareVis.value], ['a@x.hu', 'dm'], 'a könyvtár friss értéke');
