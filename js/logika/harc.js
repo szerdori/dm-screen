@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 15);
+modul('harc', 16);
 
 // ---------- kocka ----------
 // szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
@@ -143,8 +143,13 @@ function encounterBetoltese(enc) {
 // kinek a köre kezdődött már el ebben a körben (kör|harcos): ◀ után újra rálépve a körszám, a Recharge és a legendás akció nem jár le / nem dob még egyszer.
 // Csak a memóriában, amíg az oldal nyitva van.
 let megkezdettKorok = new Set(), megkezdettS = null;
+// visszaállított mentés, importálás (új S): más harc, a jegyzet üresen indul
+function megkezdettFriss() {
+  if (megkezdettS !== S) { if (megkezdettS) megkezdettKorok = new Set(); megkezdettS = S; }
+  return megkezdettKorok;
+}
 function startTurn(x) {
-  if (megkezdettS !== S) { if (megkezdettS) megkezdettKorok = new Set(); megkezdettS = S; }  // visszaállított mentés, importálás: más harc
+  megkezdettFriss();
   const kulcs = (S.enc.round || 1) + '|' + x.cid;
   if (megkezdettKorok.has(kulcs)) { Ertesito.naplo(`▶ ${esc(nameOf(x))} köre (újra)`, 'turn'); return; }
   megkezdettKorok.add(kulcs);

@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 24);
+modul('harcter', 25);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -48,6 +48,7 @@ function linkify(s) {
 
 // ---------- megjelenítés ----------
 function render() {
+  if (document.activeElement) regiMezok.add(document.activeElement);  // ha a rajzolás lecseréli, a kikerülése nem számít kilépésnek
   $('#roundNo').textContent = S.enc.round || 1;
   renderSorrend(); renderKijeloles(); renderTiles(); renderDetail(); renderDiff(); renderNag(); renderVissza(); broadcast();
 }
@@ -144,13 +145,13 @@ function rajzolGepelesKozben() {
   const mezo = hol && cid && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) ? (a.id ? '#' + a.id : a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.classList.contains('hpin') ? '.hpin' : a.classList.contains('init') ? '.init' : '') : '';
   // csak az átírt, de még nem alkalmazott érték marad; ha csak belekattintott, a friss érték látszik
   const ertek = a?.value, atirt = !!mezo && a.type !== 'checkbox' && a.tagName !== 'SELECT' && ertek !== a.defaultValue;
-  regiMezok.add(a || document.body);
   let tol = null, ig = null;
   if (mezo) try { tol = a.selectionStart; ig = a.selectionEnd; } catch { /* a számmezőnek nincs kurzorpozíciója */ }
   render();
   const uj = mezo && document.querySelector(`#${hol.id} [data-cid="${CSS.escape(cid)}"] ${mezo}`);
   if (!uj) return;
   uj.focus({preventScroll: true});
+  regiMezok.delete(uj);
   if (!atirt) return;
   uj.value = ertek;
   // a kódból visszatett értékre a böngésző kilépéskor nem küld change-et: itt pótoljuk, hogy a beírt szám ne vesszen el

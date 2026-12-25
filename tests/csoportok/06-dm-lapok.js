@@ -1098,6 +1098,7 @@ describe('Lap ↔ DM Screen: a két nézet egyezése (2026-12-24)', () => {
     const seb = v => { $('.tile .hpin').value = v; click('.tile [data-act="dmg"]'); };
     seb('99'); await mentve(); await change(f, {conditions: ['Prone']});
     click('#undoBtn'); await mentve(); eq([lap(f).concentration, lap(f).conditions.slice().sort()], ['Bless', ['Bless', 'Prone']], 'a Prone marad, a Bless visszajön');
+    const x = list()[0]; x.cond[0].rounds = 5; W.lep(1); eq(x.cond[0].rounds, 4); W.eval('visszaLepesek().length = 0');
     seb('99'); await mentve(); await change(f, {hp: {max: 24, cur: 5, temp: 0}, concentration: 'Haste', conditions: ['Haste']});
     click('#undoBtn'); await mentve(); eq([lap(f).concentration, lap(f).conditions, lap(f).hp.cur], ['Haste', ['Haste'], 5]);
   });
@@ -1109,7 +1110,16 @@ describe('Lap ↔ DM Screen: a két nézet egyezése (2026-12-24)', () => {
     const f = await npcLoad({auto: true, build: {levels: [], spells: {}}, cache: {}, ac: 14, ov: {hpMax: 24}, hp: {max: 24, cur: 24, temp: 0}}, 'pc');
     const x = harcba(); W.save(); await mentve(); A(`selected = ${JSON.stringify(x.cid)}`); W.render();
     setVal('#detail [data-f="ac"]', '18'); await mentve(); eq([lap(f).ac, lap(f).ov.ac], [18, 18]);
-    click('#undoBtn'); await mentve(); eq([lap(f).ac, lap(f).ov], [14, {hpMax: 24}]); W.eval('selected = null');
+    click('#undoBtn'); await mentve(); eq([lap(f).ac, lap(f).ov], [14, {hpMax: 24}]);
+    // két gyors módosítás a mentés előtt, egy visszavonás: az első módosítás felülírása marad
+    setVal('#detail [data-f="ac"]', '15'); setVal('#detail [data-f="ac"]', '16'); await mentve(); click('#undoBtn'); await mentve(); eq([lap(f).ac, lap(f).ov.ac], [15, 15]);
+    click('#undoBtn'); await mentve(); eq(lap(f).ov, {hpMax: 24}); W.eval('selected = null');
+  });
+  test('visszavonás: két gyors visszavonás (AC, max HP) után a motoros lapon egyik felülírás sem marad', async () => {
+    const f = await npcLoad({auto: true, build: {levels: [], spells: {}}, cache: {}, ac: 14, hp: {max: 24, cur: 24, temp: 0}}, 'pc');
+    const x = harcba(); W.save(); await mentve(); A(`selected = ${JSON.stringify(x.cid)}; tovabbiakNyitva = true`); W.render();
+    setVal('#detail [data-f="ac"]', '18'); await mentve(); setVal('#detail [data-f="max"]', '30'); await mentve(); eq(lap(f).ov, {ac: 18, hpMax: 30});
+    click('#undoBtn'); click('#undoBtn'); await mentve(); eq([lap(f).ac, lap(f).hp.max, lap(f).ov], [14, 24, {}]); W.eval('selected = null');
   });
   test('Exhaustion a csempén és az oldalpanelen a lap szintjével; kézi „Exhaustion” mellett sincs két címke', async () => {
     await npcLoad({exhaustion: 2}, 'pc');
