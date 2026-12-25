@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 23);
+modul('akciok', 24);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -61,6 +61,13 @@ const AKCIOK = {
   // állapot: a címke a leírást nyitja (TERV-fejlesztesek-2026-11-21.md, 1. lépés), az eltávolítás az ablak gombjával
   condInfo: el => { const x = harcos(el), h = x && condAblak(x, +el.dataset.i); if (h) openModal(h); },
   condClose: () => closeModal(),
+  condNyit: el => { openModal(condValasztoHtml([harcos(el).cid])); $('#cvKor').focus(); },
+  condFel: el => {
+    const name = el.dataset.n || $('#cvEgyeni').value.trim(), kor = parseInt($('#cvKor').value);
+    if (!name) { $('#cvEgyeni').focus(); return; }
+    const kik = allapotFel(condCelok.map(byId).filter(Boolean), name, kor > 0 ? kor : null);
+    closeModal(); if (kik.length) { save(); render(); }
+  },
   exhInfo: el => { const x = harcos(el), h = x && exhAblak(x); if (h) openModal(h); },
   condRmAblak: el => {
     const x = harcos(el), i = +el.dataset.i;
@@ -454,6 +461,7 @@ function billentyu(e) {
     if (n) { save(); render(); }
     return;
   }
+  if (t.id === 'cvEgyeni' && e.key === 'Enter') { AKCIOK.condFel($('#modalBox [data-act="condFel"][data-n=""]')); return; }
   if (t.id === 'diceInput' && e.key === 'Enter') { const v = t.value.trim(); if (v) rollDmg(v, '', v); return; }
   if (t.id === 'fiveQ' && e.key === 'Enter') { fiveSearch(); return; }
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || !$('#modal').hidden) return;

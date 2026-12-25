@@ -267,6 +267,15 @@ describe('Felület', () => {
     click('#board'); ok(menu(b).hidden, 'máshová kattintva'); click(gomb(b)); key(null, 'Escape'); ok(menu(b).hidden, 'Esc');
     click(gomb(b)); click(`#tiles [data-cid="${b.cid}"] [data-act="toggleSide"]`); eq(W.sideOf(b), 'ally'); ok(menu(b).hidden); has(menu(b).textContent, 'Legyen ellenfél');
   });
+  test('állapot a csempéről: ＋ Állapot → egy kattintás; körszámmal; ismételve csak a körszám frissül; saját állapot Enterrel; a bénító megszakítja a koncentrációt', () => {
+    const [g] = add(mk('<i>G')); g.conc = true;
+    const nyit = () => click('.tile [data-act="condNyit"]'), gomb = n => click(`#modalBox [data-act="condFel"][data-n="${n}"]`);
+    nyit(); has($('#modalBox').textContent, '<i>G'); eq($$('#modalBox .condracs button').length, 15); ok($('#modalBox .condracs button').title.length > 10, 'leírás a súgóban');
+    $('#cvKor').value = '3'; gomb('Poisoned'); eq([g.cond, g.conc], [[{name: 'Poisoned', rounds: 3}], true]); ok($('#modal').hidden); has($('.tile .chip:not(.conc)').textContent, 'Poisoned (3)');
+    nyit(); gomb('Poisoned'); eq(g.cond, [{name: 'Poisoned', rounds: null}]);
+    nyit(); gomb(''); ok(!$('#modal').hidden, 'üres névvel nem zár be'); $('#cvEgyeni').value = 'Hex'; key($('#cvEgyeni'), 'Enter'); eq(g.cond.map(k => k.name), ['Poisoned', 'Hex']);
+    nyit(); gomb('Stunned'); eq(g.conc, false); click('#undoBtn'); eq([list()[0].cond.length, list()[0].conc], [2, true]);
+  });
   test('a rejtett lény csempéje teljes fényerejű, szaggatott kerettel; csak a halott halvány', () => {
     const [a] = add(mk('A')); a.hiddenP = true; W.render();
     const st = W.getComputedStyle($('.tile.hiddenp')); eq([st.opacity, st.borderTopStyle], ['1', 'dashed']);

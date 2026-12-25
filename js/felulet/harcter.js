@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 15);
+modul('harcter', 16);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -195,12 +195,23 @@ function tileHtml(x) {
     ${atkRows.length ? `<div class="atks">${atkRows.slice(0, 6).join('')}</div>` : ''}
     ${others.length ? `<div class="other">${esc(others.join(' · '))}</div>` : ''}
     <div class="t-foot">${pips}<span class="grow"></span>
+      <button class="small" data-act="condNyit" title="Állapot hozzáadása (pl. Prone, Poisoned)">＋ Állapot</button>
       <button class="small ${x.conc ? 'on' : ''}" data-act="toggleConc" title="Koncentráció">C</button>
       <button class="small ${x.hiddenP ? 'on' : ''}" data-act="toggleHidden" title="Elrejtés az Initiative trackerről (pl. lesben álló ellenfél)">🙈</button>
       <button class="small" data-act="tileMenu" title="Oldal váltása, halott / él, másolat, eltávolítás">⋯</button>
     </div>
     ${csempeMenuHtml(x)}
   </div>`;
+}
+// állapot-választó ablak a csempéről (és több kijelölt lénynek): egy kattintás felteszi; előbb a körszám, ha kell
+let condCelok = [];
+function condValasztoHtml(cidek) {
+  condCelok = cidek;
+  const nevek = cidek.map(byId).filter(Boolean).map(nameOf);
+  return `<h2>Állapot hozzáadása</h2><p class="muted">${esc(nevek.join(', '))}</p>
+    <div class="toolbar"><label>Hány körig? <input id="cvKor" type="number" min="1" placeholder="–" title="Üres = amíg le nem veszed"></label><span class="hint">Üresen hagyva addig tart, amíg le nem veszed.</span></div>
+    <div class="condracs">${CONDITIONS.map(k => `<button data-act="condFel" data-n="${esc(k)}" title="${esc(Sheet.condLeiras(k).hu)}">${esc(k)}</button>`).join('')}</div>
+    <div class="toolbar"><input id="cvEgyeni" placeholder="Saját állapot (pl. Hex, megjelölve)" style="flex:1"><button data-act="condFel" data-n="">＋ Saját</button><button data-act="condClose">Mégse</button></div>`;
 }
 // állapot leírása a csempéről és az oldalpanelről (TERV-fejlesztesek-2026-11-21.md, 1. lépés): név, hátralévő körök, saját magyar összefoglaló,
 // a gépi hatás, a PHB angol szövege (ha a szabálykönyv be van töltve); az eltávolítás innen, az Eltávolítás gombbal

@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 10);
+modul('harc', 11);
 
 // ---------- kocka ----------
 // szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
@@ -206,6 +206,16 @@ function damage(x, n) {
     else { x.dead = true; Ertesito.naplo(`💀 ${esc(nameOf(x))} elesett`, 'warn'); }
   }
   koncTores(x);
+}
+// állapot felvétele egy vagy több harcosra; ha már rajta van, csak a körszáma frissül
+function allapotFel(kik, name, rounds = null) {
+  for (const x of kik) {
+    const van = x.cond.find(k => k.name.toLowerCase() === name.toLowerCase());
+    if (van) van.rounds = rounds; else x.cond.push({name, rounds});
+  }
+  if (kik.length) Ertesito.naplo(`${kik.map(x => esc(nameOf(x))).join(', ')}: ${esc(name)}${rounds ? ` (${esc(rounds)} kör)` : ''}`);
+  kik.forEach(koncTores);
+  return kik;
 }
 // 0 HP-n vagy cselekvésképtelen állapotban a koncentráció megszakad (PHB 203. o.), mint a telefonos lapon (concBroken)
 function koncTores(x) {
