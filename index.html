@@ -29,6 +29,7 @@ header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(-
 .round{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
 .round b{color:var(--accent);font-size:16px}
 .grow{flex:1} .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
+#menuBtn.nag{border-color:var(--orange);color:var(--orange)}
 #saveState{color:var(--muted);font-size:12px}
 main{display:flex;height:calc(100% - 52px)}
 #board{flex:1;overflow:auto;padding:12px}
@@ -204,17 +205,15 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
   <button class="primary" data-act="next" title="Következő (N vagy Szóköz)">Következő ▶</button>
   <button id="undoBtn" data-act="undo" disabled>↩ Visszavonás</button>
   <button data-act="rollInit">🎲 Initiative</button>
-  <button data-act="openLoot" title="Zsákmány a legyőzött ellenfelek alapján (DMG 2014 kincstáblák)">🎁 Loot</button>
-  <button data-act="openParty" title="Harcon kívül: a játékosok passzív értékei, skilljei, felszerelése és pénze">👥 Csapat</button>
+  <button data-act="openParty" title="A játékosok passzív értékei, skilljei, felszerelése és pénze; dobáskérés a telefonjukra">👥 Csapat</button>
   <span class="sep"></span>
   <button data-act="openLib">＋ Hozzáadás / Könyvtár</button>
-  <button data-act="newCreature">✎ Új lény</button>
+  <button data-act="openLoot" title="Zsákmány a legyőzött ellenfelek alapján (DMG 2014 kincstáblák)">🎁 Loot</button>
+  <button data-act="newFight" title="Az ellenfelek lekerülnek, a játékosok maradnak; az initiative és a kör nullázódik">⚔ Új harc</button>
   <button data-act="openPlayer" title="Külön ablakban megnyitja a játékosoknak szánt Initiative trackert – húzd át a másik monitorra, és nyomj F11-et">📺 Initiative tracker</button>
-  <button data-act="openCharApp" title="Új lapon megnyitja a játékosok telefonos karakterlapját (karakter.html) – ezt a címet küldd el a játékosoknak">📱 Karakterlap</button>
   <span class="grow"></span>
-  <button id="backupNag" data-act="exportAll" hidden title="Biztonsági másolat letöltése a gépedre (a felhőtől független)" style="border-color:var(--orange);color:var(--orange)"></button>
   <span id="saveState"></span>
-  <button data-act="menu">⋯ Menü</button>
+  <button id="menuBtn" data-act="menu">⋯ Menü</button>
 </header>
 <main>
   <section id="board"><div id="felso"><div id="sorrend" hidden></div><div id="tomeg" hidden></div></div><div id="tiles"></div></section>
@@ -243,7 +242,7 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
 // a közös fájlok várt változata (= a lenti <script src> ?v= száma); a verzióőr (regiFajl) ezzel veti össze a betöltött fájlokat:
 // régi, gyorsítótárazott példánynál a lapokra nem írunk (syncSheets). A fájlok előtt áll, hogy induláskor már meglegyen.
 // Új fájl vagy verzióemelés: a fájlban modul('név', N), itt és a <script src>-ben ugyanaz az N (teszt nézi).
-const VART_MODULOK = {kozos: 5, 'sheet-adat': 2, sheet: 36, szerzodes: 15, tar: 7, alap: 3, leiras: 2, harc: 14, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 2, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 9, lapszinkron: 23, visszavonas: 2, dobaskeres: 2, mentes: 6, konyvtar: 1, felszereles: 2, 'veletlen-build': 1, 'npc-eroforras': 4, harcter: 21, 'jatekos-kepernyo': 3, kijeloles: 1, modal: 3, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 27, indulas: 7};
+const VART_MODULOK = {kozos: 5, 'sheet-adat': 2, sheet: 36, szerzodes: 15, tar: 7, alap: 3, leiras: 2, harc: 14, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 2, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 9, lapszinkron: 23, visszavonas: 2, dobaskeres: 2, mentes: 6, konyvtar: 1, felszereles: 2, 'veletlen-build': 1, 'npc-eroforras': 4, harcter: 22, 'jatekos-kepernyo': 3, kijeloles: 1, modal: 4, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 28, indulas: 7};
 </script>
 <script src="kozos.js?v=5"></script>
 <script src="sheet-adat.js?v=2"></script>
@@ -268,16 +267,16 @@ const VART_MODULOK = {kozos: 5, 'sheet-adat': 2, sheet: 36, szerzodes: 15, tar: 
 <script src="js/logika/felszereles.js?v=2"></script>
 <script src="js/logika/veletlen-build.js?v=1"></script>
 <script src="js/logika/npc-eroforras.js?v=4"></script>
-<script src="js/felulet/harcter.js?v=21"></script>
+<script src="js/felulet/harcter.js?v=22"></script>
 <script src="js/felulet/jatekos-kepernyo.js?v=3"></script>
 <script src="js/felulet/kijeloles.js?v=1"></script>
-<script src="js/felulet/modal.js?v=3"></script>
+<script src="js/felulet/modal.js?v=4"></script>
 <script src="js/felulet/konyvtar-ablak.js?v=11"></script>
 <script src="js/felulet/felszereles-ablak.js?v=2"></script>
 <script src="js/felulet/veletlen-ablak.js?v=1"></script>
 <script src="js/felulet/szerkeszto.js?v=8"></script>
 <script src="js/felulet/ablakok.js?v=9"></script>
-<script src="js/felulet/akciok.js?v=27"></script>
+<script src="js/felulet/akciok.js?v=28"></script>
 <script src="js/indulas.js?v=7"></script>
 
 <script src="firebase-config.js"></script>

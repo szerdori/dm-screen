@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 27);
+modul('akciok', 28);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -322,6 +322,7 @@ const AKCIOK = {
 
   // menü
   newFight: () => {
+    if (S.enc.list.some(x => x.c.kind !== 'pc') && !confirm('Új harc? Az ellenfelek és NPC-k lekerülnek, a játékosok maradnak. (A ↩ Visszavonás visszahozza.)')) return;
     if (!ujHarcKerdes()) { ujHarc(false); closeModal(); render(); return; }
     openModal(`<h2>Új harc</h2><p>Valamelyik játékoson varázshatás vagy koncentráció van. Mi legyen vele?</p>
       <div class="rows">

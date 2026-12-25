@@ -1,7 +1,7 @@
 // Ablakok és menük (felület): modális ablak, Menü, Initiative-menü, biztonsági mentések, szabálykönyv, fájlletöltés.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('modal', N) és az index.html-ben a modal.js?v=N és a VART_MODULOK.
 'use strict';
-modul('modal', 3);
+modul('modal', 4);
 
 // ---------- biztonsági mentések ablaka ----------
 async function openBackups() {
@@ -20,10 +20,12 @@ async function openBackups() {
 function openModal(html, wide = false) { $('#modalBox').innerHTML = html; $('#modalBox').classList.toggle('wide', wide); $('#modal').hidden = false; }
 function closeModal() { $('#modal').hidden = true; $('#modalBox').innerHTML = ''; }
 function openMenu() {
+  const nag = mentesEmlekezteto();
   openModal(`<h2>Menü</h2><div class="rows">
-    <div class="lrow"><span class="nm">Új harc: ellenfelek törlése, a játékosok maradnak, initiative és kör nullázása</span><button data-act="newFight">Új harc</button></div>
+    <div class="lrow"><span class="nm">${nag ? `<b id="backupNag" style="color:var(--orange)">${esc(nag)}</b> – teljes mentés letöltése` : 'Teljes mentés letöltése fájlba'} (könyvtár + encounter), a felhőtől független másolat a gépedre</span><button ${nag ? 'class="primary" ' : ''}data-act="exportAll">Exportálás</button></div>
+    <div class="lrow"><span class="nm">Új lény, NPC vagy játékos létrehozása</span><button data-act="newCreature">✎ Új lény</button></div>
+    <div class="lrow"><span class="nm">A játékosok telefonos karakterlapja új lapon – ezt a címet küldd el nekik</span><button data-act="openCharApp">📱 Karakterlap</button></div>
     <div class="lrow"><span class="nm">Mindenki eltávolítása az encounterből</span><button data-act="clearAll">Ürítés</button></div>
-    <div class="lrow"><span class="nm">Teljes mentés letöltése fájlba (könyvtár + encounter)</span><button data-act="exportAll">Exportálás</button></div>
     <div class="lrow"><span class="nm">Teljes mentés visszatöltése fájlból (felülírja a mostanit)</span><button data-act="importAll">Importálás</button></div>
     ${felhoben() ? `<div class="lrow"><span class="nm">Felhős biztonsági mentések (naponta automatikusan, az utolsó ${BACKUP_KEEP} megmarad) – visszaállítás${backupWarn ? ` <span style="color:var(--orange)">⚠ ${esc(backupWarn)}</span>` : ''}</span><button data-act="openBackups">Megnyitás</button></div>` : ''}
     <div class="lrow"><span class="nm">Kitölthető sablon letöltése saját lényhez</span><button data-act="downloadTemplate">Sablon letöltése</button></div>

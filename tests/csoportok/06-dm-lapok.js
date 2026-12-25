@@ -1167,7 +1167,7 @@ describe('Lap ↔ DM Screen: a két nézet egyezése (2026-12-24)', () => {
   });
   test('Új harc: varázshatásnál megkérdezi (Mégse: semmi; maradnak: csak az állapot kerül le; törlés: minden), különben nem kérdez', async () => {
     const f = await npcLoad({conditions: ['Mage Armor', 'Prone', 'Bless'], concentration: 'Bless'}, 'pc');
-    const uj = () => { W.openMenu(); click('[data-act="newFight"]'); };
+    const uj = () => { click('[data-act="newFight"]'); };
     harcba(); add(mk()); W.save(); await mentve();
     uj(); click('#modalBox [data-act="edCancel"]');
     eq([list().length, conds(list()[0]), list()[0].conc], [2, ['Mage Armor', 'Prone', 'Bless'], true], 'Mégse');

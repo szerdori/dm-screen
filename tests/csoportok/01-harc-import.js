@@ -122,7 +122,7 @@ describe('Szerkesztő', () => {
     eq(r.initBonus, null); eq(r.portrait, 'https://x/y.png');
   });
   test('Mentés gomb: új lény a könyvtárba kerül', () => {
-    click('[data-act="newCreature"]');
+    W.openMenu(); click('[data-act="newCreature"]');
     $('#edForm').elements.name.value = 'Tesztlény';
     click('[data-act="edSave"]');
     eq(A('S.library').map(c => c.name), ['Tesztlény']);
@@ -360,7 +360,8 @@ describe('Visszavonás (↩, Ctrl+Z; visszavonas.js, 2026-12-25)', () => {
     const [a, b] = add(mk('A', {hp: {max: 9}}), 2); a.hp = 3; add(pc('Rella')); const sorrend = () => list().map(x => W.nameOf(x)), volt = sorrend();
     click(T(a, '[data-act="remove"]')); eq(list().length, 2); vissza(); eq([sorrend(), list()[0].hp], [volt, 3]);
     click(T(b, '[data-act="dup"]')); eq(list().length, 4); vissza(); eq(sorrend(), volt);
-    W.openMenu(); click('[data-act="newFight"]'); eq(list().length, 1); vissza(); eq(sorrend(), volt);
+    W.confirm = () => false; click('header [data-act="newFight"]'); eq(list().length, 3, 'Mégse'); W.confirm = () => true;
+    click('header [data-act="newFight"]'); eq(list().length, 1); vissza(); eq(sorrend(), volt);
     W.openMenu(); click('[data-act="clearAll"]'); eq(list().length, 0); vissza(); eq(sorrend(), volt);
   });
   test('ami közben máshonnan változott, azt nem írja felül; új állapotnál (visszaállított mentés) nincs mit visszavonni; legfeljebb 20 lépés', () => {
@@ -981,7 +982,7 @@ describe('Mentett encounterek és új harc', () => {
   test('„Új harc”: ellenfelek ki, játékosok maradnak, initiative és kör nullázva', () => {
     const [p] = add(pc('Rella')); add(mk(), 2);
     p.init = 12; p.cond = [{name: 'Prone', rounds: null}]; W.lep(1); W.lep(1);
-    W.openMenu(); click('[data-act="newFight"]');
+    click('[data-act="newFight"]');
     eq([names(), p.init, p.cond, A('S.enc.round'), A('S.enc.active')], [['Rella'], null, [], 1, null]);
   });
 });

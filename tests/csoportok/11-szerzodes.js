@@ -171,7 +171,7 @@ describe('Szerződés (szerzodes.js)', () => {
       W.fiveSearch = () => { hivas.push('keres'); };
       W.DMAuth = {signIn: () => hivas.push('be'), signOut: () => hivas.push('ki')};
       has($('[data-act="openPlayer"]').textContent, 'Initiative tracker', 'a gomb felirata'); has(P.document.title, 'Initiative tracker', 'az ablak címe');
-      click('[data-act="openPlayer"]'); click('[data-act="openCharApp"]');
+      click('[data-act="openPlayer"]'); W.openMenu(); click('[data-act="openCharApp"]'); W.closeModal();
       eq(hivas, ['player.html', 'karakter.html']);
       A('fiveIndex = {}'); W.openLib('five'); click('[data-act="fiveSearch"]');
       W.renderGate('<button data-act="signIn">x</button><button data-act="signOut">y</button>');

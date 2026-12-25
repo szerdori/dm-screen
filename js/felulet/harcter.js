@@ -1,17 +1,22 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 21);
+modul('harcter', 22);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
 function renderNag() {
-  const el = $('#backupNag'); if (!el) return;
+  const nag = mentesEmlekezteto(), b = $('#menuBtn');
+  b.classList.toggle('nag', !!nag);
+  b.textContent = nag ? '⋯ Menü 💾' : '⋯ Menü';
+  b.title = nag ? `${nag} – a Menü tetején letöltheted` : '';
+}
+// az emlékeztető szövege a fájlba mentésre ('' = nem kell); a Menü gomb színe és a Menü első sora mutatja
+function mentesEmlekezteto() {
   const last = S.settings.lastExport;
   const days = last ? Math.floor((new Date(localDate()) - new Date(last)) / 86400000) : null;
   const show = hasData() && (days === null || days >= EXPORT_DAYS);
-  el.hidden = !show;
-  if (show) el.textContent = `💾 Mentés fájlba (${days === null ? 'még sosem volt' : days + ' napja'})`;
+  return show ? `💾 Mentés fájlba (${days === null ? 'még sosem volt' : days + ' napja'})` : '';
 }
 function renderGate(html) {
   const g = $('#gate');

@@ -148,9 +148,9 @@ describe('Játékos app: láthatóság és közzététel', () => {
     ok(!K.__xss && !K.document.querySelector('main img[onerror], main [onmouseover]'), 'kód futhatna');
     has(K.document.querySelector('main').textContent, '<img');
   });
-  test('fejléc: 📱 Karakterlap gomb új lapon nyitja a karakter.html-t', () => {
+  test('Menü: 📱 Karakterlap gomb új lapon nyitja a karakter.html-t', () => {
     const calls = []; const orig = W.open; W.open = (...a) => calls.push(a);
-    try { click('header [data-act="openCharApp"]'); } finally { W.open = orig; }
+    try { W.openMenu(); click('[data-act="openCharApp"]'); } finally { W.open = orig; }
     eq(calls, [['karakter.html', '_blank']]);
   });
   test('karakter.html: belépő és „nincs a játékosok között” képernyő', () => {

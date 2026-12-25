@@ -786,17 +786,18 @@ describe('Biztonsági mentések', () => {
     has(allLog(), 'visszaállítása nem sikerült'); eq(A('S.library')[0].name, 'Régi');
   });
   test('emlékeztető a fájlba mentésre: üresen nincs, 7 nap után van, mentés után eltűnik', () => {
-    W.render(); ok($('#backupNag').hidden, 'üres adatnál is megjelent');
-    add(mk()); has($('#backupNag').textContent, 'még sosem'); ok(!$('#backupNag').hidden);
+    const nag = () => { W.openMenu(); const t = $('#backupNag')?.textContent || ''; eq(!!t, $('#menuBtn').classList.contains('nag'), 'a Menü gomb is jelzi'); return t; };
+    W.render(); eq(nag(), '', 'üres adatnál is megjelent');
+    add(mk()); has(nag(), 'még sosem'); has($('#menuBtn').textContent, '💾');
     const d = new W.Date(); d.setDate(d.getDate() - 8); A(`S.settings.lastExport = localDate(new Date(${d.getTime()}))`); W.render();
-    has($('#backupNag').textContent, '8 napja');
+    has(nag(), '8 napja');
     d.setDate(d.getDate() + 3); A(`S.settings.lastExport = localDate(new Date(${d.getTime()}))`); W.render();
-    ok($('#backupNag').hidden, '5 napnál még nem kellene szólnia');
-    A(`S.settings.lastExport = ''`); W.render();
+    eq(nag(), '', '5 napnál még nem kellene szólnia');
+    A(`S.settings.lastExport = ''`); W.render(); W.openMenu();
     let fname = ''; W.download = n => fname = n;
-    click('#backupNag');
+    click('#modalBox [data-act="exportAll"]');
     eq([fname, A('S.settings.lastExport')], [`dmscreen-mentes-${A('localDate()')}.json`, A('localDate()')]);
-    ok($('#backupNag').hidden, 'mentés után is látszik');
+    eq(nag(), '', 'mentés után is látszik');
   });
 });
 
