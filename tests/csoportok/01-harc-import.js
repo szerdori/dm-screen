@@ -295,6 +295,15 @@ describe('Sebzés és gyógyítás', () => {
     W.damage(p, 30); has(lastLog(), 'DC 15');
     W.damage(p, 4); has(lastLog(), 'DC 10');
   });
+  test('koncentráció-mentő a csempén: 🎲 a CON mentővel dob a DC ellen, bukásnál megszakad; ✓ / ✗ kézi eredmény; két sebzés = két mentő; visszavonható', () => {
+    const [g] = add(mk('Ogre', {hp: {max: 99}, abilities: {con: 14}, saves: {con: 5}})); g.conc = true; W.render(); ok(!$('.koncm'));
+    const seb = n => { $('.tile .hpin').value = n; click('.tile [data-act="dmg"]'); };
+    seb(30); has($('.koncm').textContent, 'DC 15'); stubRnd(10); click('[data-act="koncDob"]'); eq([g.conc, !!$('.koncm')], [true, false], '10 + 5 = 15 elég'); has(lastLog(), 'sikerült');
+    seb(30); stubRnd(9); click('[data-act="koncDob"]'); eq([g.conc, !!$('.koncm')], [false, false], '14 kevés'); has(lastLog(), 'megszakadt');
+    click('#undoBtn'); const x = list()[0]; ok(x.conc && $('.koncm'), 'visszavonva a mentő is újra vár');
+    seb(2); has($('.koncm').textContent, 'DC 15 (+1)'); click('[data-act="koncSiker"]'); has($('.koncm').textContent, 'DC 10'); click('[data-act="koncBukas"]'); eq(x.conc, false);
+    x.conc = true; seb(3); click('button[data-act="toggleConc"]'); click('button[data-act="toggleConc"]'); ok(!$('.koncm'), 'új koncentrációhoz a régi mentő nem marad');
+  });
   test('HP mező: pozitív szám + Enter = sebzés, negatív = gyógyítás', () => {
     const [g] = add(mk('Ogre', {hp: {max: 30}}));
     let inp = $('.tile .hpin'); inp.value = '10'; key(inp, 'Enter'); eq(g.hp, 20);

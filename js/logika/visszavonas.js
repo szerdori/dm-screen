@@ -1,7 +1,7 @@
 // Visszavonás (logika, DOM nélkül): az utolsó néhány harci lépés (sebzés, állapot, léptetés, eltávolítás…) visszaállítása, csak a memóriában, amíg az oldal nyitva van.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('visszavonas', N) és az index.html-ben a visszavonas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('visszavonas', 1);
+modul('visszavonas', 2);
 
 const VISSZA_MAX = 20;
 let visszaTar = {S: null, lepesek: []};
@@ -12,7 +12,7 @@ function visszaLepesek() {
 }
 // a harc állása egy lépés előtt / után; a sor: a napló legfelső sora (ebből lesz a lépés neve)
 // konc: melyik lapos karakter mire koncentrál (visszavonáskor a varázslat neve is visszakerül a lapra)
-const harcPillanat = () => ({konc: Object.fromEntries(S.enc.list.filter(x => x.conc && SHEETS[x.c.libId]?.concentration).map(x => [x.cid, SHEETS[x.c.libId].concentration])), enc: JSON.stringify(S.enc), kezdett: [...megkezdettKorok], sor: logLines[0], S});
+const harcPillanat = () => ({konc: Object.fromEntries(S.enc.list.filter(x => x.conc && SHEETS[x.c.libId]?.concentration).map(x => [x.cid, SHEETS[x.c.libId].concentration])), enc: JSON.stringify(S.enc), kezdett: [...megkezdettKorok], mentok: [...koncMentok], sor: logLines[0], S});
 // egy gomb / mező / billentyű kezelője után: ha a harc változott, megjegyzi; cimke: ha a lépés nem írt a naplóba (sima szöveg)
 function lepesMent(elotte, cimke = '') {
   if (elotte.S !== S) return;
@@ -21,7 +21,7 @@ function lepesMent(elotte, cimke = '') {
   const i = logLines.indexOf(elotte.sor), ujak = i < 0 ? logLines : logLines.slice(0, i);
   const sor = ujak.find(l => l.cls === 'turn') || ujak.at(-1);
   const l = visszaLepesek();
-  l.push({elotte: elotte.enc, utana, kezdett: elotte.kezdett, konc: elotte.konc, cimke: sor ? sor.html.replace(/<div[\s\S]*$/, '').replace(/<[^>]*>/g, '').trim() : esc(cimke)});
+  l.push({elotte: elotte.enc, utana, kezdett: elotte.kezdett, konc: elotte.konc, mentok: elotte.mentok, cimke: sor ? sor.html.replace(/<div[\s\S]*$/, '').replace(/<[^>]*>/g, '').trim() : esc(cimke)});
   if (l.length > VISSZA_MAX) l.shift();
 }
 // a legutóbbi lépés neve (HTML-be írható, már escape-elt), '' = nincs mit visszavonni
@@ -64,6 +64,7 @@ function visszavon() {
   if (S.enc.active && !byId(S.enc.active)) S.enc.active = null;
   if (selected && !byId(selected)) selected = null;
   megkezdettKorok = new Set(l.kezdett);
+  koncMentok.clear(); l.mentok.forEach(([k, v]) => koncMentok.set(k, v));
   Ertesito.naplo(`↩ Visszavonva: ${l.cimke || 'az utolsó lépés'}${kimaradt ? ' <small>(ami közben máshonnan változott, az maradt)</small>' : ''}`, 'warn');
   save();
   return true;

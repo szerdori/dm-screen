@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 17);
+modul('harcter', 18);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -162,6 +162,13 @@ function csempeMenuNyit(cid) {
   csempeMenu = cid;
   document.querySelectorAll('#tiles .tmenu').forEach(m => { m.hidden = m.closest('[data-cid]').dataset.cid !== cid; });
 }
+// sebzés után, ha koncentrál: a mentő gombbal (🎲 itt dob; ✓ / ✗ az asztalnál dobott eredmény)
+function koncMentoHtml(x) {
+  const dc = koncMentoi(x);
+  if (!dc.length) return '';
+  return `<div class="koncm"><button data-act="koncDob" title="CON mentő a koncentrációért – kattintás: normál · Shift+kattintás: előny · Ctrl+kattintás: hátrány">🎲 CON mentő · DC ${esc(dc[0])}${dc.length > 1 ? ` (+${esc(dc.length - 1)})` : ''}</button>
+      <button data-act="koncSiker" title="Az asztalnál dobta: sikerült">✓</button><button data-act="koncBukas" title="Az asztalnál dobta: nem sikerült, a koncentráció megszakad">✗</button></div>`;
+}
 function tileHtml(x) {
   const c = x.c, max = c.hp.max || 1;
   const pct = Math.max(0, Math.min(100, x.hp / max * 100));
@@ -193,6 +200,7 @@ function tileHtml(x) {
       <button class="heal" data-act="heal" title="Gyógyítás">+</button>
       <button data-act="temp" title="Temp HP beállítása">T</button>
     </div>
+    ${koncMentoHtml(x)}
     ${chips ? `<div class="conds">${chips}</div>` : ''}
     ${atkRows.length ? `<div class="atks">${atkRows.slice(0, 6).join('')}</div>` : ''}
     ${others.length ? `<div class="other">${esc(others.join(' · '))}</div>` : ''}

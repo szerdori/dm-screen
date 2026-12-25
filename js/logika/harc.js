@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 12);
+modul('harc', 13);
 
 // ---------- kocka ----------
 // szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
@@ -200,7 +200,11 @@ function damage(x, n) {
   if (x.temp) { const t = Math.min(x.temp, rem); x.temp -= t; rem -= t; }
   x.hp = Math.max(0, x.hp - rem);
   Ertesito.naplo(`<span class="who">${esc(nameOf(x))}</span> −${esc(n)} HP → <b>${esc(x.hp)}</b>/${esc(max)}${x.temp ? ` (+${esc(x.temp)} temp)` : ''}`);
-  if (x.conc && n > 0 && x.hp > 0) Ertesito.naplo(`⚠ ${esc(nameOf(x))}: koncentráció mentő, DC ${Math.max(10, Math.floor(n / 2))}`, 'warn');
+  if (x.conc && n > 0 && x.hp > 0) {
+    const dc = Math.max(10, Math.floor(n / 2));
+    koncMentok.set(x.cid, [...koncMentoi(x), dc]);
+    Ertesito.naplo(`⚠ ${esc(nameOf(x))}: koncentráció mentő, DC ${dc}`, 'warn');
+  }
   if (x.hp === 0) {
     if (x.c.kind === 'pc') Ertesito.naplo(`⚠ ${esc(nameOf(x))} 0 HP-n – death save-ek!`, 'warn');
     else { x.dead = true; Ertesito.naplo(`💀 ${esc(nameOf(x))} elesett`, 'warn'); }
@@ -222,6 +226,26 @@ function allapotFel(kik, name, rounds = null) {
   return kik;
 }
 // 0 HP-n vagy cselekvésképtelen állapotban a koncentráció megszakad (PHB 203. o.), mint a telefonos lapon (concBroken)
+// a sebzés utáni, még el nem döntött koncentráció-mentők (harcos-azonosító → DC-k, sebzésenként egy); csak a memóriában
+const koncMentok = new Map();
+function koncMentoi(x) {
+  if (!x.conc) koncMentok.delete(x.cid);
+  return koncMentok.get(x.cid) || [];
+}
+// a soron következő mentő eredménye (a DM Screen dobta, vagy az asztalnál dobták): siker = marad, bukás = vége a koncentrációnak
+function koncMentoEredmeny(x, siker) {
+  const [dc, ...tobbi] = koncMentoi(x);
+  if (dc == null) return;
+  if (siker && tobbi.length) koncMentok.set(x.cid, tobbi); else koncMentok.delete(x.cid);
+  if (!siker) x.conc = false;
+  Ertesito.naplo(`${siker ? '✔' : '✖'} ${esc(nameOf(x))}: koncentráció-mentő (DC ${dc}) ${siker ? 'sikerült' : 'nem sikerült, a koncentráció megszakadt'}`, siker ? '' : 'warn');
+}
+function koncMentoDob(x, mode = '') {
+  const dc = koncMentoi(x)[0];
+  if (dc == null) return;
+  const r = rollHit(sgn(mentoBonusz(x.c, 'con')), nameOf(x), `koncentráció-mentő (DC ${dc})`, mode, harcFx(x, 'save:con'));
+  koncMentoEredmeny(x, r.total >= dc);  // automatikus kudarcnál a total „✗”: nem nagyobb
+}
 function koncTores(x) {
   if (!x.conc || !(x.hp === 0 || x.cond.some(k => Sheet.INCAP.includes(k.name)))) return;
   x.conc = false;

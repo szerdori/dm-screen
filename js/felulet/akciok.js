@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 25);
+modul('akciok', 26);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -60,6 +60,10 @@ const AKCIOK = {
   tovabbiak: () => { tovabbiakNyitva = !tovabbiakNyitva; render(); },  // lap módban a ritkább vezérlők (TERV-oldalpanel-bekeszites.md, 1. lépés)
   // állapot: a címke a leírást nyitja (TERV-fejlesztesek-2026-11-21.md, 1. lépés), az eltávolítás az ablak gombjával
   condInfo: el => { const x = harcos(el), h = x && condAblak(x, +el.dataset.i); if (h) openModal(h); },
+  // koncentráció-mentő sebzés után
+  koncDob: (el, e) => harcMod(el, x => koncMentoDob(x, dobasMod(e))),
+  koncSiker: el => harcMod(el, x => koncMentoEredmeny(x, true)),
+  koncBukas: el => harcMod(el, x => koncMentoEredmeny(x, false)),
   // több harcos egyszerre (kijeloles.js)
   kijelol: el => { kijelolesValt(harcos(el).cid); render(); },
   tomegArany: el => { const cid = el.dataset.cel; if (kijelolt.has(cid)) kijelolt.set(cid, ARANY_KOV[kijelolt.get(cid)]); renderKijeloles(); },
