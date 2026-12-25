@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 27);
+modul('harcter', 28);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -129,9 +129,11 @@ function renderTiles() {
     $('#tiles').innerHTML = `<div class="empty">Még nincs senki az encounterben.<br><button class="primary" data-act="openLib">＋ Lények és játékosok hozzáadása</button></div>`;
     return;
   }
-  const beirt = beirtHp();
+  const beirt = beirtHp(), gorgetes = new Map([...document.querySelectorAll('#tiles .atks')].map(e => [e.closest('[data-cid]').dataset.cid, e.scrollTop]));
   $('#tiles').innerHTML = o.filter(x => !elesett(x)).map(tileHtml).join('') + halottakHtml(o.filter(elesett));
   beirt.forEach((v, cid) => { const el = document.querySelector(`#tiles [data-cid="${CSS.escape(cid)}"] .hpin`); if (el) el.value = v; });
+  // a sorok görgetése lényenként megmarad az újrarajzolásnál
+  gorgetes.forEach((v, cid) => { const el = v && document.querySelector(`#tiles [data-cid="${CSS.escape(cid)}"] .atks`); if (el) el.scrollTop = v; });
 }
 // a legyőzött szörny / NPC nem csempe, hanem egy név a lista alján (kivéve, amíg épp ő van soron); a játékosé mindig csempe marad
 const elesett = x => x.dead && x.c.kind !== 'pc' && x.cid !== S.enc.active;
@@ -164,22 +166,38 @@ const rechJel = (r, min) => `<span class="roll" data-rech="${esc(min)}"${r ? ` d
   (r ? `<span class="rechallas ${r.used ? 'ki' : 'be'}" data-act="npcRech" data-k="${esc(r.kulcs)}" title="${r.used ? 'Elhasználva – a köre elején dob; kattints az átállításhoz' : 'Kész – kattints, ha elhasználta'}">${r.used ? '✗' : '✓'}</span>` : '');
 // a lap fegyverének opcionális sebzései (pl. Flame Tongue „＋2d6 🔥”), mint a telefonos Harc fülön; a súgóban a mondat, ahonnan jön
 const pluszGombok = (l, osztaly = '') => (l || []).map(p => ` <span class="roll plusz ${osztaly}" data-roll="${esc(p.kocka)}" data-type="${esc(p.dt)}" title="${esc(['Plusz sebzés' + (p.dt ? ' (' + p.dt + ')' : ''), p.szoveg].join(': '))}">＋${esc(p.kocka)}${Sheet.sebzesIkon(p.dt)}</span>`).join('');
-// a csempe támadássorai (action, bonus action) és a többi, csak név szerint felsorolt elem
-function tileTamadasok(x) {
-  const c = x.c, atkRows = [], others = [], allas = c.kind !== 'pc' ? npcAllas(x) : [];
-  [...c.actions.map(a => [a, '']), ...c.bonusActions.map(a => [a, 'B'])].forEach(([a0, t]) => {
-    const a = {...a0, text: lenySablon(c, a0)}, inf = atkInfo(a.name + ' ' + a.text);
-    const rech = (a.name.match(/Recharge (\d)/) || [])[1];
-    if (inf.hit || inf.dice.length) {
-      atkRows.push({nev: a.name, html: `<div class="atk" data-label="${esc(a.name)}" data-kind="${esc(tamadasFajta(a.name, a.text))}">${t ?`<span class="tag">${t}</span>` : ''}<span class="an" title="${esc(a.text)}">${esc(a.name.replace(/\s*\(Recharge[^)]*\)/, ''))}</span>` +
-        (rech ? rechJel(allas.find(r => r.fajta === 'rech' && r.forras === a.name), rech) : '') +
-        (inf.hit ? `<span class="roll hit" data-hit="${inf.hit}" title="${TIP_HIT}">${inf.hit}</span>` : '') +
-        inf.dice.slice(0, 3).map(d => { const t = d.nem ? '' : Sheet.dmgType(d.type);  // az ismert típus ikonnal, a neve a súgóban
-          return `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(t)}" title="${t ? esc(t) + ' – ' : ''}${TIP_DMG}">${d.expr}${Sheet.sebzesIkon(t)}</span>${d.type && !t ? `<small class="muted">${esc(d.type)}</small>` : ''}`; }).join(' ') + pluszGombok(harcTamadas(x, a.name)?.pluszok) + '</div>'});
-    } else others.push((t ? t + ': ' : '') + a.name);
-  });
-  c.reactions.forEach(a => others.push('R: ' + a.name));
-  return {atkRows, others};
+// a csempe egy sora (csempeSorok, harc.js): támadás dobógombokkal; kitett varázslat; a nem dobható elemnek csak a neve, a szövege a súgóban
+function csempeSorHtml(x, j, allas) {
+  const tag = {bonusActions: 'B', reactions: 'R'}[j.szakasz], jel = tag ? `<span class="tag">${tag}</span>` : '';
+  if (j.varazs) return csempeVarazsHtml(j.varazs);
+  const a = j.a, inf = j.inf;
+  if (!j.dobhato) return `<div class="atk">${jel}<span class="an csak" title="${esc(a.text || a.name)}">${esc(a.name)}</span></div>`;
+  const rech = (a.name.match(/Recharge (\d)/) || [])[1];
+  return `<div class="atk" data-label="${esc(a.name)}" data-kind="${esc(tamadasFajta(a.name, a.text))}">${jel}<span class="an" title="${esc(a.text)}">${esc(a.name.replace(/\s*\(Recharge[^)]*\)/, ''))}</span>` +
+    (rech ? rechJel(allas.find(r => r.fajta === 'rech' && r.forras === a.name), rech) : '') +
+    (inf.hit ? `<span class="roll hit" data-hit="${inf.hit}" title="${TIP_HIT}">${inf.hit}</span>` : '') +
+    inf.dice.slice(0, 3).map(d => { const t = d.nem ? '' : Sheet.dmgType(d.type);  // az ismert típus ikonnal, a neve a súgóban
+      return `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(t)}" title="${t ? esc(t) + ' – ' : ''}${TIP_DMG}">${d.expr}${Sheet.sebzesIkon(t)}</span>${d.type && !t ? `<small class="muted">${esc(d.type)}</small>` : ''}`; }).join(' ') + pluszGombok(harcTamadas(x, a.name)?.pluszok) + '</div>';
+}
+// kitett varázslat: név, spell attack, sebzés / gyógyítás kocka az ikonnal, mentő + DC; a data-varazs miatt a fegyverhatások (Rage…) nem járnak hozzá
+function csempeVarazsHtml(v) {
+  const d = v.dobas, nev = esc(v.nev);
+  if (!d) return `<div class="atk"><span class="an csak" title="${nev}">${nev}</span></div>`;
+  return `<div class="atk" data-varazs data-label="${nev}" data-kind="${esc(v.fajta)}"><span class="an" title="${nev}">${nev}${d.darab > 1 ? ` (×${esc(d.darab)})` : ''}</span>` +
+    (d.atk ? `<span class="roll hit" data-hit="${esc(sgn(d.cast.atk))}" title="${TIP_HIT}">${esc(sgn(d.cast.atk))}</span>` : '') +
+    (d.kocka ? `<span class="roll" data-roll="${esc(d.kocka)}" data-type="${d.gyogy ? '-' : esc(d.dt)}" title="${esc(d.gyogy ? 'gyógyítás – ' : d.tip.length ? d.tip.join(' / ') + ' – ' : '')}${TIP_DMG}">${esc(d.kocka)}${Sheet.sebzesIkon(...d.tip)}</span>` : '') +
+    (d.mento ? `<small class="muted">${esc(d.mento.toUpperCase())} ${esc(d.cast.dc)}</small>` : '') + '</div>';
+}
+// a „☰ Csempe sorai” ablak: minden lehetséges sor szakaszonként, pipával
+function csempeAblakHtml(x) {
+  const l = csempeJeloltek(x), lat = new Set(csempeSorok(x).map(j => j.kulcs));
+  const cimek = {actions: harcLapja(x) ? 'Támadások' : SECTION_HU.actions, bonusActions: SECTION_HU.bonusActions, reactions: SECTION_HU.reactions, spells: 'Varázslatok'};
+  const resz = ([k, cim]) => { const sorok = l.filter(j => j.szakasz === k);
+    return sorok.length ? `<h3>${esc(cim)}</h3><div class="rows">${sorok.map(j => `<label class="lrow"><input type="checkbox" data-act="csempeSor" data-k="${esc(j.kulcs)}" ${lat.has(j.kulcs) ? 'checked' : ''}><span class="nm">${esc(j.nev)}</span></label>`).join('')}</div>` : ''; };
+  return `<div data-cid="${esc(x.cid)}"><h2>Csempe sorai – ${esc(nameOf(x))}</h2>
+    <p class="hint">Ami be van pipálva, az látszik a csempén; ha nem fér ki, a csempén belül görgethető. A választás megmarad.</p>
+    ${Object.entries(cimek).map(resz).join('') || '<p class="muted">Ennek a lénynek nincs felsorolható sora.</p>'}
+    <div class="toolbar" style="margin-top:12px"><button data-act="csempeAlap">Alaphelyzet (az első ${CSEMPE_ALAP})</button><button data-act="edCancel">Bezárás</button></div></div>`;
 }
 // a csempe „⋯” menüje (ritka, felirattal ellátott gombok): egyszerre egy csempéé van nyitva; máshová kattintva bezárul (akciok.js)
 let csempeMenu = null;
@@ -189,6 +207,7 @@ function csempeMenuHtml(x) {
       <button data-act="toggleSide">⇄ Legyen ${ellenfel ? 'csapattárs' : 'ellenfél'}</button>
       <button data-act="toggleDead">${x.dead ? '❤ Újra él' : '💀 Halott'}</button>
       <button data-act="dup">⎘ Még egy ilyen</button>
+      <button data-act="csempeSorokNyit" title="Mely támadások és varázslatok látszanak a csempén">☰ Csempe sorai</button>
       <button class="torles" data-act="remove">✕ Eltávolítás</button>
     </div>`;
 }
@@ -221,15 +240,10 @@ function csempeCimkek(x) {
   const ki = l.length > 3 ? l.slice(0, 2) : l, tobbi = l.slice(ki.length);
   return `<div class="conds">${ki.map(c => c[1]).join('')}${tobbi.length ? `<span class="chip tobb" data-act="select" title="${esc(tobbi.map(c => c[0]).join(', '))} – kattints az adatlaphoz">+${tobbi.length}</span>` : ''}</div>`;
 }
-// a csempe törzse: mindig három sornyi hely; a támadások és a többi elem közül, ami nem fér ki, a „+N további” sorba kerül
-const CSEMPE_SOR = 3;
+// a csempe törzse: minden csempén ugyanakkora; a koncentráció-mentő és az állapotok mindig látszanak, alattuk a sorok görgethetők
 function csempeTorzs(x) {
-  const mento = koncMentoHtml(x), cimkek = csempeCimkek(x), {atkRows, others} = tileTamadasok(x);
-  const hely = CSEMPE_SOR - (mento ? 1 : 0) - (cimkek ? 1 : 0), belefer = atkRows.length + (others.length ? 1 : 0) <= hely;
-  const ki = belefer ? atkRows : atkRows.slice(0, hely - 1), rejtve = [...atkRows.slice(ki.length).map(r => r.nev), ...others];
-  return `<div class="t-body">${mento}${cimkek}${ki.length ? `<div class="atks">${ki.map(r => r.html).join('')}</div>` : ''}
-      ${!rejtve.length ? '' : belefer ? `<div class="other" title="${esc(rejtve.join(' · '))}">${esc(rejtve.join(' · '))}</div>`
-        : `<div class="other" data-act="select" title="${esc(rejtve.join(' · '))} – kattints az adatlaphoz">+${rejtve.length} további: ${esc(rejtve.join(' · '))}</div>`}</div>`;
+  const allas = x.c.kind !== 'pc' ? npcAllas(x) : [];
+  return `<div class="t-body">${koncMentoHtml(x)}${csempeCimkek(x)}<div class="atks">${csempeSorok(x).map(j => csempeSorHtml(x, j, allas)).join('')}</div></div>`;
 }
 function tileHtml(x) {
   const c = x.c, max = c.hp.max || 1;

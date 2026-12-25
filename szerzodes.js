@@ -91,6 +91,8 @@ window.Szerzodes = (() => {
     o.legendaryCount = Math.max(0, Math.min(10, Math.floor(num(o.legendaryCount, 0))));
     // a statblokk szabványába nem férő, követendő dolgok szabad szövege (TERV-npc-kovetes.md): soronként egy tétel, legfeljebb 2000 karakter
     o.kovetendo = str(o.kovetendo).slice(0, 2000); if (!o.kovetendo.trim()) delete o.kovetendo;  // üresen nem tárolódik
+    // a DM csempéjén látszó sorok választása (docs/mukodes.md „A csempe sorai”); hiányzó mező = alap (az első három), az üres lista is választás
+    if (Array.isArray(o.csempe)) o.csempe = [...new Set(o.csempe.filter(k => typeof k === 'string' && k && k.length <= 200))].slice(0, 100); else delete o.csempe;
     // a fogyó erőforrások állása: csak mentett encounterben számít (SZERZODES.md); az addToEncounter a harcosra teszi, a normCombatant a lényről törli
     const u = normUsed(c.used); if (u) o.used = u; else delete o.used;
     const sv = isObj(c.saves) ? c.saves : {};
@@ -221,7 +223,7 @@ window.Szerzodes = (() => {
     return 'label';
   }
 
-  if (typeof modul === 'function') modul('szerzodes', 15);
+  if (typeof modul === 'function') modul('szerzodes', 16);
   return {UT, HELYI, MEGJELENITES, CSATORNA, SECTIONS, TEMPLATE, KINDS, SIDES, VIS, ALLAPOTOK, ALAP_BEALLITASOK, str, safeId, blankCreature, splitEntry, normUsed,
     normInventory, normCreature, normCombatant, sanitizeState, normPublicChar, HP_MODOK, hpLathato};
 })();

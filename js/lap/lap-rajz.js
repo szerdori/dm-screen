@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-rajz, a karakter.html része): a szabálykönyv segédei és a lap rajzolása (fülek)
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-rajz', N) és a karakter.html-ben a lap-rajz.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-rajz', 17);
+modul('lap-rajz', 18);
 
 // ---------- szabálykönyv ----------
 const RB = () => rbInfo?.rb || null;
@@ -84,7 +84,7 @@ function atkSor(s, a, i, ed, fog) {
     ${a.hit.trim() ? rollBtn(parseInt(a.hit.replace('−', '-')) || 0, a.name + ' – támadás', undefined, 'atk') : ''}${diceOf(a.dmg) ? dmgBtn(diceOf(a.dmg), a.name + ' – sebzés', H.tavolsagiFegyver(a.name, a.note) ? 'wdmg' : 'wdmg:melee', fx, diceOf(a.dmg) + H.sebzesIkon(foDt), foDt, foDt ? `Sebzés: ${diceOf(a.dmg)} ${foDt}` : '') : ''}${plusz}`;
   const nincs = !RB() && H.tamadasTargy(s, a) ? 'A tárgy leírásához a szabálykönyv kell, ami most nincs betöltve.' : 'Nincs leírás.';
   const body = `${pl.length ? `<div class="hint pluszok" style="margin-top:8px">Plusz sebzés: ${esc(pl.map(p => `${p.kocka}${ikon(p)}${p.dt ? ' ' + p.dt : ''}`).join(' · '))}</div>` : ''}${l.sor ? `<div class="hint" style="margin-top:8px">${esc(l.sor)}</div>` : ''}${l.tx ? `<div class="tx">${esc(l.tx)}</div>` : `<p class="hint">${nincs}</p>`}${l.jegyzet ? `<div class="tx">Jegyzet: ${esc(l.jegyzet)}</div>` : ''}${ed && a.sajat
-    ? `<div class="row" style="margin-top:8px"><button class="small" data-act="hbSzerk" data-i="${i}">✎ Szerkesztés</button><button class="small" data-act="hbTorol" data-i="${i}" data-name="${esc(a.name)}">🗑 Törlés</button></div>` : ''}`;
+    ? `<div class="row" style="margin-top:8px"><button class="small" data-act="hbSzerk" data-i="${i}">✎ Szerkesztés</button><button class="small" data-act="hbTorol" data-i="${i}" data-name="${esc(a.name)}">🗑 Törlés</button></div>` : ed ? `<div class="row" style="margin-top:8px"><button class="small" data-act="atkHarcKi" data-i="${i}" data-name="${esc(a.name)}">✕ Levétel a Harc fülről</button></div>` : ''}`;
   return `<div class="li atkli" data-atkrow>${det((a.sajat ? 'hb:' : 'atk:') + a.name, sum, body)}</div>`;
 }
 // a homebrew támadás űrlapja (vagy a megnyitó gomb); a beírt szöveg a tamUrlap-ban (lap-akciok.js), így az újrarajzolás nem veszíti el
@@ -112,8 +112,9 @@ function harcVarazslatok(s, ed) {
 }
 function tabHarc(s, ed) {
   const dis = ed ? '' : 'disabled';
-  // csak a ténylegesen meglévő támadás (felszerelt fegyver, varázslat a lapon, természetes fegyver; Sheet.tamadasLathato); a data-i a lap eredeti indexe
-  const lat = s.attacks.map((a, i) => [a, i]).filter(([a]) => !H.tamadasLathato || H.tamadasLathato(s, a));
+  // csak a ténylegesen meglévő és a Harc fülről le nem vett támadás (Sheet.harcLatszik); a data-i a lap eredeti indexe
+  const lat = s.attacks.map((a, i) => [a, i]).filter(([a]) => !H.harcLatszik || H.harcLatszik(s, a));
+  const levett = s.attacks.map((a, i) => [a, i]).filter(([a]) => a.harcKi && (!H.tamadasLathato || H.tamadasLathato(s, a)));
   const fog = ed && lat.length > 1;
   const atk = lat.map(([a, i]) => atkSor(s, a, i, ed, fog)).join('');
   // varázslás osztályonként (multiclass: mindegyik a saját képességével), és a támadások száma akciónként (Extra Attack)
@@ -133,6 +134,7 @@ function tabHarc(s, ed) {
   return `
     <h3>Támadások ${iGomb(H.MEZO_INFO.attack)}</h3>${apa > 1 ? `<p class="hint" id="apa">⚔ Támadás akciónként: <b>${esc(apa)}</b> (Extra Attack)</p>` : ''}<div class="list">${atk || `<p class="hint">Nincs felvett támadás.</p>`}
       ${varazs}</div>
+    ${ed && levett.length ? `<div class="row" style="margin-top:8px"><select id="atkAdd"><option value="">＋ Támadás vissza a Harc fülre…</option>${levett.map(([a, i]) => `<option value="${i}" data-name="${esc(a.name)}">${esc(a.name)}</option>`).join('')}</select></div>` : ''}
     ${ed ? hbUrlap() : ''}
     ${harcVarazslatok(s, ed)}
     ${res ? `<h3>Erőforrások</h3><div class="list">${res}</div>` : ''}
@@ -174,19 +176,6 @@ function castChoices(s, sp, r) {
   if (r?.ri) out.push({how: 'ritual', text: 'Rituáléként (+10 perc, nincs slot)'});
   return out;
 }
-// a varázslat sorának dobásai (TERV-fejlesztesek-2026-11.md): a cantrip sebzése a karakterszinthez igazodik, a darabszám (×2) a név után,
-// az Agonizing Blast bónusza a kockához; spell attack gomb a támadó varázslatnál, mentő és DC (pl. „WIS 15”) a mentősnél
-function spellDobasok(sp, r, s) {
-  const tx = r?.tx || '', lvl = H.level(s), cast = H.spellCastOf(s, sp);
-  let kocka = diceOf(tx);
-  const szintes = kocka && !sp.level ? H.cantripKocka(tx, lvl) : '';
-  if (szintes) kocka = kocka.replace(/^\d*d\d+/i, szintes);
-  // a kocka állandó bónuszai (TERV-fejlesztesek-2026-11-21.md, 2. lépés): a leírás „+ your spellcasting ability modifier”-e és a feature-ök; a 0 nem látszik
-  const bon = kocka ? H.spellBonuszok(s, sp, r).filter(b => b.v) : [], ossz = bon.reduce((t, b) => t + b.v, 0);
-  if (ossz) kocka += H.sgn(ossz);
-  return {kocka, bon, gyogy: !!kocka && H.spellGyogyit(tx), darab: sp.level ? 1 : H.cantripDarab(tx, lvl), cast,
-    atk: !!cast && (!!r?.atk || /\bspell attack\b/i.test(tx)), mento: cast ? H.spellSave(tx) : ''};
-}
 // a 🗑 gomb a varázslat leírása alatt; amit az osztály, a faj vagy egy feat fixen ad, az nem törölhető: a gomb helyén ez áll
 function spellTorles(sp, i, s) {
   if (!sp.auto || varazslatHely(s, sp)) return `<div class="row" style="margin-top:8px"><button class="small" data-act="spellRm" data-i="${i}">🗑 Eltávolítás</button></div>`;
@@ -194,9 +183,9 @@ function spellTorles(sp, i, s) {
 }
 // harcFul: a sor a Harc fülön – bekészítő pipa és 🗑 nélkül, a be nem készített jelölve
 function spellRow(sp, i, ed, s, harcFul = false) {
-  const r = rbSpell(sp), d = spellDobasok(sp, r, s);
+  const r = rbSpell(sp), d = H.varazsDobasok(s, sp, r);  // a dobások számítása közös a DM csempéjével (sheet.js)
   // a sebzéstípus ikonja a gombon (a felhasználó kérése, 2026-12-25); a neve a lenyitott sorban és a súgóban. Választható típusnál (pl. Chromatic Orb) nincs ikon
-  const tip = d.kocka && !d.gyogy ? H.spellSebzesTipus(r?.tx) : [], ikonok = H.sebzesIkon(...tip), dt = tip.length === 1 ? tip[0] : H.dmgType(r?.tx);
+  const tip = d.tip, ikonok = H.sebzesIkon(...tip), dt = d.dt;
   const info = [r ? H.spellLine(r) : '', d.mento ? `${d.mento.toUpperCase()} ${d.cast.dc}` : '', d.gyogy ? 'gyógyítás' : '', ...d.bon.map(b => `${b.src}: ${H.sgn(b.v)}`), sp.always ? 'mindig bekészítve' : '', harcFul && sp.level && !sp.prepared && !sp.always ? 'nincs bekészítve' : '', sp.note];
   const sum = `${sp.level && !harcFul ? `<input type="checkbox" data-act="prep" data-i="${i}" ${sp.prepared || sp.always ? 'checked' : ''} ${sp.always || !ed ? 'disabled' : ''} title="Bekészítve">` : ''}
     <span class="nm"><b>${esc(sp.name)}${d.darab > 1 ? ` <span class="hint">(×${d.darab})</span>` : ''}</b><small>${esc(info.filter(Boolean).join(' · '))}</small></span>
@@ -205,7 +194,7 @@ function spellRow(sp, i, ed, s, harcFul = false) {
   const ch = ed && sp.level && castOpen === i ? castChoices(s, sp, r) : null;
   const pick = ch ? `<div class="row castpick">${ch.map(c => `<button class="small" data-act="cast" data-i="${i}" data-how="${esc(c.how)}">${esc(c.text)}</button>`).join('')
     || '<span class="hint">Nincs szabad slot ehhez a szinthez.</span>'}<button class="small" data-act="castOpen" data-i="${i}">Mégse</button></div>` : '';
-  return det((harcFul ? 'hsp:' : 'sp:') + sp.name, sum, `${tip.length ? `<div class="hint sebzestipus" style="margin-top:8px">Sebzés: ${esc(d.kocka)} ${tip.map(t => `${H.DMG_IKON[t] || ''} ${esc(t)}`).join(' / ')}</div>` : ''}${r ? `<div class="tx">${esc(r.tx)}</div>` : '<div class="hint">Nincs leírás a szabálykönyvben.</div>'}${ed ? `<div class="row" style="margin-top:8px"><button class="small" data-act="spellHarc" data-i="${i}" data-name="${esc(sp.name)}">${sp.harc ? '⚔ Levétel a Harc fülről' : '⚔ Harc fülre'}</button></div>` : ''}${ed && !harcFul ? spellTorles(sp, i, s) : ''}`) + pick;
+  return det((harcFul ? 'hsp:' : 'sp:') + sp.name, sum, `${tip.length ? `<div class="hint sebzestipus" style="margin-top:8px">Sebzés: ${esc(d.kocka)} ${tip.map(t => `${H.DMG_IKON[t] || ''} ${esc(t)}`).join(' / ')}</div>` : ''}${r ? `<div class="tx">${esc(r.tx)}</div>` : '<div class="hint">Nincs leírás a szabálykönyvben.</div>'}${ed ? `<div class="row" style="margin-top:8px"><button class="small" data-act="spellHarc" data-i="${i}" data-name="${esc(sp.name)}">${sp.harc ? '✕ Levétel a Harc fülről' : '⚔ Harc fülre'}</button></div>` : ''}${ed && !harcFul ? spellTorles(sp, i, s) : ''}`) + pick;
 }
 // a „csak a bekészítettek” szűrő eszközönként marad meg (böngésző-tároló; ha nem elérhető, alapból minden látszik)
 // (ha a tárolóba nem sikerül írni, a választás a memóriában marad, amíg az oldal nyitva van)

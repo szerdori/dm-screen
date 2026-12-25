@@ -8,7 +8,7 @@ window.Sheet = (() => {
   const ADAT = window.SheetAdat || {};
   const FORMAT = 'dmscreen-karakter';
   // a sheet.js változata: az oldalak ezzel ellenőrzik, hogy nem a böngésző régi, gyorsítótárazott példányát kapták (kozos.js: modul, elteroModulok)
-  const VERSION = 39;
+  const VERSION = 40;
   const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const ABIL_FULL = {str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma'};
   const SKILLS = {acrobatics: 'dex', 'animal-handling': 'wis', arcana: 'int', athletics: 'str', deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha', investigation: 'int', medicine: 'wis', nature: 'int', perception: 'wis', performance: 'cha', persuasion: 'cha', religion: 'int', 'sleight-of-hand': 'dex', stealth: 'dex', survival: 'wis'};
@@ -249,7 +249,7 @@ window.Sheet = (() => {
       resources: named(d.resources, 50, x => { const m = int(x.max, 1, 0, 99); return {name: str(x.name, 100).trim(), max: m, used: int(x.used, 0, 0, m), reset: RESETS.includes(x.reset) ? x.reset : 'long', ...AUTO(x), ...(str(x.desc, 1000).trim() ? {desc: str(x.desc, 1000).trim()} : {})}; }),
       // sajat: homebrew támadás (a Harc fülön vette fel a játékos vagy a DM); leírás és opcionális sebzés („1d4 necrotic, 2d6 fire”) csak ennél
       attacks: named(d.attacks, 50, x => ({name: str(x.name, 100).trim(), hit: str(x.hit, 20), dmg: str(x.dmg, 120), note: str(x.note, 500), ...AUTO(x), ...(x.sajat && !x.auto ? {sajat: true,
-        ...(str(x.desc, 2000).trim() ? {desc: str(x.desc, 2000).trim()} : {}), ...(str(x.plusz, 120).trim() ? {plusz: str(x.plusz, 120).trim()} : {})} : {})})),
+        ...(str(x.desc, 2000).trim() ? {desc: str(x.desc, 2000).trim()} : {}), ...(str(x.plusz, 120).trim() ? {plusz: str(x.plusz, 120).trim()} : {})} : x.harcKi ? {harcKi: true} : {})})),
       features: named(d.features, 200, x => ({name: str(x.name, 120).trim(), text: str(x.text, 8000), src: str(x.src, 80), ...AUTO(x)})),
       inventory: normInventory(d.inventory),
       currency: Object.fromEntries(COINS.map(k => [k, int(cur[k], 0, 0, 1e9)])),
@@ -374,6 +374,25 @@ window.Sheet = (() => {
     }
     return out;
   }
+  // sebzés-szövegből a kocka (pl. „1d8+3 slashing” → 1d8+3)
+  const diceOf = t => (String(t).replace(/−/g, '-').match(/\d*d\d+(?:\s*[+-]\s*\d+(?!\s*d))*/i) || [''])[0].replace(/\s/g, '');
+  // a varázslat fajtája a leírásából (a sebzésdobás flavour textjéhez): ms / rs = spell attack, sv = mentős, sp = más
+  const varazsFajta = tx => /melee spell attack/i.test(tx || '') ? 'ms' : /spell attack/i.test(tx || '') ? 'rs' : /saving throw/i.test(tx || '') ? 'sv' : 'sp';
+  // a varázslat sorának dobásai (TERV-fejlesztesek-2026-11.md); a telefonos lap és a DM csempéje is ebből dolgozik (r: a szabálykönyv varázslata, lehet üres).
+  // A cantrip sebzése a karakterszinthez igazodik, a darabszám (×2) a név után, az Agonizing Blast bónusza a kockához; spell attack a támadó varázslatnál,
+  // mentő (és cast.dc) a mentősnél; tip: a sebzéstípus(ok) az ikonhoz, dt: a dobás típusa
+  function varazsDobasok(s, sp, r) {
+    const tx = r?.tx || '', lvl = level(s), cast = spellCastOf(s, sp);
+    let kocka = diceOf(tx);
+    const szintes = kocka && !sp.level ? cantripKocka(tx, lvl) : '';
+    if (szintes) kocka = kocka.replace(/^\d*d\d+/i, szintes);
+    // a kocka állandó bónuszai (TERV-fejlesztesek-2026-11-21.md, 2. lépés): a leírás „+ your spellcasting ability modifier”-e és a feature-ök; a 0 nem látszik
+    const bon = kocka ? spellBonuszok(s, sp, r).filter(b => b.v) : [], ossz = bon.reduce((t, b) => t + b.v, 0);
+    if (ossz) kocka += sgn(ossz);
+    const gyogy = !!kocka && spellGyogyit(tx), tip = kocka && !gyogy ? spellSebzesTipus(tx) : [];
+    return {kocka, bon, gyogy, tip, dt: tip.length === 1 ? tip[0] : dmgType(tx), darab: sp.level ? 1 : cantripDarab(tx, lvl), cast,
+      atk: !!cast && (!!r?.atk || /\bspell attack\b/i.test(tx)), mento: cast ? spellSave(tx) : ''};
+  }
   // támadás akciónként (Extra Attack, nem halmozódik); kézi lapon 1
   const attacksPerAction = s => s.auto ? s.cache?.atk || 1 : 1;
   // ---------- valós támadások (a felhasználó kérése és döntése, 2026-12-03; docs/mukodes.md „⚔ Csak valós támadás”) ----------
@@ -410,6 +429,17 @@ window.Sheet = (() => {
     return termeszetesFegyver(a.name) || PUSZTAKEZ_RE.test(a.name) ? 'termeszetes' : '';
   }
   const tamadasLathato = (s, a) => !tamadasSzabaly(s) || !['', 'nincsFelszerelve'].includes(tamadasForras(s, a));
+  // a Harc fülön (és a DM Screenen) látszó támadás: a karakternél van, és nem vették le onnan (harcKi)
+  const harcLatszik = (s, a) => !a.harcKi && tamadasLathato(s, a);
+  const harcTamadasok = s => s.attacks.filter(a => harcLatszik(s, a));
+  // a „levéve a Harc fülről” jel név szerint marad meg az újraépített / újra mentett támadásokon (a homebrew soron nincs ilyen);
+  // azonos nevűeknél (két Dagger) a név hányadik előfordulása szerint, így az egyik levétele a másikat nem rejti el
+  const harcKiMarad = (old, list) => {
+    const szamlalo = () => { const db = {}; return a => { const k = '|' + a.name.trim().toLowerCase(); db[k] = (db[k] || 0) + 1; return k + '|' + db[k]; }; };
+    const regi = szamlalo(), uj = szamlalo(), ki = new Set();
+    for (const a of old) if (!a.sajat) { const k = regi(a); if (a.harcKi) ki.add(k); }
+    return list.map(a => { if (a.sajat) return a; const {harcKi, ...x} = a; return ki.has(uj(x)) ? {...x, harcKi: true} : x; });
+  };
   // a lap támadásai a fantom sorok nélkül; null, ha nincs mit törölni
   const tamadasTisztitas = s => { if (!tamadasSzabaly(s)) return null; const k = s.attacks.filter(a => tamadasForras(s, a) !== ''); return k.length === s.attacks.length ? null : k; };
   // a támadáshoz tartozó tárgy a felszerelésben: felszerelt pontos név, felszerelt illő név, végül bármely illő; homebrew sornál nincs
@@ -1159,7 +1189,7 @@ window.Sheet = (() => {
         features: merge(s.features, c.features),
         // a saját leírás (desc) a számolt erőforrásnál is megmarad (TERV-fejlesztesek-2026-11-21.md, 8. lépés)
         resources: merge(s.resources, [...c.resources, ...inspiration(s, c.resources)], r => { const o = s.resources.find(x => x.name === r.name), od = o || s.resources.find(x => x.name.toLowerCase() === r.name.toLowerCase()); return {...r, used: Math.min(o?.used || 0, r.max), ...(od?.desc ? {desc: od.desc} : {})}; }),
-        attacks: regiSorrend(s.attacks, merge(s.attacks, c.attacks)),
+        attacks: harcKiMarad(s.attacks, regiSorrend(s.attacks, merge(s.attacks, c.attacks))),
         // a Harc fülre kitett jel (harc) név szerint marad meg az újraépített varázslaton
         spells: merge(s.spells, [...c.always.map(x => ({...x, always: true})), ...(c.learned || s.spells.filter(x => x.auto && !x.always))].filter((x, i, l) => l.findIndex(y => y.name.toLowerCase() === x.name.toLowerCase()) === i), x => {
           const harc = s.spells.some(y => y.harc && y.name.toLowerCase() === x.name.toLowerCase()) ? {harc: true} : {};
@@ -1231,7 +1261,7 @@ window.Sheet = (() => {
   function equipPatch(s, rb, withAc) {
     if (!rb?.classes?.length) return {};
     const c = legacyCalc(s, rb), names = new Set(c.attacks.map(x => x.name.toLowerCase()));
-    const p = {attacks: regiSorrend(s.attacks, [...c.attacks.map(x => ({...x, auto: true})), ...s.attacks.filter(x => !x.auto && (x.sajat || !names.has(x.name.toLowerCase())))])};
+    const p = {attacks: harcKiMarad(s.attacks, regiSorrend(s.attacks, [...c.attacks.map(x => ({...x, auto: true})), ...s.attacks.filter(x => !x.auto && (x.sajat || !names.has(x.name.toLowerCase())))]))};
     if (withAc) Object.assign(p, {ac: c.ac.v, acNote: c.acNote});
     return p;
   }
@@ -2255,7 +2285,7 @@ window.Sheet = (() => {
   // verzióőr: a kozos.js nyilvántartásába (az oldalak a kozos.js-t a sheet.js előtt töltik)
   if (typeof modul === 'function') modul('sheet', VERSION);
 
-  return {FORMAT, VERSION, DMG_IKON, sebzesIkon, spellSebzesTipus, ABIL, ABIL_FULL, SKILLS, skillLabel, SKILL_INFO, CONDITIONS, COINS, RESETS, CLASSES, EMAIL_RE, TEMPLATE, ORD,
+  return {FORMAT, VERSION, DMG_IKON, sebzesIkon, spellSebzesTipus, diceOf, varazsFajta, varazsDobasok, harcLatszik, harcTamadasok, harcKiMarad, ABIL, ABIL_FULL, SKILLS, skillLabel, SKILL_INFO, CONDITIONS, COINS, RESETS, CLASSES, EMAIL_RE, TEMPLATE, ORD,
     num, str, isObj, mod, sgn, safeUrl, propOf, norm, normHist, normInventory, targyLista, findClass, level, pb, saveBonus, skillProfOf, skillBonus, passive, initiative,
     spellAbility, spellDc, spellAtk, spellCasts, varazslatKeret, spellSave, spellCastOf, cantripKocka, cantripDarab, spellBonuszok, spellGyogyit, condLeiras, COND_INFO, resLeiras, resKapcsolt, attacksPerAction, tamadasSzabaly, tamadasForras, tamadasLathato, tamadasTisztitas, tamadasTargy, tamadasLeiras, tamadasPluszok, classLabel, hitDice, attuned, HELYEK, helyJeloltek, targyHely, helyKetes, helyOf, helyUtkozes, helyTultelt, helyTulteltSzoveg, hpStatus, slotsFor, shortRest, longRest, damage, heal,
     FEATURE_FX, TCE_FX, TCE_CSERE, TCE_LISTA, tceKey, tceIgen, spellOnList, classInfo, calc, CALC_LEPESEK, featOk, mcCheck, materialize, ovEdits, refName, maxSpellLevel, adoptSpells, spellKept, SPELL_KINDS, stableJson, levelUpBuild, levelUpPlan, levelUpApply, restorePatch, HIST_MAX, ROLLS_MAX, normRoll, DMG_TYPES, DMG_KINDS, dmgType, termeszetesFegyver, tavolsagiFegyver, fegyverFajta, REQ_TTL_MS, normRollReq, reqAktiv, reqRoll, backupPatch, backupAllowed, exportLap, exportNev, torlesPatch, STASH_MAX, STASH_LOG_MAX, stashKulcs, normStash, stashMove, stashMozgatott, penzSzoveg, todoInfo, freeInfo, MEZO_INFO,

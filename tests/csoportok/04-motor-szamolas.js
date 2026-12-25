@@ -367,6 +367,13 @@ describe('Szabálymotor: teljes számolás (3. lépés)', () => {
     const s4 = H.norm({...s3, ...H.materialize(s3, H.calc(s3, rb))});
     eq(s4.attacks.map(a => [a.name, a.note || '']), [['Dagger', 'dobva'], ['Saját ütés', ''], ['+1 Longsword', at[0].note], ['Dagger', '']], 'megmaradt, a két Dagger sem cserélődött');
     eq(H.regiSorrend([{name: 'X'}, {name: 'y'}, {name: 'X', n: 2}], [{name: 'X'}, {name: 'X', n: 2}, {name: 'Y'}]).map(x => x.n || 1), [1, 1, 2], 'azonos nevűek: előfordulás szerint');
+    // két Dagger közül csak az egyik van levéve a Harc fülről: a másik az újraszámolás és a felszerelés után is látszik; visszatéve mindkettő
+    const jel = x => x.attacks.filter(a => a.name === 'Dagger').map(a => !!a.harcKi);
+    for (const v of [[true, false], [false, true], [false, false]]) {
+      let n = 0; const k = H.norm({...s4, attacks: s4.attacks.map(a => a.name === 'Dagger' && v[n++] ? {...a, harcKi: true} : a)});
+      eq(jel(k), v); eq(jel(H.norm({...k, ...H.materialize(k, H.calc(k, rb))})), v, 'materialize');
+      eq(jel(H.norm({...k, ...H.equipPatch(k, rb)})), v, 'equipPatch');
+    }
   });
   test('Life Cleric 3 / Wizard 1: mindig bekészített domain spellek, két varázsló osztály, kiírás a lapra (saját tételek maradnak), cache', () => {
     const H = W.Sheet, rb = rb3();

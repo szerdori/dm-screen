@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-dobas, a karakter.html része): kockadobás, a DM dobáskérése, dobógombok
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-dobas', N) és a karakter.html-ben a lap-dobas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-dobas', 5);
+modul('lap-dobas', 6);
 
 // ---------- kocka (az rnd a kozos.js-ben: kriptográfiai véletlen) ----------
 function rollExpr(expr, crit = false) { return kockaDobas(expr, crit); }
@@ -91,7 +91,7 @@ function rollDamage(expr, label, kind = '', fx = {}) {
 const rollBtn = (bonus, label, text = sgn(bonus), kind = '') => `<button class="rb" data-act="d20" data-bonus="${esc(bonus)}" data-label="${esc(label)}" data-kind="${esc(kind)}">${esc(text)}</button>`;
 const dmgBtn = (expr, label, kind = '', fx = {}, text = expr, title = '', nev = '') => `<button class="rb" data-act="dmg" data-expr="${esc(expr)}" data-label="${esc(label)}" data-kind="${esc(kind)}" data-dt="${esc(fx.dt || '')}" data-dk="${esc(fx.dk || '')}"${title ? ` title="${esc(title)}"` : ''}${nev ? ` aria-label="${esc(nev)}"` : ''}>${esc(text)}</button>`;
 // a flavour texthez (TERV-flavour.md): a varázslat támadásfajtája a leírásából, a támadássoré a nevéből (természetes fegyver, varázslat, távolsági fegyver)
-const varazsFajta = tx => /melee spell attack/i.test(tx || '') ? 'ms' : /spell attack/i.test(tx || '') ? 'rs' : /saving throw/i.test(tx || '') ? 'sv' : 'sp';
+const varazsFajta = tx => H.varazsFajta(tx);
 function tamadasFx(s, a) {
   const sp = s.spells.find(x => x.name.toLowerCase() === a.name.toLowerCase()), r = sp && rbSpell(sp);
   const dk = sp ? varazsFajta(r?.tx) : H.fegyverFajta(a.name, a.note);  // ugyanaz a döntés, mint a DM Screenen (sheet.js)
@@ -137,4 +137,4 @@ function dobasEsemenyek() {
   new ResizeObserver(() => document.body.style.setProperty('--sav', $('#rollbar').offsetHeight + 'px')).observe($('#rollbar'));
 }
 // sebzés-szövegből a kocka (pl. „1d8+3 slashing” → 1d8+3)
-const diceOf = t => (String(t).replace(/−/g, '-').match(/\d*d\d+(?:\s*[+-]\s*\d+(?!\s*d))*/i) || [''])[0].replace(/\s/g, '');
+const diceOf = t => H.diceOf(t);

@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-akciok, a karakter.html része): a gombok nyilvántartása (LAP_AKCIOK: data-act → kezelő), módosítás, gépelés, billentyűk
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-akciok', N) és a karakter.html-ben a lap-akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-akciok', 16);
+modul('lap-akciok', 17);
 
 // ---------- nyilvántartás: data-act="nev" → LAP_AKCIOK.nev(el, s, i, act) ----------
 // Új gomb = új bejegyzés (s = a nyitott lap, i = a gomb data-i értéke). A kezelő maga ír és rajzol, ha kell.
@@ -31,6 +31,13 @@ function harcJel(s, i, nev) {
   if (!canEdit(s) || s.spells[i]?.name !== nev) return render(true);
   openKeys.delete('hsp:' + nev); if (castOpen === i) castOpen = null;  // a Harc fülre mindig csukva kerül ki
   patch({spells: s.spells.map((sp, k) => { if (k !== i) return sp; const {harc, ...x} = sp; return harc ? x : {...x, harc: true}; })});
+}
+// támadás levétele a Harc fülről (ki) / visszatétele; a felszerelés és a varázslatlista nem változik. Homebrew sor csak törölhető (hbTorol)
+function atkHarcKi(s, i, nev, ki) {
+  const a = s.attacks[i];
+  if (!canEdit(s) || !a || a.sajat || a.name !== nev) return render(true);
+  openKeys.delete('atk:' + nev);
+  patch({attacks: s.attacks.map((x, k) => { if (k !== i) return x; const {harcKi, ...y} = x; return ki ? {...y, harcKi: true} : y; })});
 }
 let helyValaszt = null;  // gyűrűcsere: {id, i, targy, k, nev, utk, utkNev} – melyik felszerelt tárgyat cserélje (lap-rajz.js helyCsereSor)
 // a nyitott választó még érvényes-e: ugyanazok a tárgyak ugyanott (törlés vagy távoli lapfrissítés után az indexek eltolódhatnak) – különben null
@@ -158,11 +165,12 @@ const LAP_AKCIOK = {
     else if (varazslatLevesz(s, sp)) toast(tobb ? `✓ A választás levéve, de más forrásból továbbra is megvan: ${sp.name}.` : `✓ ${sp.name} levéve. A helyére másikat a Felépítésben választhatsz (Alapadatok fül).`, true);
   },
   spellHarc(el, s, i) { harcJel(s, i, el.dataset.name); },
+  atkHarcKi(el, s, i) { atkHarcKi(s, i, el.dataset.name, true); },
   hbUj(el, s) { if (canEdit(s)) hbNyit(null); },
   hbSzerk(el, s, i) { if (canEdit(s) && s.attacks[i]?.sajat) hbNyit(s.attacks[i]); },
   hbTorol(el, s, i) {
     const a = s.attacks[i];
-    if (!canEdit(s) || !a?.sajat || a.name !== el.dataset.name || !confirm(`Törlöd a homebrew támadást: ${a.name}?`)) return;
+    if (!canEdit(s) || !a?.sajat || a.name !== el.dataset.name || !confirm(`Törlöd a homebrew támadást: ${a.name}?\n\nVéglegesen törlődik: csak a Harc fülön létezik, máshol nem marad meg.`)) return;
     if (tamUrlap?.orig === JSON.stringify(a)) tamUrlap = null;
     patch({attacks: s.attacks.filter((_, k) => k !== i)});
   },
@@ -258,7 +266,8 @@ const LAP_AKCIOK = {
     // a le nem vett fegyver sora elmentődik, de a Harc fülön csak felszerelve látszik: ezt megmondjuk
     const rejtett = urlapTam.filter(a => !H.tamadasLathato(s, a)).map(a => a.name.trim());
     const kesz = ok => { savedToast(ok); if (ok && rejtett.length) toast(`✓ Elmentve. A Harc fülön felszerelve fog látszani: ${rejtett.join(', ')}`, true); };
-    const sajatVissza = lista => { const out = lista.filter(a => !a.sajat); s.attacks.forEach((a, i) => { if (a.sajat) out.splice(Math.min(i, out.length), 0, a); }); return out; };
+    // a Harc fülről levett sor jele a mostani lapé (egy régi piszkozat nem hozza vissza)
+    const sajatVissza = lista => { const out = H.harcKiMarad(s.attacks, lista.filter(a => !a.sajat)); s.attacks.forEach((a, i) => { if (a.sajat) out.splice(Math.min(i, out.length), 0, a); }); return out; };
     if (s.auto) {
       // a számolt tételek (auto) a lapról maradnak, a piszkozatból csak a sajátok jönnek
       const d = readForm();
@@ -367,6 +376,7 @@ function lapMezoValtozott(e) {
   else if (t.form?.id === 'edForm' && /^(cl_name_|cl_sub_|cl_lvl_|race$)/.test(t.name)) formPicked(t.name);
   else if (t.id === 'condAdd' && t.value) allapotHozzaad(t, s);
   else if (t.id === 'harcAdd' && t.value) harcJel(s, +t.value, t.selectedOptions[0].dataset.name);
+  else if (t.id === 'atkAdd' && t.value) atkHarcKi(s, +t.value, t.selectedOptions[0].dataset.name, false);
   else if (t.id === 'exh') patch({exhaustion: +t.value});
   else if (t.id === 'spellMine') { searchQ.all = !t.checked; spellResults(s); }
   else if (act === 'prep') { const uj = s.spells.map((sp, k) => k === i ? {...sp, prepared: t.checked} : sp); if (t.checked && !keretRendben(s, uj, 'prep')) { t.checked = false; return; } patch({spells: uj}); }

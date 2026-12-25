@@ -100,12 +100,11 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
 .atk{display:flex;gap:4px;align-items:baseline;flex-wrap:wrap}
 .atk .an{color:#cfd3da;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .atk .tag{color:var(--accent);font-size:11px;font-weight:700}
-.other{font-size:12px;color:var(--muted)}
-/* minden csempe ugyanakkora: a törzs mindig három sor (koncentráció-mentő, állapotok, támadások, többi), ami nem fér ki, azt „+N” jelzi (harcter.js, csempeTorzs) */
-.t-body{height:67px;overflow:hidden;display:flex;flex-direction:column;gap:2px}
+/* minden csempe ugyanakkora: a törzs négy sor (koncentráció-mentő és állapotok, alattuk a csempe sorai); ami nem fér ki, az a sorok részen belül görgethető (harcter.js, csempeTorzs) */
+.t-body{height:90px;overflow:hidden;display:flex;flex-direction:column;gap:2px}
+.t-body>*{flex:none} .t-body>.atks{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden} .atks>*{flex:none}
 .t-body .conds,.t-body .atk{flex-wrap:nowrap;white-space:nowrap} .t-body .chip{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis} .t-body .chip.tobb{flex:none}
-.t-body .atk>*{flex:none} .t-body .atk small{flex:0 20 auto;min-width:0;overflow:hidden;text-overflow:ellipsis} .t-body .atk .an{flex:0 1 auto;min-width:0}
-.t-body .other{line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .t-body .other[data-act]{cursor:pointer;text-decoration:underline dotted}
+.t-body .atk>*{flex:none} .t-body .atk small{flex:0 20 auto;min-width:0;overflow:hidden;text-overflow:ellipsis} .t-body .atk .an{flex:0 1 auto;min-width:0} .t-body .atk .an.csak{max-width:100%}
 .t-foot{display:flex;align-items:center;gap:4px} .t-foot button.small{flex:none;min-width:28px;height:25px;padding:1px 6px;white-space:nowrap} .t-foot .pips{flex:none}
 .pips{display:flex;gap:3px;align-items:center;font-size:11px;color:var(--muted)}
 .pip{width:13px;height:13px;border-radius:50%;border:1px solid var(--accent);cursor:pointer}
@@ -250,16 +249,16 @@ header button{white-space:nowrap} .round{white-space:nowrap}
 // a közös fájlok várt változata (= a lenti <script src> ?v= száma); a verzióőr (regiFajl) ezzel veti össze a betöltött fájlokat:
 // régi, gyorsítótárazott példánynál a lapokra nem írunk (syncSheets). A fájlok előtt áll, hogy induláskor már meglegyen.
 // Új fájl vagy verzióemelés: a fájlban modul('név', N), itt és a <script src>-ben ugyanaz az N (teszt nézi).
-const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 39, szerzodes: 15, tar: 7, alap: 3, leiras: 2, harc: 16, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 3, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 11, lapszinkron: 26, visszavonas: 4, dobaskeres: 2, mentes: 7, konyvtar: 1, felszereles: 3, 'veletlen-build': 2, 'npc-eroforras': 5, harcter: 27, 'jatekos-kepernyo': 3, kijeloles: 1, modal: 4, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 31, indulas: 7};
+const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 16, tar: 7, alap: 3, leiras: 2, harc: 17, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 3, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 11, lapszinkron: 27, visszavonas: 5, dobaskeres: 2, mentes: 7, konyvtar: 2, felszereles: 3, 'veletlen-build': 2, 'npc-eroforras': 5, harcter: 28, 'jatekos-kepernyo': 3, kijeloles: 1, modal: 4, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 32, indulas: 7};
 </script>
 <script src="kozos.js?v=5"></script>
 <script src="sheet-adat.js?v=3"></script>
-<script src="sheet.js?v=39"></script>
-<script src="szerzodes.js?v=15"></script>
+<script src="sheet.js?v=40"></script>
+<script src="szerzodes.js?v=16"></script>
 <script src="js/adat/tar.js?v=7"></script>
 <script src="js/logika/alap.js?v=3"></script>
 <script src="js/logika/leiras.js?v=2"></script>
-<script src="js/logika/harc.js?v=16"></script>
+<script src="js/logika/harc.js?v=17"></script>
 <script src="js/logika/nehezseg.js?v=2"></script>
 <script src="js/logika/loot.js?v=2"></script>
 <script src="js/logika/csapat.js?v=3"></script>
@@ -267,15 +266,15 @@ const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 39, szerzodes: 15, tar: 
 <script src="js/logika/import-ddb.js?v=3"></script>
 <script src="js/logika/import-json.js?v=2"></script>
 <script src="js/logika/szabalykonyv.js?v=11"></script>
-<script src="js/logika/lapszinkron.js?v=26"></script>
-<script src="js/logika/visszavonas.js?v=4"></script>
+<script src="js/logika/lapszinkron.js?v=27"></script>
+<script src="js/logika/visszavonas.js?v=5"></script>
 <script src="js/logika/dobaskeres.js?v=2"></script>
 <script src="js/logika/mentes.js?v=7"></script>
-<script src="js/logika/konyvtar.js?v=1"></script>
+<script src="js/logika/konyvtar.js?v=2"></script>
 <script src="js/logika/felszereles.js?v=3"></script>
 <script src="js/logika/veletlen-build.js?v=2"></script>
 <script src="js/logika/npc-eroforras.js?v=5"></script>
-<script src="js/felulet/harcter.js?v=27"></script>
+<script src="js/felulet/harcter.js?v=28"></script>
 <script src="js/felulet/jatekos-kepernyo.js?v=3"></script>
 <script src="js/felulet/kijeloles.js?v=1"></script>
 <script src="js/felulet/modal.js?v=4"></script>
@@ -284,7 +283,7 @@ const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 39, szerzodes: 15, tar: 
 <script src="js/felulet/veletlen-ablak.js?v=1"></script>
 <script src="js/felulet/szerkeszto.js?v=8"></script>
 <script src="js/felulet/ablakok.js?v=9"></script>
-<script src="js/felulet/akciok.js?v=31"></script>
+<script src="js/felulet/akciok.js?v=32"></script>
 <script src="js/indulas.js?v=7"></script>
 
 <script src="firebase-config.js"></script>

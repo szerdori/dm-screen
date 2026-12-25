@@ -1,7 +1,7 @@
 // Visszavonás (logika, DOM nélkül): az utolsó néhány harci lépés (sebzés, állapot, léptetés, eltávolítás…) visszaállítása, csak a memóriában, amíg az oldal nyitva van.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('visszavonas', N) és az index.html-ben a visszavonas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('visszavonas', 4);
+modul('visszavonas', 5);
 
 const VISSZA_MAX = 20;
 let visszaTar = {S: null, lepesek: []};
@@ -23,7 +23,9 @@ const harcPillanat = () => ({ov: Object.fromEntries(S.enc.list.filter(x => SHEET
 function lepesMent(elotte, cimke = '') {
   if (elotte.S !== S) return;
   const utana = JSON.stringify(S.enc);
-  if (utana === elotte.enc) return;
+  // a csempe sorainak választása beállítás, nem harci lépés: azt a visszavonás nem érinti
+  const nelkule = t => JSON.stringify(JSON.parse(t), (k, v) => k === 'csempe' ? undefined : v);
+  if (utana === elotte.enc || nelkule(utana) === nelkule(elotte.enc)) return;
   const i = logLines.indexOf(elotte.sor), ujak = i < 0 ? logLines : logLines.slice(0, i);
   const sor = ujak.find(l => l.cls === 'turn') || ujak.at(-1);
   const l = visszaLepesek();
@@ -69,7 +71,7 @@ function visszavon() {
     const a = volt.get(x.cid), b = lett.get(x.cid);
     if (!a || !b) continue;
     const ac = x.c.ac, max = x.c.hp.max, koncentralt = x.conc, id = x.c.libId;
-    kimaradt += mezokVissza(x, a, b, ['c', 'cond']) + mezokVissza(x.c, a.c, b.c);
+    kimaradt += mezokVissza(x, a, b, ['c', 'cond']) + mezokVissza(x.c, a.c, b.c, ['csempe']);
     // a megszakadt koncentrációval a lapon a koncentrációs hatás is lekerült (Sheet.dropConc): azzal együtt jön vissza
     const megszakadt = a.conc && !b.conc && x.conc && !koncentralt;
     kimaradt += allapotokVissza(x, a, b, megszakadt, l.konc[x.cid]);
@@ -83,6 +85,7 @@ function visszavon() {
   // amit a lépés eltávolított: a régi helyére; lapos karakter a lap mostani állásával (közben a telefonján változhatott)
   const vissza = e.list.filter(x => !lett.has(x.cid) && !byId(x.cid));
   e.list.forEach((x, i) => { if (vissza.includes(x)) S.enc.list.splice(i, 0, x); });
+  vissza.forEach(x => csempeKonyvtarbol(x.c, x.c.libId));
   // csak ha már mind bent van: több példányos NPC-nél mindegyik a saját állását tartja (harcPar)
   for (const x of vissza) { const s = SHEETS[x.c.libId]; if (s && !s.deleted) lapHarcosra(x, s); }
   mezokVissza(S.enc, e, u, ['list']);

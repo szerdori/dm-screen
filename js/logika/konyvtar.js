@@ -1,7 +1,7 @@
 // Könyvtár (logika, DOM nélkül): lény felvétele vagy frissítése a könyvtárban, a szekciók szöveges alakja, encounter-összegzés.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('konyvtar', N) és az index.html-ben a konyvtar.js?v=N és a VART_MODULOK.
 'use strict';
-modul('konyvtar', 1);
+modul('konyvtar', 2);
 
 // keepShare: újraimportálás / harcból visszamentés nem írja felül a játékos app beállításait (csak a szerkesztő)
 function upsertLibrary(c, keepShare = true) {
@@ -10,6 +10,7 @@ function upsertLibrary(c, keepShare = true) {
   if (i >= 0) {
     const old = S.library[i];
     c.id = old.id;
+    if (!c.csempe && old.csempe) c.csempe = old.csempe;  // a csempe sorainak választása az újraimportot is túléli
     if (keepShare) c = normCreature({...c, owner: old.owner || c.owner, share: old.share || c.share});
     S.library[i] = c;
   } else S.library.push(c);

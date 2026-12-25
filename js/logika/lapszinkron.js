@@ -1,7 +1,7 @@
 // Telefonos karakterlapok szinkronja (logika, DOM nélkül): lap ↔ könyvtári lény és harcbeli példány, shadow-összevetéssel (SZERZODES.md).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('lapszinkron', N) és az index.html-ben a lapszinkron.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lapszinkron', 26);
+modul('lapszinkron', 27);
 
 // ---------- telefonos karakterlapok (sheets/{könyvtár-id}, formátum: sheet.js) ----------
 // A lap a játékosé: a telefonján írja, a DM Screen élőben figyeli, és a könyvtári lényt + a harcban lévő példányát frissíti belőle.
@@ -32,8 +32,8 @@ function sheetToCreature(s, base) {
     if (s.saveProf.includes(a) || (cache?.saves?.[a] != null && v !== mod(s.abilities[a]))) saves[a] = v;
   });
   const skillMods = {}; for (const k of Object.keys(SKILLS)) skillMods[k] = {b: cache?.skills?.[k] ?? H.skillBonus(s, k), p: H.skillProfOf(s, k)};
-  // csak a ténylegesen meglévő támadás, mint a telefonos Harc fülön (Sheet.tamadasLathato)
-  const actions = s.attacks.filter(a => H.tamadasLathato(s, a)).map(a => {
+  // csak ami a telefonos Harc fülön is látszik (Sheet.harcTamadasok: a karakternél van, és nem vették le)
+  const actions = H.harcTamadasok(s).map(a => {
     const hit = a.hit.trim() ? sgn(parseInt(a.hit.replace('−', '-')) || 0) : '';
     // homebrew támadás: az opcionális sebzés és a leírás a fő sebzés mögött, így a dobógombok közül a fő az első, és nem adódnak össze
     const egyes = t => a.sajat ? t.replace(/(^|[^\w])d(\d+)/gi, '$11d$2') : t;  // „d8” → „1d8”: a DM Screen dobógombja csak a darabszámos kockát ismeri
@@ -128,20 +128,30 @@ const harcFx = (x, kind) => lapDobasFx(harcLapja(x), kind);
 const harcProba = (x, a) => { const s = harcLapja(x); return s && typeof Sheet.abilityCheck === 'function' ? Sheet.abilityCheck(s, a) : mod(x.c.abilities[a]); };
 // a lap fegyvertámadásának sebzéséhez járó hatások (Rage, Hunter's Mark…), mint a telefonon; nev = a támadás neve; nem a lap támadása: null
 function harcSebzes(x, nev) {
-  const s = harcLapja(x), a = s?.attacks.find(y => y.name === nev);
+  const s = harcLapja(x), a = s?.attacks.find(y => y.name === nev && !y.harcKi);
   // a fő sebzés nélküli homebrew sor első kockája az opcionális sebzés: ahhoz nem jár
   return a && !(a.sajat && !/d\d/i.test(a.dmg)) && typeof Sheet.sebzesHatasok === 'function' ? {e: Sheet.effects(s, betoltottSzabalykonyv()), kind: Sheet.tavolsagiFegyver(a.name, a.note) ? 'wdmg' : 'wdmg:melee'} : null;
 }
 // a lap támadásának opcionális sebzései és leírása a DM csempéjéhez és statblokkjához, mint a telefonos Harc fülön ({pluszok, leiras: {sor, tx, jegyzet}}).
 // Rajzoláskor számol (a tárgy szövege a szabálykönyvben van, nem a lényben); nem a lap támadása, vagy homebrew (annak a szövegében már benne van): null
 function harcTamadas(x, nev) {
-  const s = harcLapja(x), a = s?.attacks.find(y => y.name === nev);
+  const s = harcLapja(x), a = s?.attacks.find(y => y.name === nev && !y.harcKi);
   if (!a || (a.sajat && !a.auto) || typeof Sheet.tamadasPluszok !== 'function') return null;
   const rb = betoltottSzabalykonyv();
   return {pluszok: Sheet.tamadasPluszok(s, a, rb), leiras: Sheet.tamadasLeiras(s, a, rb)};
 }
-// van-e a harcban lapos harcos, akinek a támadásaihoz a szabálykönyv kell (tárgy vagy varázslat leírása)
-const tamadashozSzabalyKell = () => S.enc.list.some(x => harcLapja(x)?.attacks.some(a => !a.sajat));
+// van-e a harcban lapos harcos, akinek a támadásaihoz vagy a Harc fülre kitett varázslataihoz a szabálykönyv kell
+const tamadashozSzabalyKell = () => S.enc.list.some(x => { const s = harcLapja(x); return !!s && (s.attacks.some(a => !a.sajat) || s.spells.some(y => y.harc)); });
+// a lapos harcos Harc fülre kitett varázslatai (szint, majd ábécé, mint a telefonon) a dobásaikkal; szabálykönyv nélkül csak a név
+function harcVarazsSorok(x) {
+  const s = harcLapja(x);
+  if (!s || typeof Sheet.varazsDobasok !== 'function') return [];
+  const rb = betoltottSzabalykonyv();
+  return s.spells.filter(sp => sp.harc).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, 'en', {sensitivity: 'base'})).map(sp => {
+    const r = rb && Sheet.byRef(rb.spells || [], sp.ref, sp.name);
+    return {nev: sp.name, fajta: r ? Sheet.varazsFajta(r.tx) : '', dobas: r ? Sheet.varazsDobasok(s, sp, r) : null};
+  });
+}
 // amire a harcos a lapja szerint koncentrál; nem koncentrál, nincs lapja, saját állást tart, vagy a név nem ismert: ''
 function koncNev(x) {
   const n = x.conc && harcPar(x.c.libId) ? harcLapja(x)?.concentration || '' : '';

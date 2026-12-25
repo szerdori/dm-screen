@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 16);
+modul('harc', 17);
 
 // ---------- kocka ----------
 // szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
@@ -58,6 +58,42 @@ function atkInfo(text) {
   return {hit, dice};
 }
 
+// ---------- a csempe sorai (a felhasználó döntése, 2026-12-25; docs/mukodes.md „A csempe sorai”) ----------
+// alapból az első CSEMPE_ALAP sor; a DM választása a lényen: csempe: [kulcs…] (könyvtár + minden azonos libId-jű harcos), üres lista is érvényes
+const CSEMPE_ALAP = 3;
+// minden lehetséges sor a forrás sorrendjében: {kulcs, szakasz, nev, …}. Lapos harcosnál a Harc fül (támadások a lap sorrendjében, utánuk a kitett
+// varázslatok); lap nélkül előbb a dobható actions / bonus actions, utána a többi (a reactions is)
+function csempeJeloltek(x) {
+  const c = x.c, lapos = !!harcLapja(x), db = {};
+  const sor = (szakasz, nev, adat) => { const k = (szakasz + ':' + nev).slice(0, 190); db[k] = (db[k] || 0) + 1; return {kulcs: db[k] > 1 ? k + '#' + db[k] : k, szakasz, nev, ...adat}; };
+  const l = ['actions', 'bonusActions', 'reactions'].flatMap(k => c[k].map(a0 => {
+    const a = {...a0, text: lenySablon(c, a0)}, inf = atkInfo(a.name + ' ' + a.text);
+    return sor(k, a.name, {a, inf, dobhato: k !== 'reactions' && !!(inf.hit || inf.dice.length)});
+  }));
+  return lapos ? [...l, ...harcVarazsSorok(x).map(v => sor('spells', v.nev, {varazs: v}))] : [...l.filter(j => j.dobhato), ...l.filter(j => !j.dobhato)];
+}
+// a csempén látszó sorok: a választottak (ami már nincs meg, kimarad, de a kulcsa marad), választás nélkül az első három
+function csempeSorok(x) {
+  const l = csempeJeloltek(x), v = x.c.csempe;
+  return v ? l.filter(j => v.includes(j.kulcs)) : l.slice(0, CSEMPE_ALAP);
+}
+// a választás beírása (lista nélkül: alaphelyzet): a könyvtári lényre és minden azonos libId-jű harcosra; könyvtárban nem lévőnél csak erre a példányra
+function csempeIr(x, lista) {
+  const id = x.c.libId, lib = id && S.library.find(c => c.id === id);
+  for (const c of lib ? [lib, x.c, ...S.enc.list.filter(y => y.c.libId === id).map(y => y.c)] : [x.c]) if (lista) c.csempe = [...lista]; else delete c.csempe;
+  save();
+}
+function csempeValaszt(x, kulcs, be) {
+  const most = x.c.csempe ?? csempeJeloltek(x).slice(0, CSEMPE_ALAP).map(j => j.kulcs);
+  csempeIr(x, be ? [...new Set([...most, kulcs])] : most.filter(k => k !== kulcs));
+}
+// a harcba kerülő (vagy visszakerülő) lény a könyvtárban megjegyzett választást kapja: az a legfrissebb (pl. régebben mentett encounternél)
+function csempeKonyvtarbol(c, id) {
+  const lib = S.library.find(l => l.id === id);
+  if (!lib) return;
+  if (lib.csempe) c.csempe = [...lib.csempe]; else delete c.csempe;
+}
+
 // ---------- encounter ----------
 function order() {
   return [...S.enc.list].sort((a, b) =>
@@ -68,6 +104,7 @@ function order() {
 }
 function addToEncounter(creature, count = 1, mentettHp = false) {  // mentettHp: mentett encounterből, a hp.cur-t nem dobja újra
   const c0 = normCreature(structuredClone(creature));
+  csempeKonyvtarbol(c0, creature.libId || creature.id);
   const base = c0.name;
   const same = S.enc.list.filter(x => x.c.name === base);
   if (same.length === 1 && !same[0].num && c0.kind !== 'pc') same[0].num = 1;

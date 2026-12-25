@@ -1278,3 +1278,106 @@ describe('Homebrew támadás a DM statblokkjában', () => {
     delete A('SHEETS').hbx;
   });
 });
+
+// ======================================================================
+describe('A csempe sorai (DM Screen)', () => {
+  const tile = x => $(`.tile[data-cid="${x.cid}"]`);
+  const sorok = x => [...tile(x).querySelectorAll('.atk .an')].map(e => e.textContent);
+  const nyit = x => { click(tile(x).querySelector('[data-act="tileMenu"]')); click(tile(x).querySelector('[data-act="csempeSorokNyit"]')); };
+  const pipa = k => $(`#modalBox [data-act="csempeSor"][data-k="${k}"]`);
+  const atk = name => ({name, text: 'Melee Weapon Attack: +4 to hit. Hit: 5 (1d6 + 2) slashing damage.'});
+  const leny = () => mk('Harcos', {id: 'h1', actions: [{name: 'Multiattack', text: 'Kettőt támad.'}, atk('Bite'), atk('Claw')], bonusActions: [atk('Tail')], reactions: [{name: 'Parry', text: 'Kivédi a csapást.'}]});
+  test('lap nélkül: alapból a három első (előbb a dobhatók), pipálás azonnal, háromnál több is, alaphelyzet; üres választás is érvényes; a nem dobható csak a neve', () => {
+    W.upsertLibrary(W.normCreature(leny())); const [a, b] = add(A('S.library')[0], 2);
+    eq(sorok(a), ['Bite', 'Claw', 'Tail']);
+    const magas = tile(a).offsetHeight;
+    nyit(a);
+    eq([...$('#modalBox').querySelectorAll('h3')].map(h => h.textContent), ['Akciók', 'Bónusz akciók', 'Reakciók']);
+    eq([...$('#modalBox').querySelectorAll('[data-act="csempeSor"]')].filter(c => c.checked).map(c => c.dataset.k), ['actions:Bite', 'actions:Claw', 'bonusActions:Tail']);
+    click(pipa('reactions:Parry')); click(pipa('actions:Multiattack'));
+    eq(sorok(a), ['Bite', 'Claw', 'Tail', 'Multiattack', 'Parry'], 'a forrás sorrendjében');
+    eq(sorok(b), sorok(a), 'a másik példány is'); eq(A('S.library')[0].csempe.length, 5); eq(tile(a).offsetHeight, magas);
+    const parry = [...tile(a).querySelectorAll('.atk')].at(-1);
+    eq([parry.querySelector('.an').title, parry.querySelectorAll('.roll').length, parry.querySelector('.tag').textContent], ['Kivédi a csapást.', 0, 'R']);
+    for (const k of ['reactions:Parry', 'actions:Multiattack', 'bonusActions:Tail', 'actions:Claw', 'actions:Bite']) click(pipa(k));
+    eq([sorok(a), A('S.library')[0].csempe, tile(a).offsetHeight], [[], [], magas], 'üres törzs');
+    W.render(); eq(sorok(b), []);
+    click('#modalBox [data-act="csempeAlap"]');
+    eq(sorok(a), ['Bite', 'Claw', 'Tail']); ok(!('csempe' in A('S.library')[0]) && list().every(x => !('csempe' in x.c))); ok(pipa('actions:Bite').checked && !pipa('reactions:Parry').checked, 'az ablak is frissül');
+  });
+  test('a választás megmarad: szerkesztő, újraimport, új példány, mentett encounter, mentett állapot; a visszavonás nem érinti; a játékosoknak nem megy ki', () => {
+    W.upsertLibrary(W.normCreature({...leny(), kind: 'npc', share: {vis: 'party'}})); const [a] = add(A('S.library')[0]);
+    const regi = W.encounterMentese('régi');
+    nyit(a); click(pipa('actions:Claw')); click(pipa('reactions:Parry')); click('#modalBox [data-act="edCancel"]');
+    const vart = ['actions:Bite', 'bonusActions:Tail', 'reactions:Parry'], kulcsok = () => [A('S.library')[0].csempe, list()[0].c.csempe];
+    eq(kulcsok(), [vart, vart]);
+    eq(A('visszaLepesek().length'), 0, 'a beállítás nem visszavonható lépés');
+    W.upsertLibrary(W.normCreature(leny())); eq(A('S.library')[0].csempe, vart, 'újraimport');
+    W.openLib('lib'); click('[data-act="libEdit"]'); click('[data-act="edSave"]'); eq(A('S.library')[0].csempe, vart, 'könyvtári szerkesztő'); W.closeModal();
+    click(tile(a).querySelector('.t-name')); click('#detail [data-act="tovabbiak"]'); click('#detail [data-act="editCombatant"]'); click('[data-act="edSave"]'); eq(kulcsok(), [vart, vart], 'harcbeli szerkesztő');
+    const [masik] = add(A('S.library')[0]); eq(masik.c.csempe, vart, 'új példány');
+    const mentett = W.encounterMentese('új'); eq(mentett.list[0].csempe, vart);
+    A('S.enc.list = []'); W.encounterBetoltese(regi); eq(list()[0].c.csempe, vart, 'régebben mentett encounter: a könyvtár választása');
+    eq(W.normCombatant(JSON.parse(JSON.stringify(list()[0]))).c.csempe, vart, 'mentett állapot');
+    hasNot(JSON.stringify(A('publicView()')), 'csempe'); hasNot(JSON.stringify(A('publicView()')), 'Parry');
+    hasNot(JSON.stringify(W.Szerzodes.normPublicChar({...A('S.library')[0]})), 'csempe');
+    // már nem létező kulcs: nem látszik, de nem törlődik; a törölt könyvtári lény példányán csak a példány változik
+    list()[0].c.actions = list()[0].c.actions.filter(e => e.name !== 'Bite'); W.render(); eq(sorok(list()[0]), ['Tail', 'Parry']); eq(list()[0].c.csempe, vart);
+    A('S.library = []'); const [y] = add(leny()), [z] = add(leny()); nyit(y); click(pipa('actions:Bite')); ok(y.c.csempe && !('csempe' in z.c));
+  });
+  test('a tisztító: csak szövegkulcsok, hossz- és darabkorláttal; a hiányzó mező hiányzik, az üres lista marad', () => {
+    const N = W.Szerzodes.normCreature;
+    ok(!('csempe' in N(mk())) && !('csempe' in N(mk('G', {csempe: 'x'}))));
+    eq(N(mk('G', {csempe: []})).csempe, []);
+    eq(N(mk('G', {csempe: ['actions:A', 5, {}, '', 'x'.repeat(201), 'actions:A', 'spells:B']})).csempe, ['actions:A', 'spells:B']);
+    eq(N(mk('G', {csempe: Array.from({length: 300}, (_, i) => 'k' + i)})).csempe.length, 100);
+  });
+  const rbVar = async () => {
+    const rb = await fakeRb(), uj = (n, l, tx) => rb.spells.push({n, s: 'PHB', l, sc: 'evocation', tx});
+    uj('Teszt Nyíl', 0, 'Make a ranged spell attack. The target takes 1d10 fire damage. This spell\'s damage increases by 1d10 when you reach 5th level (2d10), 11th level (3d10), and 17th level (4d10).'); uj('Teszt Gömb', 3, 'Each creature makes a Dexterity saving throw. The target takes 8d6 fire damage.');
+    uj('Teszt Gyógy', 1, 'A creature you touch regains a number of hit points equal to 1d8 + your spellcasting ability modifier.');
+    return rb;
+  };
+  const lapos = (extra = {}) => {
+    A(`S.library.push(normCreature(${JSON.stringify({...pc('Lapos', 5), id: 'p1', owner: 'a@x.hu'})}))`);
+    W.createSheet('p1', {name: 'Lapos', classes: [{name: 'Barbarian', level: 5}], abilities: {str: 16, int: 16}, spellcasting: {ability: 'int', slots: [4, 0, 2]},
+      attacks: ['Longsword', 'Dagger'].map(name => ({name, hit: '+6', dmg: '1d8+3 slashing', note: ''})), inventory: ['Longsword', 'Dagger'].map(name => ({name, qty: 1, equipped: true})),
+      spells: [['Teszt Gömb', 3, true], ['Teszt Gyógy', 1, true], ['Teszt Nyíl', 0, true], ['Teszt Rejtett', 1, false]].map(([name, level, harc]) => ({name, level, prepared: true, harc})), ...extra});
+    return add(A('S.library').find(c => c.id === 'p1'))[0];
+  };
+  test('lapos harcos: a Harc fül első három bejegyzése (támadások, majd a kitett varázslatok szint szerint); a varázslat gombjai a telefonos számítással; szabálykönyv nélkül csak a név', async () => {
+    try {
+      const x = lapos({conditions: ['Rage']});
+      eq(sorok(x), ['Longsword', 'Dagger', 'Teszt Nyíl']); eq(tile(x).querySelectorAll('.atk')[2].querySelectorAll('.roll').length, 0, 'szabálykönyv nélkül csak a név');
+      ok(A('tamadashozSzabalyKell()'));
+      W.__rb = await rbVar(); A(`rulebook = {version: 'v', counts: {}, rb: window.__rb}`); W.render();
+      nyit(x);
+      eq([...$('#modalBox').querySelectorAll('h3')].map(h => h.textContent), ['Támadások', 'Varázslatok']); hasNot($('#modalBox').textContent, 'Rejtett');
+      click(pipa('spells:Teszt Gyógy')); click(pipa('spells:Teszt Gömb')); W.closeModal();
+      eq(sorok(x), ['Longsword', 'Dagger', 'Teszt Nyíl', 'Teszt Gyógy', 'Teszt Gömb']);
+      const sor = n => [...tile(x).querySelectorAll('.atk')].find(e => e.querySelector('.an').textContent.startsWith(n));
+      const s = A('SHEETS.p1'), d = n => W.Sheet.varazsDobasok(s, s.spells.find(y => y.name === n), W.__rb.spells.find(y => y.n === n));
+      const g = n => [...sor(n).querySelectorAll('.roll')].map(e => [e.textContent, e.dataset.type ?? '']);
+      eq(g('Teszt Nyíl'), [[W.Sheet.sgn(d('Teszt Nyíl').cast.atk), ''], ['2d10 🔥', 'fire']], '5. szinten a cantrip két kocka');
+      eq(g('Teszt Gyógy'), [['1d8+3', '-']]); eq(g('Teszt Gömb'), [['8d6 🔥', 'fire']]);
+      eq(sor('Teszt Gömb').querySelector('small').textContent, 'DEX ' + d('Teszt Gömb').cast.dc);
+      // a Rage a fegyverhez jár, a varázslathoz nem (akkor sem, ha azonos nevű támadás van a lapon)
+      A(`SHEETS.p1.attacks.push({name: 'Teszt Gömb', hit: '+6', dmg: '1d8 fire', note: ''})`);
+      W.rnd = () => 1; click(sor('Teszt Gömb').querySelector('.roll')); has(lastLog(), '<b>8</b>'); hasNot(lastLog(), 'Rage');
+      click(sor('Longsword').querySelector('[data-roll]')); has(lastLog(), 'Rage');
+    } finally { A('rulebook = null'); }
+  });
+  test('lapos harcos: a Harc fülről levett támadás eltűnik a csempéről és a statblokkból; a választás a lap frissülése után is megmarad', () => {
+    const x = lapos();
+    nyit(x); click(pipa('actions:Longsword')); click(pipa('spells:Teszt Gömb')); W.closeModal();
+    eq(sorok(x), ['Dagger', 'Teszt Nyíl', 'Teszt Gömb']);
+    A(`SHEETS.p1 = Sheet.norm({...SHEETS.p1, attacks: SHEETS.p1.attacks.map(a => a.name === 'Dagger' ? {...a, harcKi: true} : a), hp: {max: 40, cur: 33}}); applySheet('p1')`); W.render();
+    eq(sorok(x), ['Teszt Nyíl', 'Teszt Gömb']); hasNot(W.statblock(list()[0].c, list()[0]), 'Dagger');
+    eq([list()[0].c.csempe.length, A('S.library').find(c => c.id === 'p1').csempe.length], [3, 3]);
+  });
+  test('befecskendezett kód a sorok nevében: a csempén és a „Csempe sorai” ablakban sem fut le', () => {
+    const x = lapos({attacks: [{name: XSS + XQ, hit: '+1', dmg: '1d4 fire'}], inventory: [{name: XSS + XQ, qty: 1, equipped: true}], spells: [{name: XSS + XQ, level: 1, harc: true}]});
+    nyit(x); assertNoXss();
+    W.closeModal(); const [y] = add(mk('G', {actions: [{name: XSS + XQ, text: XQ + XSS}], reactions: [{name: XQ, text: XQ + XSS}]})); nyit(y); click([...W.document.querySelectorAll('#modalBox [data-act="csempeSor"]')].find(e => e.dataset.k.startsWith('reactions:'))); assertNoXss();
+  });
+});

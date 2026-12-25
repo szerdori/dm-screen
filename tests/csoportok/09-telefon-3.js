@@ -1162,6 +1162,74 @@ describe('Telefon: Harc fül – leírás, plusz sebzés, homebrew támadás, va
     const vissza = H.restorePatch(H.norm({...s, auto: false}), {sheet: {...regi, auto: false}, reason: 'kezi'}, null);
     eq(vissza.spells.map(x => [x.name, !!x.harc]), [['Fire Bolt', true], ['Light', true]]);
   });
+  const levetel = n => sor(n).querySelector('[data-act="atkHarcKi"]');
+  ktest('levétel a Harc fülről: megerősítés nélkül, a felszerelés és a varázslatlista marad; a legördülőből visszatehető; a húzás a rejtett sor mellett is jó', () => {
+    const at = name => ({name, hit: '+5', dmg: '1d6+3 piercing', note: ''});
+    openSheet({attacks: [at('Longsword'), at('Fire Bolt'), at('Dagger'), at('Bite'), hbAt('Árnyékpenge')], spells: [{name: 'Fire Bolt', level: 0, harc: true}],
+      inventory: ['Longsword', 'Dagger'].map(name => ({name, qty: 1, equipped: true}))});
+    ok(!kq('#atkAdd'), 'levett támadás nélkül nincs legördülő');
+    ok(!levetel('Árnyékpenge') && gomb('Árnyékpenge', 'hbTorol'), 'homebrew: csak a törlés');
+    K.confirm = () => { throw new Error('nem kell megerősítés'); };
+    for (const n of ['Longsword', 'Fire Bolt']) kclick(levetel(n));
+    eq(Object.keys(lastUpdate()).sort(), ['attacks', 'updatedAt', 'updatedBy'], 'csak a támadások íródnak');
+    eq(lastUpdate().attacks.map(a => [a.name, !!a.harcKi]), [['Longsword', true], ['Fire Bolt', true], ['Dagger', false], ['Bite', false], ['Árnyékpenge', false]]);
+    eq(nevek(), ['Dagger', 'Bite', 'Árnyékpenge']); ok(varazsSor('Fire Bolt'), 'a kitett varázslat marad');
+    eq([...kq('#atkAdd').options].slice(1).map(o => o.textContent), ['Longsword', 'Fire Bolt']);
+    // húzás levett sorok mellett: az eredeti indexek szerint rendez, a rejtettek a helyükön maradnak
+    const pe = (el, type, y) => el.dispatchEvent(new K.PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 7, clientY: y}));
+    const fog = kqa('[data-drag="atk"]'), r = kqa('.atkli').map(x => x.getBoundingClientRect());
+    pe(fog[0], 'pointerdown', r[0].top + 5); pe(fog[0], 'pointermove', r[1].bottom + 5); pe(fog[0], 'pointerup', r[1].bottom + 5);
+    eq(lastUpdate().attacks.map(a => a.name), ['Longsword', 'Fire Bolt', 'Bite', 'Dagger', 'Árnyékpenge']);
+    kset('#atkAdd', '0');
+    eq(lastUpdate().attacks.map(a => [a.name, !!a.harcKi]).slice(0, 2), [['Longsword', false], ['Fire Bolt', true]]);
+    eq(nevek(), ['Longsword', 'Bite', 'Dagger', 'Árnyékpenge']); ok(!sor('Longsword').querySelector('details').open);
+    kclick('[data-tab="fel"]'); ok(ktext().includes('Longsword') && ktext().includes('Dagger'), 'a felszerelés megmaradt');
+    // csak olvasható lapon sem gomb, sem legördülő
+    openSheet({attacks: [at('Bite'), {...at('Claw'), harcKi: true}]}, 'mas@x.hu');
+    kclick('[data-tab="harc"]'); ok(!kq('[data-act="atkHarcKi"]') && !kq('#atkAdd')); eq(nevek(), ['Bite']);
+  });
+  ktest('homebrew támadás levétele végleges törlés: figyelmeztet, Mégse esetén marad, OK-ra csak az törlődik; a kitett varázslat gombja „✕ Levétel a Harc fülről”', () => {
+    openSheet({attacks: [hbAt('Árnyékpenge'), hbAt('Holdpenge')], spells: [{name: 'Bless', level: 1, harc: true}]});
+    let kerdes = ''; K.confirm = m => { kerdes = m; return false; };
+    kclick(gomb('Árnyékpenge', 'hbTorol')); has(kerdes, 'Véglegesen törlődik'); eq(klog.length, 0); eq(nevek(), ['Árnyékpenge', 'Holdpenge']);
+    K.confirm = () => true; kclick(gomb('Árnyékpenge', 'hbTorol')); eq(lastUpdate().attacks.map(a => a.name), ['Holdpenge']);
+    const b = varazsSor('Bless').querySelector('[data-act="spellHarc"]');
+    eq(b.textContent, '✕ Levétel a Harc fülről'); kclick(b); eq(lastUpdate().spells.map(x => [x.name, !!x.harc]), [['Bless', false]]);
+  });
+  ktest('a harcKi jel: újraszámoláskor és felszereléskor név szerint megmarad; a levett, majd újra felszerelt fegyver visszakerül; homebrew soron nincs; a DM oldalon is eltűnik', () => {
+    const H = K.Sheet, rb = rb3();
+    const s = H.norm({auto: true, build: {base: {str: 16}, levels: lv('Barbarian', 1)}, inventory: [{name: 'Longsword', qty: 1, equipped: true}],
+      attacks: [{name: 'Longsword', hit: '+5', dmg: '1d8+3 slashing', auto: true, harcKi: true}, hbAt('Longsword', {harcKi: true})]});
+    eq(s.attacks.map(a => [!!a.sajat, a.harcKi]), [[false, true], [true, undefined]], 'homebrew soron nincs');
+    const jel = n => n.attacks.map(a => [!!a.sajat, !!a.harcKi]);
+    eq(jel(H.norm({...s, ...H.materialize(s, {...H.calc(s, rb), full: true})})), [[false, true], [true, false]], 'materialize');
+    eq(jel(H.norm({...s, ...H.equipPatch(s, rb, false)})), [[false, true], [true, false]], 'equipPatch');
+    const le = H.norm({...s, inventory: [{name: 'Longsword', qty: 1}]}), nelkul = H.norm({...le, ...H.equipPatch(le, rb, false)});
+    eq(jel(nelkul), [[true, false]], 'levéve a karakterről: a számolt sor eltűnik');
+    const vissza = H.norm({...nelkul, inventory: s.inventory});
+    eq(jel(H.norm({...vissza, ...H.equipPatch(vissza, rb, false)})).filter(([sajat]) => !sajat), [[false, false]], 'újra felszerelve visszajön');
+    const d = H.norm({...sheetDoc(), attacks: [{name: 'Bite', harcKi: true}, {name: 'Claw'}]});
+    eq(H.harcTamadasok(d).map(a => a.name), ['Claw']);
+    eq(W.sheetToCreature(W.Sheet.norm({...sheetDoc(), attacks: [{name: 'Bite', harcKi: true}, {name: 'Claw'}]}), {kind: 'pc'}).actions.map(a => a.name), ['Claw']);
+  });
+  ktest('a harcKi jel a kézi szerkesztő mentésekor megmarad, régi piszkozatból is', () => {
+    const at = name => ({name, hit: '+5', dmg: '1d6 piercing', note: ''});
+    for (const auto of [false, true]) {
+      openSheet({auto, build: auto ? {base: {}, levels: lv('Rogue', 1)} : null, attacks: [at('Bite'), at('Claw')]});
+      kclick('[data-tab="adat"]');
+      kclick('[data-tab="harc"]'); kclick(levetel('Bite'));
+      K.KApp.setSheets([{...sheetDoc(), id: 'p1', auto, build: auto ? {base: {}, levels: lv('Rogue', 1)} : null, attacks: lastUpdate().attacks}]);
+      kclick('[data-tab="adat"]'); kset('#edForm [name="at_note_1"]', 'éles');
+      klog.length = 0; kclick('[data-act="edSave"]');
+      eq(lastUpdate().attacks.map(a => [a.name, !!a.harcKi, a.note]), [['Bite', true, ''], ['Claw', false, 'éles']], auto ? 'motoros' : 'kézi');
+    }
+  });
+  ktest('befecskendezett kód a levett támadás nevében: a legördülőben sem fut le', () => {
+    K.__xss = 0;
+    openSheet({attacks: [{name: XSS + XQ, harcKi: true}, {name: XQ + 'Bite'}], inventory: [{name: XSS + XQ, qty: 1, equipped: true}, {name: XQ + 'Bite', qty: 1, equipped: true}]});
+    ok(kq('#atkAdd') && kq('[data-act="atkHarcKi"]'));
+    eq(K.document.querySelectorAll('main [onmouseover], main img[src="x"]').length, 0); ok(!K.__xss, 'lefutott a kód');
+  });
   ktest('befecskendezett kód a homebrew támadásban és a tárgyjegyzetben: nem fut le a telefonon és a DM statblokkban sem', async () => {
     const rb = await rbTargy(); rb.items.at(-1).tx = `It takes 1d4 necrotic damage ${XSS}${XQ}.`;
     K.KApp.setRulebook({version: 'v1', rb});
