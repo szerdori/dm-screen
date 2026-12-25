@@ -3,7 +3,7 @@
 // duplázás nélkül. Terv: TERV-kezdo-felszereles.md. A felület (js/felulet/felszereles-ablak.js) mutatja előnézetben, a DM hagyja jóvá.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('felszereles', N) és az index.html-ben a felszereles.js?v=N és a VART_MODULOK.
 'use strict';
-modul('felszereles', 2);
+modul('felszereles', 3);
 
 // DMG 2014 38. o.: szintsávonként alaparany + 1d10 × szorzó, és a mágikus tárgyak ritkasága mágiaszintenként (a normál kezdő felszerelés mindig jár)
 const DMG38 = [
@@ -53,8 +53,9 @@ function felszAttOk(att, k) {
   if (faj.length) return faj.some(r => k.race.includes(r));
   return true;
 }
-// a variáns (+1 Longsword, Armor of Resistance (Chain Mail), Longsword of Wounding) alaptárgya-e a név: a pontos alapnév, nem részszó (a „Leather Armor” nem a „Studded Leather Armor”)
-const felszVariansA = (x, n) => { const v = x.n.toLowerCase(); return v.replace(/^\+\d+ /, '') === n || v.endsWith('(' + n + ')') || v.startsWith(n + ' of '); };
+// a variáns (+1 Longsword, Flame Tongue Longsword, Longsword of Wounding) alaptárgya-e a név: a szabálykönyvből kibontott variáns tudja az alaptárgyát (alap);
+// enélkül a névből, a pontos alapnévvel, nem részszóval (a „Leather Armor” nem a „Studded Leather Armor”)
+const felszVariansA = (x, n) => { if (x.alap) return x.alap.toLowerCase() === n; const v = x.n.toLowerCase(); return v.replace(/^\+\d+ /, '') === n || v.endsWith('(' + n + ')') || v.startsWith(n + ' of '); };
 // jártas-e benne: fegyvernél a fegyver-jártasság (variánsnál az alapfegyveré), páncélnál a kategória, pajzsnál a shield
 function felszAlapJartas(x, k, rb) {
   if (['M', 'R'].includes(x.tc)) {
@@ -159,12 +160,12 @@ function felszerelesSzoveg(terv, db) { return `${db} tárgy + ${terv.gold} gp (D
 function statblokkTargyak(id, rb) {
   const c = S.library.find(x => x.id === id);
   if (!c) return {uj: [], ismeretlen: []};
-  const bolt = felszMind(rb).filter(x => !x.mag && !x.grp?.length), nevek = new Set(c.inventory.map(i => i.name.toLowerCase())), lista = [], ismeretlen = [];
+  const bolt = felszMind(rb).filter(x => !x.mag && !x.grp?.length), nevek = new Set(c.inventory.map(i => i.name.toLowerCase())), lista = [], ismeretlen = [], valtozatok = rb?.variants ? Sheet.allItems(rb) : [];
   const keres = n => bolt.find(x => x.s === 'PHB' && x.n.toLowerCase() === n) || bolt.find(x => x.n.toLowerCase() === n);
   for (const nev of gearOf(c)) {
     const n = nev.toLowerCase().replace(/\s+/g, ' ').trim(), r = keres(n) || keres(n.replace(/s$/, '')) || keres(n + ' armor');
     if (!r) { ismeretlen.push(nev); continue; }
-    if (nevek.has(r.n.toLowerCase()) || c.inventory.some(i => felszVariansA({n: i.name}, r.n.toLowerCase()))) continue;  // a mágikus változata (+1 Longsword) is megvan
+    if (nevek.has(r.n.toLowerCase()) || c.inventory.some(i => felszVariansA({n: i.name, alap: Sheet.byRef(valtozatok, i.ref, i.name)?.alap}, r.n.toLowerCase()))) continue;  // a mágikus változata (+1 Longsword) is megvan
     nevek.add(r.n.toLowerCase());
     lista.push({ref: Sheet.refOf(r), n: r.n, q: 1});
   }

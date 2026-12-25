@@ -1,7 +1,7 @@
 // 5e.tools import (logika, DOM nélkül): a bestiárium letöltése és a szörnyek átalakítása a DM Screen lényformátumára.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('import-5etools', N) és az index.html-ben az import-5etools.js?v=N és a VART_MODULOK.
 'use strict';
-modul('import-5etools', 2);
+modul('import-5etools', 3);
 
 // ---------- 5e.tools ----------
 const FIVE_BASE = 'https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/bestiary/';
@@ -61,6 +61,8 @@ async function resolveCopy(m, depth = 0) {
 const SIZE = {T: 'Tiny', S: 'Small', M: 'Medium', L: 'Large', H: 'Huge', G: 'Gargantuan'};
 const ALIGN = {L: 'lawful', N: 'neutral', NX: 'neutral', NY: 'neutral', C: 'chaotic', G: 'good', E: 'evil', U: 'unaligned', A: 'any alignment'};
 const ABIL_5E = {str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma'};
+// hányadik (0-tól számolt) rész a megjelenő szöveg, ahol nem a 3. (pl. {@quickref Cover||3||total cover}, {@classFeature Név|Osztály|Forrás|Szint|Forrás|Szöveg}); -1: mindig a név
+const TAG_SZOVEG = {quickref: 4, classFeature: 5, subclassFeature: 7, card: 3, deity: 3, subclass: 3, book: -1, adventure: -1};
 function tagRender(tag, body) {
   const parts = body.split('|');
   switch (tag) {
@@ -81,7 +83,7 @@ function tagRender(tag, body) {
     case 'actResponse': return 'Response:';
     case 'chance': return parts[0] + '%';
     case 'filter': return parts[0];
-    default: return parts[2] || parts[0];
+    default: return parts[TAG_SZOVEG[tag] ?? 2] || parts[0];
   }
 }
 function tagStrip(s) {

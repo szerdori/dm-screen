@@ -632,6 +632,24 @@ describe('Telefonos karakterlap (karakter.html)', () => {
     kclick('[data-act="ncEqGoldRe"]');
     eq([lap().newChar.eq.gold, lap().newChar.eq.cart], [null, []]);
     ok(kq('[data-act="ncEqGold"]'), 'újra dobható');
+    // osztályváltás: a régi osztály felszerelés-választásai törlődnek, a háttéréi maradnak; aranydobás után csak a DM válthat (kérdéssel)
+    rb.classes.push({...structuredClone(rb.classes[0]), n: 'Monk', se: {rows: [], gold: '5d4'}});
+    const eqk = {pick: {c0: 'a', h1: 'a'}, cat: {'c1:b:0': ['Longsword|PHB'], 'h0:_:0': ['Amulet|PHB']}};
+    const valt = c => kclick(`[data-act="ncCls"][data-c="${c}"]`), ncEq = () => lap().newChar.eq;
+    openSheet({...uj(), newChar: {...uj().newChar, step: 'oszt', method: 'manual', eq: {mode: 'pack', ...eqk}}});
+    valt('Monk');
+    eq([lap().build.levels[0].c, ncEq().mode, ncEq().pick, ncEq().cat], ['Monk', 'pack', {h1: 'a'}, {'h0:_:0': ['Amulet|PHB']}]);
+    const dobott = {...uj(), newChar: {...uj().newChar, step: 'oszt', method: 'manual', eq: {mode: 'gold', gold: 200, cart: [{r: 'Dagger|PHB', q: 1}], ...eqk}}};
+    openSheet(dobott);
+    ok(kq('[data-act="ncCls"][data-c="Monk"]').disabled, 'dobás után a játékosnál zárva'); has(ktext(), 'csak a DM');
+    K.eval(`ncOsztaly(sheets.get("p1"), 'Monk')`);
+    eq([lap().build.levels[0].c, ncEq().gold], ['Fighter', 200], 'a kezelő sem engedi');
+    openSheet(dobott, 'dm@x.hu', true);
+    const regiConfirm = K.confirm;
+    K.confirm = () => false; valt('Monk'); eq([lap().build.levels[0].c, ncEq().gold], ['Fighter', 200], 'Mégse: semmi nem változik');
+    K.confirm = () => true; valt('Monk');
+    eq([lap().build.levels[0].c, ncEq().gold, ncEq().cart, ncEq().pick], ['Monk', null, [], {h1: 'a'}]);
+    K.confirm = regiConfirm; rb.classes.pop();
     const aranyNelkul = rb.classes[0].se.gold; delete rb.classes[0].se.gold;
     openSheet({...uj(), newChar: {...uj().newChar, step: 'fel', method: 'manual', eq: {mode: 'gold'}}});
     ok(!kq('[data-act="ncEqGold"]'), 'kifejezés nélkül nincs dobás'); has(ktext(), 'nem adja meg a kezdőaranyat');

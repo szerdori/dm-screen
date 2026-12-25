@@ -510,6 +510,14 @@ describe('5e.tools átalakítás', () => {
     eq(t('{@b {@i nested}}'), 'nested');
     eq(t('{@hom}{@d20 3} {@d20 x} {@actTrigger} {@actResponse}'), 'Hit or Miss: +3 +0 Trigger: Response:');
   });
+  test('hivatkozások megjelenő szövege: quickref, osztályjellemző, kártya, istenség, könyv (nem a fejezetszám vagy a forrás)', () => {
+    const t = W.tagStrip;
+    eq(t('{@quickref difficult terrain||3} {@quickref Cover||3||total cover} {@quickref Vision and Light|PHB|2||heavily obscured}'), 'difficult terrain total cover heavily obscured');
+    eq(t('{@classFeature Divine Sense|Paladin|PHB|1} {@classFeature Ki|Monk|PHB|2|PHB|ki point}'), 'Divine Sense ki point');
+    eq(t('{@subclassFeature Combat Superiority|Fighter|PHB|Battle Master|PHB|3} {@subclassFeature Combat Superiority|Fighter|PHB|Battle Master|PHB|3|PHB|superiority die}'), 'Combat Superiority superiority die');
+    eq(t('{@card Balance|Próbapakli|DMG} {@deity Azuth|Faerûnian|SCAG} {@book chapter 10|PHB|10} {@adventure chapter 1|WBtW|1}'), 'Balance Azuth chapter 10 chapter 1');
+    eq(t('{@condition deafened||deaf} {@class Cleric|PHB|War|War} {@scaledamage 8d6|3-9|1d6}'), 'deaf War 1d6', 'a többi címkénél marad a 3. rész');
+  });
   test('_copy módosítások: tömbelem cseréje név vagy sorszám szerint, elejére fűzés', () => {
     const o = {action: [{name: 'A'}, {name: 'B'}, 'C']};
     W.applyMod(o, {action: [{mode: 'replaceArr', replace: 'B', items: {name: 'B2'}}, {mode: 'replaceArr', replace: {index: 0}, items: [{name: 'A1'}, {name: 'A2'}]},

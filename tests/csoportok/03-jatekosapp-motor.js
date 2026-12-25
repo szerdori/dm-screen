@@ -448,6 +448,10 @@ describe('Szabálymotor (sheet.js, 2. fázis)', () => {
     eq([c2.todos, c2.classes[0].subclass], [[], 'Champion']);
     const bad = H.calc(fighter({ch: {'Fighter:4:asi': {str: 3}}}));
     eq([bad.abilities.str.v, bad.todos.map(t => t.key)], [15, ['Fighter:sub', 'Fighter:4:asi']], 'érvénytelen ASI nem számít');
+    const fel = H.calc(fighter({ch: {'Fighter:4:asi': {str: 1}}}));
+    eq([fel.abilities.str.v, fel.todos.map(t => t.key)], [16, ['Fighter:sub', 'Fighter:4:asi']], 'a fél ASI számít, de a hiányzó pont teendő');
+    has(fel.todos[1].text, '(még 1 pont)');
+    eq(H.calc(fighter({ch: {'Fighter:4:asi': {str: 1, con: 1}}})).todos.map(t => t.key), ['Fighter:sub'], '+1 / +1 kész');
     eq(H.calc(fighter({base: {str: 19}, ch: {'Fighter:4:asi': {str: 2}}})).abilities.str.v, 20, 'legfeljebb 20');
   });
 

@@ -478,6 +478,19 @@ describe('NPC válasz – felület (ál-Kapuval)', () => {
       const linkek = nqa('#webForrasok a'); eq(linkek.map(a => [a.textContent, a.getAttribute('href'), a.rel]), [['Forrás-cím', 'https://pelda.hu/forras', 'noopener noreferrer']]);
       const n = k.tar[naploDokik(k).find(x => x !== 'naplo/a')]; eq([n.beallitas.forras, n.beallitas.netesTema, n.webForrasok], ['net', 'Bahamut papsága', [{cim: 'Forrás-cím', url: 'https://pelda.hu/forras'}]]);
     });
+    test('átírt név és azonnali küldés: lassan olvasott jegyzeteknél is csak a megkérdezett NPC jegyzete megy el; Megállítás a jegyzetolvasás közben', async () => {
+      const k = await nIndit({}, k => { seed(k); k.tar['npc/n2'] = {...PROFIL, nev: 'Másik Kovács', aliasok: []}; k.tar['beallitas/alap'] = KEZDO; });
+      let enged; const kapu = new Promise(r => { enged = r; });
+      await F().fajlokBetolt([fakeFile('NPC-k/Próba Bölcs.md', 'BÖLCS-TITKA'), {...fakeFile('NPC-k/Másik Kovács.md', ''), text: async () => { await kapu; return 'KOVÁCS-JEGYZETE'; }}]);
+      await kerdez(k); await until(() => nS().jegyzetek.length === 1, 3000, 'a Bölcs jegyzete az előnézetben');
+      nset('#npcKereso', 'Másik Kovács'); nclick('#kuldGomb');
+      await until(() => nS().fut && nS().npcId === 'n2', 3000, 'a küldés elindult');
+      eq(valaszHivas(k).length, 0, 'amíg a jegyzet olvasódik, nem megy ki kérés');
+      nclick('#megallGomb'); enged(); await kesz(k);
+      eq([valaszHivas(k).length, q('hibaSor').hidden], [0, true], 'megállítva nem megy ki');
+      nclick('#kuldGomb'); await kesz(k);
+      eq(valaszHivas(k).length, 1); has(valaszHivas(k)[0].input, 'KOVÁCS-JEGYZETE'); hasNot(valaszHivas(k)[0].input, 'BÖLCS-TITKA');
+    });
     test('🌐 mód: nincs jegyzet a válaszhívásban; ⚖ mód: jegyzet és web is', async () => {
       const k = await nIndit({}, k => { seed(k); k.tar['beallitas/alap'] = KEZDO; });
       await F().fajlokBetolt([fakeFile('NPC-k/Próba Bölcs.md', 'SAJÁT-JEGYZET-SZÖVEG')]);

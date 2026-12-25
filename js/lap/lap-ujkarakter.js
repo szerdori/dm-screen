@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-ujkarakter, a karakter.html része): az új karakter kezdő varázslója
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-ujkarakter', N) és a karakter.html-ben a lap-ujkarakter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-ujkarakter', 3);
+modul('lap-ujkarakter', 4);
 
 // ---------- új karakter: a kezdő varázsló a lap helyén fut; a választások egyből a lapra íródnak (másik eszközön folytatható, a DM is látja) ----------
 const NC_LEPESEK = [['alap', 'Alapok'], ['faj', 'Faj'], ['oszt', 'Osztály'], ['kep', 'Képességek'], ['hat', 'Háttér'], ['val', 'Választások'], ['var', 'Varázslatok'], ['fel', 'Felszerelés'], ['sum', 'Összegzés']];
@@ -121,8 +121,10 @@ function ncStepBody(s, plan, step) {
     return `<label>Faj<select data-act="bRace"><option value="">(válassz fajt)</option>${races.map((o, i) => `<option value="${i}" ${i === ri ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>
       ${ft(cr.features.filter(f => nevek.some(n => f.src.includes(n))))}`;
   }
-  if (step === 'oszt') return `<p class="hint">Az 1. szinted osztálya. Multiclass később, szintlépéskor jön.</p><div class="list">${H.classNames(rb).map(n => { const on = b.levels[0]?.c === n, i = H.classInfo(n, rb);
-    return `<button class="li ${on ? 'on' : ''}" data-act="ncCls" data-c="${esc(n)}" style="width:100%;text-align:left"><span class="nm"><b>${esc(n)}${on ? ' ✓' : ''}</b><small>d${esc(i.hd)}${H.CLASSES[n]?.saves ? ' · mentők: ' + esc(H.CLASSES[n].saves.join(', ').toUpperCase()) : ''}</small></span></button>`; }).join('')}</div>
+  // aranydobás után csak a DM válthat osztályt (a dobást a játékos nem törölheti: firestore.rules)
+  const zar = ncOsztalyZar(s);
+  if (step === 'oszt') return `<p class="hint">Az 1. szinted osztálya. Multiclass később, szintlépéskor jön.</p>${zar ? `<p class="hint">${esc(NC_OSZTALY_ZAR)}</p>` : ''}<div class="list">${H.classNames(rb).map(n => { const on = b.levels[0]?.c === n, i = H.classInfo(n, rb);
+    return `<button class="li ${on ? 'on' : ''}" data-act="ncCls" data-c="${esc(n)}" ${zar && !on ? 'disabled' : ''} style="width:100%;text-align:left"><span class="nm"><b>${esc(n)}${on ? ' ✓' : ''}</b><small>d${esc(i.hd)}${H.CLASSES[n]?.saves ? ' · mentők: ' + esc(H.CLASSES[n].saves.join(', ').toUpperCase()) : ''}</small></span></button>`; }).join('')}</div>
     ${ft(cr.features.filter(f => b.levels[0] && f.src.includes(b.levels[0].c)))}`;
   if (step === 'kep') return ncStepKep(s);
   if (step === 'hat') return `<label>Háttér<select data-act="bBg">${optList((rb.backgrounds || []).map(x => ({v: x.n + '|' + x.s, l: x.n})), b.background)}</select></label>
@@ -182,9 +184,18 @@ async function ncFinish(s) {
   if (view.id === id && luEnabled(next) && luReady(next)) luLoad(id, next);
   render(true); toast(`✓ ${next.name} elkészült`);
 }
+const NC_OSZTALY_ZAR = 'Már dobtál kezdőaranyat, ezért az osztályt csak a DM tudja megváltoztatni.';
+const ncOsztalyZar = s => !isDM && s.newChar.eq.gold != null;
+// osztályváltás: a régi osztály felszerelés-választásai, aranydobása és kosara törlődik (a háttéréi maradnak)
+function ncOsztaly(s, cls) {
+  if (s.build.levels[0]?.c === cls) return;
+  if (ncOsztalyZar(s)) { toast(NC_OSZTALY_ZAR, true); return; }
+  if (s.newChar.eq.gold != null && !confirm('Osztályváltás: a megdobott kezdőarany és a kosár elvész. Mehet?')) return;
+  patch({build: H.ncSetClass(s.build, cls), newChar: {...s.newChar, eq: H.ncOsztalyEq(s.newChar.eq)}});
+}
 function ncAct(act, el, s) {
   const nc = s.newChar;
-  if (act === 'ncCls') { if (s.build.levels[0]?.c !== el.dataset.c) patch({build: H.ncSetClass(s.build, el.dataset.c)}); }
+  if (act === 'ncCls') ncOsztaly(s, el.dataset.c);
   else if (act === 'ncMethod') {
     const m = el.dataset.m;
     if (m !== nc.method && (isDM || !nc.rolls)) patch({newChar: {...nc, method: m, pick: {}}, build: {...s.build, base: m === 'buy' ? Object.fromEntries(H.ABIL.map(a => [a, 8])) : Object.fromEntries(H.ABIL.map(a => [a, 10]))}});

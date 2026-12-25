@@ -1,7 +1,7 @@
 // Szabálykönyv a játékos appnak (logika, DOM nélkül): az 5e.tools adatainak letöltése, átalakítása (fx hatáslisták), feltöltése, és a tárgykeresés.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('szabalykonyv', N) és az index.html-ben a szabalykonyv.js?v=N és a VART_MODULOK.
 'use strict';
-modul('szabalykonyv', 9);
+modul('szabalykonyv', 10);
 
 // ---------- szabálykönyv a játékos appnak (rules/*) ----------
 // Az 5e.tools-tükörből letölti a PHB / XGE / TCE varázslatait és featjeit, a PHB / DMG / XGE / TCE tárgyait (2024-es könyvek nélkül),
@@ -37,6 +37,23 @@ function convSpell(sp, lookup) {
   return compact({n: sp.name, s: sp.source, l: sp.level, sc: SCHOOL[sp.school] || '', t: spellTime(sp.time), r: spellRange(sp.range), c: spellComp(sp.components),
     d: spellDur(sp.duration), k: (sp.duration || []).some(x => x.concentration), ri: !!sp.meta?.ritual, atk: !!sp.spellAttack?.length, cl: classes, clx, clt,
     tx: rbText([...(sp.entries || []), ...(sp.entriesHigherLevel || [])])});
+}
+// az 5e.tools szövegsablonjai, még a címkék feloldása előtt (egy címkén belül is állhatnak):
+// a variánsok {=mező} helyőrzői (a szöveg minden alapfegyverre közös, ezért a sebzéstípus és az alaptárgy neve általánosan), és
+// a több tárgyra közös leírás ({#itemEntry Név|FORRÁS}, sablonok: items-base.json itemEntry, benne {{item.mező}})
+function sablonFel(entries, o, nev = '', kozos = []) {
+  if (!entries) return entries;
+  const szoveg = v => JSON.stringify(String(Array.isArray(v) ? v.join(', ') : v ?? '')).slice(1, -1);
+  const alap = nev.replace(/\s*\(\*\)$/, '').split(' of ')[0].toLowerCase(), nevelo = /^[aeiou]/.test(alap) ? 'an' : 'a';
+  const ki = entries.flatMap(e => {
+    const m = typeof e === 'string' && e.match(/^\{#itemEntry ([^|}]+)(?:\|([^}]*))?\}$/);
+    if (!m) return [e];
+    const t = kozos.find(x => x.name === m[1] && x.source === (m[2] || 'DMG'));
+    return t ? JSON.parse(JSON.stringify(t.entriesTemplate || []).replace(/\{\{(?:\w+ )?item\.(\w+)\}\}/g, (_, k) => szoveg(o[k]))) : [];
+  });
+  return JSON.parse(JSON.stringify(ki).replace(/\{=dmgType\} damage/g, "damage of the weapon's type")
+    .replace(/\{=baseName\/(\w+)\}/g, (_, k) => szoveg({at: nevelo[0].toUpperCase() + nevelo.slice(1), a: nevelo}[k] || alap))
+    .replace(/\{=(\w+)[^}]*\}/g, (_, k) => szoveg(o[k])));
 }
 function convItem(it, types, props) {
   const code = String(it.type || '').split('|')[0], magic = !!it.rarity && !['none', 'unknown'].includes(it.rarity);
@@ -379,15 +396,16 @@ async function buildRulebook(get = rbFetch) {
     const src = all.find(x => x.name === it._copy.name && x.source === it._copy.source) || (base.baseitem || []).find(x => x.name === it._copy.name && x.source === it._copy.source);
     const o = {...(src || {}), ...it}; delete o._copy; delete o._mod; return o;
   };
+  const kozos = base.itemEntry || [], sablonnal = it => ({...it, entries: sablonFel(it.entries, it, it.name, kozos)});
   const rb = {
     spells: [...(phb.spell || []), ...(xge.spell || []), ...(tce.spell || [])].filter(s => RB_SPELL.includes(s.source)).map(s => convSpell(s, lookup)),
     baseItems: (base.baseitem || []).filter(b => b.source === 'PHB' || b.source === 'DMG').map(b => ({...convItem(b, types, props), ...compact(itemMech(b)),
       m: Object.fromEntries([...keys].filter(k => b[k] != null).map(k => [k, b[k]]).concat([['name', b.name]]))})),
-    items: [...all.filter(i => RB_ITEM.includes(i.source)).map(resolve), ...(items.itemGroup || []).filter(i => RB_ITEM.includes(i.source))].map(i => ({...convItem(i, types, props), ...compact(itemMech(i))})),
+    items: [...all.filter(i => RB_ITEM.includes(i.source)).map(resolve), ...(items.itemGroup || []).filter(i => RB_ITEM.includes(i.source))].map(i => ({...convItem(sablonnal(i), types, props), ...compact(itemMech(i))})),
     variants: vars.map(v => { const h = v.inherits; return compact({n: v.name.replace(/\s*\(\*\)$/, ''), s: h.source, rar: h.rarity && h.rarity !== 'none' ? h.rarity : '', bAc: bonusNum(h.bonusAc), bW: bonusNum(h.bonusWeapon), bS: bonusNum(h.bonusSavingThrow),
       att: h.reqAttune === true ? 'requires attunement' : typeof h.reqAttune === 'string' ? 'requires attunement ' + tagStrip(h.reqAttune) : '',
       pre: h.namePrefix || '', suf: h.nameSuffix || '', req: v.requires || [], exc: v.excludes || null,
-      tx: rbText(h.entries).replace(/\{=(\w+)[^}]*\}/g, (m, k) => h[k] ?? '')}); }),
+      tx: rbText(sablonFel(h.entries, h, v.name, kozos))}); }),
     feats: (feats.feat || []).filter(f => RB_FEAT.includes(f.source)).map(f => compact({n: f.name, s: f.source, pre: featPre(f.prerequisite), pq: featPq(f.prerequisite), fx: [...profFx(f, f.name), ...featOptFx(f)],
       tx: [featAbility(f.ability), rbText(f.entries)].filter(Boolean).join('\n')})),
     conditions: (conds.condition || []).filter(c => c.source === 'PHB').map(c => ({n: c.name, s: c.source, tx: rbText(c.entries)})),

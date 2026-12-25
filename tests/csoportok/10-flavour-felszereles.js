@@ -330,6 +330,42 @@ describe('Kezdő felszerelés (TERV-kezdo-felszereles.md)', () => {
     A(`SHEETS['${p.id}'] = Sheet.norm({classes: [{name: 'Fighter', level: 9}], inventory: [{name: 'Dagger', qty: 1}]})`);
     eq([A(`felszKor('${p.id}', window.__rb).L`), A(`felszKor('${p.id}', window.__rb).inv`).map(i => i.name)], [9, ['Dagger']], 'a lap szintje és leltára');
   });
+  test('a fajtanévvel kezdődő mágikus fegyver (Flame Tongue Longsword, Vicious Battleaxe) is ajánlható, ha jártas az alapfegyverben; a statblokk tárgyánál „már megvan”', async () => {
+    const rb = await genRb();
+    rb.variants.push({n: 'Flame Tongue', s: 'DMG', rar: 'rare', pre: 'Flame Tongue ', req: [{sword: true}]}, {n: 'Vicious Weapon', s: 'DMG', rar: 'rare', pre: 'Vicious ', req: [{weapon: true}]});
+    const own = c => A(`felszJeloltek('rare', felszKor('${c.id}', window.__rb), window.__rb, new Set(), true)`).own.map(x => x.n);
+    const f = own(npcbol('Human — Fighter 7'));
+    ok(['Flame Tongue Longsword', 'Vicious Longsword', 'Vicious Battleaxe', 'Vicious Longbow'].every(n => f.includes(n)), 'jártas benne: ' + f);
+    const kard = own(npcbol('Human — Fighter 7', [{name: 'Longsword', qty: 1, ref: 'Longsword|PHB'}]));
+    ok(kard.includes('Flame Tongue Longsword') && !kard.includes('Vicious Battleaxe'), 'a saját fegyver változatai: ' + kard);
+    const w = own(npcbol('Human — Wizard 7'));
+    ok(!w.some(n => /Longsword|Battleaxe/.test(n)), 'jártasság nélkül nem: ' + w);
+    const npc = npcbol('Human — Fighter 5', [{name: 'Flame Tongue Longsword', qty: 1, magic: true, ref: 'Flame Tongue Longsword|DMG'}],
+      {actions: [{name: 'Longsword', text: 'Melee Weapon Attack: +5 to hit. Hit: 7 (1d8 + 3) slashing damage.'}]});
+    eq(W.statblokkTargyak(npc.id, rb).uj, [], 'a mágikus változata megvan');
+  });
+  test('szabálykönyvi szövegsablonok: {=mező} címkén belül is, a sebzéstípus és az alaptárgy általánosan, közös leírás ({#itemEntry}); nem marad nyers kód', async () => {
+    const get = async p => {
+      const d = await seGet(p);
+      if (p === 'magicvariants.json') d.magicvariant.push(
+        {name: 'Vicious Weapon', requires: [{weapon: true}], inherits: {namePrefix: 'Vicious ', source: 'DMG', rarity: 'rare', entries: ['Extra 7 {=dmgType} damage.']}},
+        {name: 'Arrow of Slaying (*)', requires: [{arrow: true}], inherits: {nameSuffix: ' of Slaying', source: 'DMG', rarity: 'very rare', entries: ['{=baseName/at} {=baseName/l} of slaying: {@i {=baseName/l}s of próba}, {=baseName/a} {=baseName/l}.']}},
+        {name: 'Armor of Acid Resistance', requires: [{armor: true}], inherits: {nameSuffix: ' of Acid Resistance', source: 'DMG', rarity: 'rare', resist: ['acid'], entries: ['{#itemEntry Armor of Resistance}']}});
+      if (p === 'items-base.json') d.itemEntry = [{name: 'Armor of Resistance', source: 'DMG', entriesTemplate: ['Ellenállás: {{item.resist}} {@b páncél}.']},
+        {name: 'Próbatetoválás', source: 'TCE', entriesTemplate: ['Szín: {{item.detail1}}.', {type: 'entries', name: 'Védelem', entries: ['{{getFullImmRes item.resist}}']}]}];
+      if (p === 'items.json') d.item.push({name: 'Savtetoválás', source: 'TCE', rarity: 'rare', detail1: 'zöld "méreg"', resist: ['acid'], entries: ['{#itemEntry Próbatetoválás|TCE}', 'Vége.']},
+        {name: 'Ismeretlen sablon', source: 'DMG', rarity: 'rare', entries: ['{#itemEntry Nincs ilyen}', 'Marad.']});
+      return d;
+    };
+    const rb = await W.buildRulebook(get), v = n => rb.variants.find(x => x.n === n).tx, it = n => rb.items.find(x => x.n === n).tx;
+    eq(v('Vicious Weapon'), "Extra 7 damage of the weapon's type.");
+    eq(v('Arrow of Slaying'), 'An arrow of slaying: arrows of próba, an arrow.');
+    eq(v('Armor of Acid Resistance'), 'Ellenállás: acid páncél.');
+    eq(it('Savtetoválás'), 'Szín: zöld "méreg".\nVédelem. acid\nVége.');
+    eq(it('Ismeretlen sablon'), 'Marad.');
+    eq(v('+1 Weapon'), 'You have a +1 bonus to attack and damage rolls.', 'a mezős helyőrző továbbra is működik');
+    hasNot(JSON.stringify([rb.variants, rb.items]), '{=', 'nem marad helyőrző'); hasNot(JSON.stringify(rb.items), '{#');
+  });
   test('🎁 gomb csak NPC-ből lett játékosnál; az ablak: kihagyás, mágiaszint, hozzáadás; a mágiaszint-beállítás és a fromNpc tisztítása', async () => {
     await genRb();
     A('rulebook = {version: "v", counts: {}, rb: window.__rb}');

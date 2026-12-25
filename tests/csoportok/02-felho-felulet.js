@@ -489,6 +489,11 @@ describe('Online (csak  .\\teszt.ps1 -Online  esetén)', () => {
     const chunks = H.splitChunks(rb), total = chunks.reduce((t, c) => t + new TextEncoder().encode(c.data).length, 0);
     ok(chunks.every(c => new TextEncoder().encode(c.data).length < 950000), 'túl nagy darab');
     ok(total < 6e6, 'túl nagy szabálykönyv: ' + total);
+    // a hivatkozások szövege és a sablonok (2026-12-25): nem marad fejezetszám vagy nyers kód
+    has(rb.spells.find(s => s.n === 'Entangle').tx, 'difficult terrain');
+    const nyers = Object.entries(rb).flatMap(([k, l]) => l.filter(x => /\{[=#@]|\{\{/.test(JSON.stringify([x.tx, x.traits, x.feature]))).map(x => k + ': ' + x.n));
+    eq(nyers, [], 'nyers sablonkód a leírásban');
+    eq(rb.variants.filter(v => /\b(undefined|null)\b/.test(v.tx || '')).map(v => v.n), []);
   }, {online: true});
   test('a kézi hatástábla (FEATURE_FX) minden kulcsa létezik a valódi szabálykönyvben; egy valódi karakter számolása', async () => {
     const rb = W.__rbOnline || (W.__rbOnline = await ORIG.buildRulebook()), H = W.Sheet;

@@ -166,6 +166,11 @@ describe('Szintlépés: terv és mentés (sheet.js)', () => {
     p = H().levelUpPlan(f, rb, b);
     eq(kulcs(p.choices), ['Fighter:4:asi', 'feat:Resilient|HB:ability', 'feat:Resilient|HB:saves']);
     eq(p.choices[0].missing, 0, 'az ASI kész');
+    // fél ASI (1 pont): a most nyílt helyen kötelező a második pont; a korábbi szintről maradt fél ASI látszik, de nem akaszt meg
+    const felB = {...H().levelUpBuild(f, 'Fighter')}; felB.ch = {...felB.ch, 'Fighter:4:asi': {str: 1}};
+    eq(H().levelUpPlan(f, rb, felB).choices.map(x => [x.c.key, x.missing]), [['Fighter:4:asi', 1]]);
+    const negy = mkS({...f.build, levels: lv('Fighter', 4), ch: felB.ch});
+    eq(terv(negy, rb, 'Fighter').choices.map(x => [x.c.key, x.missing]), [['Fighter:4:asi', 0]], 'a régi hiány nem kötelező');
   });
   test('korábbról nyitott választás megjelenik, de nem kötelező; ha nincs miből választani, a hely nem akad el', () => {
     const rb = rbVarazs(), s = mkS({levels: lv('Fighter', 3), sub: {}});
@@ -398,6 +403,10 @@ describe('Szintlépés: robot (minden osztály 1 → 20)', () => {
     rb.spells.find(x => x.n === 'Fire Bolt').tx = 'You hurl a mote of fire. On a hit, the target takes 1d10 fire damage.';
     return rb;
   };
+  test('véletlen build ASI-ja mindig 2 pontot oszt ki: 19-nél +1 / +1, egyetlen 20 alatti képességnél +2 (a motor 20-nál vág)', () => {
+    const asi = (int, dex) => W.vbAsi({abilities: {int: {v: int}, dex: {v: dex}}}, [], ['int', 'dex']);
+    eq([asi(16, 14), asi(19, 14), asi(19, 20)], [{int: 2}, {int: 1, dex: 1}, {int: 2}]);
+  });
   test('véletlen build: mind a 13 osztály 1., 5., 11. és 20. szinten – nincs nyitott hely, a fő képesség a legmagasabb, kész, motoros lap, magától nincs multiclass', () => {
     const rb = rbVb(), hibak = [];
     rb.classes.forEach((c, i) => [1, 5, 11, 20].forEach(L => { vbMag(i * 31 + L); const be = {szint: L, osztaly: c.n}; hibak.push(...vbHibak(W.veletlenBuild(be, rb), be, rb)); }));

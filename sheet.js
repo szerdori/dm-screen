@@ -8,7 +8,7 @@ window.Sheet = (() => {
   const ADAT = window.SheetAdat || {};
   const FORMAT = 'dmscreen-karakter';
   // a sheet.js változata: az oldalak ezzel ellenőrzik, hogy nem a böngésző régi, gyorsítótárazott példányát kapták (kozos.js: modul, elteroModulok)
-  const VERSION = 36;
+  const VERSION = 37;
   const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const ABIL_FULL = {str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma'};
   const SKILLS = {acrobatics: 'dex', 'animal-handling': 'wis', arcana: 'int', athletics: 'str', deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha', investigation: 'int', medicine: 'wis', nature: 'int', perception: 'wis', performance: 'cha', persuasion: 'cha', religion: 'int', 'sleight-of-hand': 'dex', stealth: 'dex', survival: 'wis'};
@@ -815,7 +815,8 @@ window.Sheet = (() => {
       for (const k of c.ok) A.skills[k] = A.skills[k] ? {...A.skills[k], p: 2, src: A.skills[k].src + ' + expertise (' + c.src + ')'} : {p: 2, src: 'kézi jártasság + expertise (' + c.src + ')', kezi: true};
     }
     // a választás kész állapota: az expertise szűrése után dől el
-    for (const c of choices) c.done = c.ok.length >= c.n || ((c.kind === 'ability' || c.kind === 'saves') && c.ok.length >= listFrom(c).length);
+    // (a fél ASI – 1 kiosztott pont – érvényes, de nincs kész: asiFel)
+    for (const c of choices) c.done = (c.ok.length >= c.n && !asiFel(c)) || ((c.kind === 'ability' || c.kind === 'saves') && c.ok.length >= listFrom(c).length);
   }
   function calcFelszereles(ctx) {
     const {s, rb, full, abil, A} = ctx;
@@ -1032,7 +1033,7 @@ window.Sheet = (() => {
     const {s, A, choices, missing} = ctx;
     const done = new Set(s.todoDone || []);
     const todos = [
-      ...choices.filter(c => !c.done).map(c => ({key: c.key, kind: c.kind, src: c.src, text: `${c.src}: ${FX_LABEL[c.kind] || c.kind}` + (c.n > 1 ? ` (${c.ok.length} / ${c.n})` : '')})),
+      ...choices.filter(c => !c.done).map(c => ({key: c.key, kind: c.kind, src: c.src, text: `${c.src}: ${FX_LABEL[c.kind] || c.kind}` + (c.n > 1 ? ` (${c.ok.length} / ${c.n})` : asiFel(c) ? ' (még 1 pont)' : '')})),
       ...A.todo.filter((t, i, l) => !done.has(t.key) && l.findIndex(x => x.key === t.key) === i).map(t => ({...t, kind: 'manual'})),
       ...missing.map(m => ({key: 'missing:' + m, kind: 'missing', text: m + ' – nincs a szabálykönyvben'}))
     ];
@@ -1059,6 +1060,8 @@ window.Sheet = (() => {
     const t = Object.values(inc).reduce((x, y) => x + y, 0);
     return t > 0 && t <= 2 ? inc : null;
   }
+  // a képességnövelés 2 pontjából csak 1 van kiosztva (feat nélkül)
+  const asiFel = c => c.kind === 'asi' && isObj(c.ok[0]) && !c.ok[0].feat && Object.values(asiInc(c.ok[0]) || {}).reduce((x, y) => x + y, 0) === 1;
   // a lapon beállított sorrend marad (a támadások a Harc fülön átrendezhetők): a már a lapon lévők egymáshoz képest a régi sorrendben,
   // az új tétel ott, ahová a számolás teszi (pl. az újonnan felszerelt fegyver elöl)
   // azonos nevű tételeknél (pl. két Dagger) a név k-adik előfordulása a kulcs
@@ -1559,6 +1562,11 @@ window.Sheet = (() => {
       return left < 0 ? `Point buy: ${-left} ponttal túl sok.` : '';
     }
     return ABIL.some(a => base[a] < 3 || base[a] > 18) ? 'Kézi érték: 3 és 18 között.' : '';
+  }
+  // osztályváltásnál a felszerelés-lépésből csak a háttér választásai maradnak (h…); az osztályéi (c…), a kezdőarany-dobás és a kosár nem
+  function ncOsztalyEq(eq) {
+    const hatter = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => k.startsWith('h')));
+    return {...eq, pick: hatter(eq?.pick), cat: hatter(eq?.cat), gold: null, cart: []};
   }
   // osztályválasztás: az 1. szint; a régi osztály választásai kiesnek
   function ncSetClass(b, cls) {
@@ -2062,7 +2070,7 @@ window.Sheet = (() => {
     const out = [...rb.baseItems.map(b => ({...b, base: true})), ...rb.items];
     for (const v of rb.variants) for (const b of rb.baseItems) if (variantFits(v, b)) {
       out.push({n: v.pre || v.suf ? `${v.pre || ''}${b.n}${v.suf || ''}` : `${v.n} (${b.n})`, s: v.s, ty: b.ty, rar: v.rar, att: v.att, mag: true,
-        w: b.w, dmg: b.dmg, d2: b.d2, pr: b.pr, rg: b.rg, ac: b.ac, str: b.str, st: b.st, tx: [v.tx, b.tx].filter(Boolean).join('\n\n'), from: v.n,
+        w: b.w, dmg: b.dmg, d2: b.d2, pr: b.pr, rg: b.rg, ac: b.ac, str: b.str, st: b.st, tx: [v.tx, b.tx].filter(Boolean).join('\n\n'), from: v.n, alap: b.n,
         tc: b.tc, wc: b.wc, bAc: v.bAc, bW: v.bW, bS: v.bS});
     }
     const seen = new Set(), list = out.filter(x => { const k = x.n.toLowerCase() + '|' + x.s; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -2193,7 +2201,7 @@ window.Sheet = (() => {
     num, str, isObj, mod, sgn, safeUrl, propOf, norm, normHist, normInventory, targyLista, findClass, level, pb, saveBonus, skillProfOf, skillBonus, passive, initiative,
     spellAbility, spellDc, spellAtk, spellCasts, varazslatKeret, spellSave, spellCastOf, cantripKocka, cantripDarab, spellBonuszok, spellGyogyit, condLeiras, COND_INFO, resLeiras, resKapcsolt, attacksPerAction, tamadasSzabaly, tamadasForras, tamadasLathato, tamadasTisztitas, classLabel, hitDice, attuned, HELYEK, helyJeloltek, targyHely, helyKetes, helyOf, helyUtkozes, helyTultelt, helyTulteltSzoveg, hpStatus, slotsFor, shortRest, longRest, damage, heal,
     FEATURE_FX, TCE_FX, TCE_CSERE, TCE_LISTA, tceKey, tceIgen, spellOnList, classInfo, calc, CALC_LEPESEK, featOk, mcCheck, materialize, ovEdits, refName, maxSpellLevel, adoptSpells, spellKept, SPELL_KINDS, stableJson, levelUpBuild, levelUpPlan, levelUpApply, restorePatch, HIST_MAX, ROLLS_MAX, normRoll, DMG_TYPES, DMG_KINDS, dmgType, termeszetesFegyver, tavolsagiFegyver, fegyverFajta, REQ_TTL_MS, normRollReq, reqAktiv, reqRoll, backupPatch, backupAllowed, exportLap, exportNev, torlesPatch, STASH_MAX, STASH_LOG_MAX, stashKulcs, normStash, stashMove, stashMozgatott, penzSzoveg, todoInfo, freeInfo, MEZO_INFO,
-    NC_METHODS, NC_ARRAY, NC_BUY_POINTS, NC_BUY_COST, ncBlank, ncRoll, ncPool, ncBaseFromPick, ncBuyLeft, ncAbilityProblem, ncSetClass, ncPlan, SE_CAT_HU, normSeEq, seCatItems, seRows, seJartas, seHiany, seCsomag, seLeltar, seErmek, seMod, seAr, seBolt, seAranyDob, seKosar, seEredmeny,
+    NC_METHODS, NC_ARRAY, NC_BUY_POINTS, NC_BUY_COST, ncBlank, ncRoll, ncPool, ncBaseFromPick, ncBuyLeft, ncAbilityProblem, ncSetClass, ncOsztalyEq, ncPlan, SE_CAT_HU, normSeEq, seCatItems, seRows, seJartas, seHiany, seCsomag, seLeltar, seErmek, seMod, seAr, seBolt, seAranyDob, seKosar, seEredmeny,
     abBonusOf, raceAb, swapRaceAb, addAb, EFFECTS, INCAP, effectOf, effects, rollFx, dropConc, abilityCheck, speedAlap, d20Hatassal, sebzesHatasok, varazsHatas,
     classNames, subclassesOf, subclassRef, raceOptions, findRace, derive, acItem, equipPatch, skillKey, choiceOptions, setChoice, ovAfterChoice, toAuto, FX_LABEL,
     RB_FORMAT, RB_KINDS, joinChunks, splitChunks, loadRulebook, idb, allItems, search, refOf, byRef, itemLine, spellLine, ddbSablon, ddbSablonLap, ddbSkala, regiSorrend, atallithato, autoLap};

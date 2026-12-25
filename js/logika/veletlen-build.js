@@ -4,7 +4,7 @@
 // A véletlen a kozos.js rnd-jén át megy (a tesztben lecserélhető). A felület mutatja előnézetben, a DM hagyja jóvá.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('veletlen-build', N) és az index.html-ben a veletlen-build.js?v=N és a VART_MODULOK.
 'use strict';
-modul('veletlen-build', 1);
+modul('veletlen-build', 2);
 
 // a képességek fontossági sorrendje (az első három; a többi véletlen sorrendben jön utána); több változatnál véletlenül egy
 const VB_SORREND = {
@@ -106,7 +106,7 @@ function vbOptOk(ref, cr, rb, b) {
 // ASI: a fő képesség 20-ig (+2, vagy 19-nél +1 / +1), utána egyharmad eséllyel feat (teljesülő előfeltétellel), különben a következő képesség
 function vbAsi(cr, szabad, sorrend) {
   const v = a => vbErtek(cr, a), nyit = sorrend.filter(a => v(a) < 20), featek = szabad.filter(x => !x.warn);
-  const novel = l => !l.length ? null : v(l[0]) >= 19 ? (l[1] ? {[l[0]]: 1, [l[1]]: 1} : {[l[0]]: 1}) : {[l[0]]: 2};
+  const novel = l => !l.length ? null : v(l[0]) >= 19 && l[1] ? {[l[0]]: 1, [l[1]]: 1} : {[l[0]]: 2};
   if (v(sorrend[0]) < 20) return novel(nyit);
   if (featek.length && rnd(3) === 1) return {feat: vbElem(featek).v};
   return novel(nyit) || (featek.length ? {feat: vbElem(featek).v} : szabad.length ? {feat: vbElem(szabad).v} : null);

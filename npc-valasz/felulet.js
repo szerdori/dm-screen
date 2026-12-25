@@ -861,6 +861,10 @@ async function kuld(ujra) {
   }
   futKezd(net && !ujra ? 'Webes keresés a témára…' : 'Gondolkodik…');
   try {
+    // a megkérdezett NPC jegyzetei, megvárva: az előnézet (S.jegyzetek) névváltás után még az előző NPC-é lehet
+    const kivett = S.kivett, reszek = u.forras === 'net' ? [] : await jegyzetReszletek([p.nev, ...p.aliasok]);
+    if (S !== sajat) return;
+    if (megallt()) { S.uzenet = 'Megállítva.'; return futVege(); }
     let web = '', webForrasok = [];
     if (net && ujra) { web = S.webOsszefoglalo; webForrasok = S.webForrasok; }
     else if (net) {
@@ -871,7 +875,7 @@ async function kuld(ujra) {
       S.webTema = tema; S.webOsszefoglalo = web; S.webForrasok = webForrasok; S.webForrasNelkul = !webForrasok.length; S.temaAllapot = '';
       $e('tema').value = tema;
     }
-    const valasztott = u.forras === 'net' ? [] : L.reszletValogatas(S.jegyzetek, undefined, [...S.kivett]);
+    const valasztott = L.reszletValogatas(reszek, undefined, [...kivett]);
     const regi = ujra || (S.csereId && S.csereId === S.naploId) ? aktNaplo() : null, ujraId = regi && regi.kimondott === null ? regi.id : '';
     S.csereId = '';
     const naploEloz = S.naplo.filter(n => n.npcId === p.id && n.id !== ujraId);
