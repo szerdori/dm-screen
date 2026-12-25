@@ -267,6 +267,10 @@ describe('Felület', () => {
     click('#board'); ok(menu(b).hidden, 'máshová kattintva'); click(gomb(b)); key(null, 'Escape'); ok(menu(b).hidden, 'Esc');
     click(gomb(b)); click(`#tiles [data-cid="${b.cid}"] [data-act="toggleSide"]`); eq(W.sideOf(b), 'ally'); ok(menu(b).hidden); has(menu(b).textContent, 'Legyen ellenfél');
   });
+  test('a rejtett lény csempéje teljes fényerejű, szaggatott kerettel; csak a halott halvány', () => {
+    const [a] = add(mk('A')); a.hiddenP = true; W.render();
+    const st = W.getComputedStyle($('.tile.hiddenp')); eq([st.opacity, st.borderTopStyle], ['1', 'dashed']);
+  });
   test('Menü → Ürítés (Mégse = marad), nehézség ablak bezárása, mentett encounter törlése, forráskönyvek kijelölése', () => {
     add(mk()); W.openMenu();
     W.confirm = () => false; click('[data-act="clearAll"]'); eq(list().length, 1, 'Mégse');
