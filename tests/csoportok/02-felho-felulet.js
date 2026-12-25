@@ -256,8 +256,8 @@ describe('Felület', () => {
     on(b, 'button[data-act="toggleConc"]'); ok(b.conc, 'koncentrál');
     on(b, '.chip.conc'); ok(!b.conc, 'a chip megszünteti');
     on(b, '[data-act="toggleHidden"]'); ok(b.hiddenP && $(`.tile[data-cid="${b.cid}"]`).classList.contains('hiddenp'), 'rejtett');
-    on(b, '[data-act="toggleDead"]'); ok(b.dead && $(`.tile[data-cid="${b.cid}"]`).classList.contains('dead'), 'halott');
-    on(b, '.t-name'); eq(A('selected'), b.cid);
+    on(b, '[data-act="toggleDead"]'); ok(b.dead && !$(`.tile[data-cid="${b.cid}"]`) && $(`.halott[data-cid="${b.cid}"]`), 'halott');
+    on(b, '[data-act="select"]'); eq(A('selected'), b.cid);
     click('[data-act="deselect"]'); eq(A('selected'), null);
   });
   test('a csempe „⋯” menüje: egyszerre egy nyitva; máshová kattintva, választásra és Escre bezárul; feliratos gombok', () => {
@@ -289,6 +289,13 @@ describe('Felület', () => {
     $('#tomegHp').value = '20'; click('[data-act="tomegSebzes"]'); ok(list()[0].dead); has($('#tomeg').textContent, '2 kijelölve', 'a legyőzött kiesik');
     key(null, 'Escape'); ok($('#tomeg').hidden); click(`#tiles [data-cid="${b.cid}"] [data-act="kijelol"]`); click('[data-act="tomegEllenfelek"]'); has($('#tomeg').textContent, '2 kijelölve');
     A('S.enc.list = []'); W.render(); ok($('#tomeg').hidden, 'az eltávolított kiesik');
+  });
+  test('a legyőzöttek egy sorban a csempék alatt: ↩ visszahozza; az épp soron lévő és a játékos csempe marad', () => {
+    const [a, b] = add(mk('<u>Gob'), 2), [p] = add(pc('Rella')); a.init = 9; b.init = 8; p.init = 7; W.lep(1);
+    W.damage(a, 99); W.damage(b, 99); p.dead = true; W.render();
+    eq([$$('.tile').length, $$('.halott').length], [2, 1], 'a soron lévő halott és a játékos csempe'); has($('.halottak').textContent, '<u>Gob 2');
+    W.lep(1); eq($$('.halott').length, 2); click('.halott [data-act="toggleDead"]'); eq([a.dead, $$('.halott').length], [false, 1]);
+    click('.halott [data-act="select"]'); eq(A('selected'), b.cid); setVal('#detail [data-f="hp"]', '4'); eq([b.dead, $$('.halott').length], [false, 0], 'HP-t kapva is visszajön');
   });
   test('a rejtett lény csempéje teljes fényerejű, szaggatott kerettel; csak a halott halvány', () => {
     const [a] = add(mk('A')); a.hiddenP = true; W.render();

@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 18);
+modul('harcter', 19);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -109,9 +109,13 @@ function renderTiles() {
     return;
   }
   const beirt = beirtHp();
-  $('#tiles').innerHTML = o.map(tileHtml).join('');
+  $('#tiles').innerHTML = o.filter(x => !elesett(x)).map(tileHtml).join('') + halottakHtml(o.filter(elesett));
   beirt.forEach((v, cid) => { const el = document.querySelector(`#tiles [data-cid="${CSS.escape(cid)}"] .hpin`); if (el) el.value = v; });
 }
+// a legyőzött szörny / NPC nem csempe, hanem egy név a lista alján (kivéve, amíg épp ő van soron); a játékosé mindig csempe marad
+const elesett = x => x.dead && x.c.kind !== 'pc' && x.cid !== S.enc.active;
+const halottakHtml = l => !l.length ? '' : `<div class="halottak">💀 Elesettek (${esc(l.length)}): ${l.map(x =>
+  `<span class="halott" data-cid="${esc(x.cid)}"><button data-act="select" title="Adatlap az oldalpanelen">${esc(nameOf(x))}</button><button data-act="toggleDead" title="Újra él (visszakerül a csempék közé)">↩</button></span>`).join('')}</div>`;
 // a csempék HP-mezőibe már beírt, de még nem alkalmazott szám: újrarajzoláskor megmarad (az alkalmazó kezelő előbb kiüríti)
 const beirtHp = () => new Map([...document.querySelectorAll('#tiles .hpin')].filter(i => i.value !== '').map(i => [i.closest('[data-cid]').dataset.cid, i.value]));
 // Rajzolás, ami nem a DM kattintására történik (változás a telefonokról): a mező, amiben épp ír, a beírt értékkel és a kurzorral együtt megmarad.
