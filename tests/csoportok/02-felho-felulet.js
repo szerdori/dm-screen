@@ -276,6 +276,20 @@ describe('Felület', () => {
     nyit(); gomb(''); ok(!$('#modal').hidden, 'üres névvel nem zár be'); $('#cvEgyeni').value = 'Hex'; key($('#cvEgyeni'), 'Enter'); eq(g.cond.map(k => k.name), ['Poisoned', 'Hex']);
     nyit(); gomb('Stunned'); eq(g.conc, false); click('#undoBtn'); eq([list()[0].cond.length, list()[0].conc], [2, true]);
   });
+  test('több célpont: teljes / fele (lefelé) / semmi egyszerre, egy lépésként visszavonható; gyógyítás; állapot; Esc megszünteti', () => {
+    const [a, b, c] = add(mk('Gob', {hp: {max: 40}}), 3), [p] = add(pc('Rella')); W.render();
+    const kij = x => click(`#tiles [data-cid="${x.cid}"] [data-act="kijelol"]`), cel = x => `#tomeg [data-cel="${x.cid}"]`, hp = () => list().map(x => x.hp);
+    ok($('#tomeg').hidden); kij(a); kij(b); kij(c); ok(!$('#tomeg').hidden); has($('#tomeg').textContent, '3 kijelölve');
+    $('#tomegHp').value = '15'; click(cel(b)); click(cel(c)); click(cel(c)); eq($('#tomegHp').value, '15', 'váltáskor a szám marad');
+    has($(cel(b)).textContent, 'fele'); has($(cel(c)).textContent, 'semmi');
+    key($('#tomegHp'), 'Enter'); eq(hp(), [25, 33, 40, 30]); eq($('#tomegHp').value, '');
+    click('#undoBtn'); eq(hp(), [40, 40, 40, 30]);
+    list()[0].hp = 10; $('#tomegHp').value = '5'; click('[data-act="tomegGyogyit"]'); eq(hp()[0], 15);
+    click('[data-act="tomegAllapot"]'); click('#modalBox [data-act="condFel"][data-n="Prone"]'); eq(list().map(x => x.cond.length), [1, 1, 1, 0]);
+    $('#tomegHp').value = '20'; click('[data-act="tomegSebzes"]'); ok(list()[0].dead); has($('#tomeg').textContent, '2 kijelölve', 'a legyőzött kiesik');
+    key(null, 'Escape'); ok($('#tomeg').hidden); click(`#tiles [data-cid="${b.cid}"] [data-act="kijelol"]`); click('[data-act="tomegEllenfelek"]'); has($('#tomeg').textContent, '2 kijelölve');
+    A('S.enc.list = []'); W.render(); ok($('#tomeg').hidden, 'az eltávolított kiesik');
+  });
   test('a rejtett lény csempéje teljes fényerejű, szaggatott kerettel; csak a halott halvány', () => {
     const [a] = add(mk('A')); a.hiddenP = true; W.render();
     const st = W.getComputedStyle($('.tile.hiddenp')); eq([st.opacity, st.borderTopStyle], ['1', 'dashed']);

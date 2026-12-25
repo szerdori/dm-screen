@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 16);
+modul('harcter', 17);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -44,7 +44,7 @@ function linkify(s) {
 // ---------- megjelenítés ----------
 function render() {
   $('#roundNo').textContent = S.enc.round || 1;
-  renderTiles(); renderDetail(); renderDiff(); renderNag(); renderVissza(); broadcast();
+  renderKijeloles(); renderTiles(); renderDetail(); renderDiff(); renderNag(); renderVissza(); broadcast();
 }
 // ↩ Visszavonás gomb: szürke, ha nincs mit; fölé állva látszik, mit von vissza
 function renderVissza() {
@@ -168,6 +168,7 @@ function tileHtml(x) {
   const cls = ['tile', 'k-' + c.kind, sideOf(x)];
   if (x.cid === S.enc.active) cls.push('active');
   if (x.cid === selected) cls.push('selected');
+  if (kijelolt.has(x.cid)) cls.push('kijelolt');
   if (x.dead) cls.push('dead');
   if (x.hiddenP) cls.push('hiddenp');
   const hpCls = pct <= 25 ? 'low' : pct <= 50 ? 'mid' : '';
@@ -186,6 +187,7 @@ function tileHtml(x) {
     </div>
     <div class="hpbar ${hpCls}"><div class="fill" style="width:${pct}%"></div>${tmpPct ? `<div class="tmp" style="width:${tmpPct}%"></div>` : ''}<span>${esc(x.hp)} / ${esc(max)}${x.temp ? ' +' + esc(x.temp) : ''}</span></div>
     <div class="hp-ctl">
+      <button class="kij ${kijelolt.has(x.cid) ? 'on' : ''}" data-act="kijelol" title="Kijelölés: több lénynek egyszerre sebzés, gyógyítás, állapot (pl. Fireball)" aria-pressed="${kijelolt.has(x.cid)}">${kijelolt.has(x.cid) ? '☑' : '☐'}</button>
       <input class="hpin" type="number" placeholder="±HP" title="Pozitív szám = sebzés, negatív (pl. -10) = gyógyítás, Enter-rel alkalmazod">
       <button class="dmg" data-act="dmg" title="Sebzés">−</button>
       <button class="heal" data-act="heal" title="Gyógyítás">+</button>

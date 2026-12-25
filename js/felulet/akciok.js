@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 24);
+modul('akciok', 25);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -60,6 +60,14 @@ const AKCIOK = {
   tovabbiak: () => { tovabbiakNyitva = !tovabbiakNyitva; render(); },  // lap módban a ritkább vezérlők (TERV-oldalpanel-bekeszites.md, 1. lépés)
   // állapot: a címke a leírást nyitja (TERV-fejlesztesek-2026-11-21.md, 1. lépés), az eltávolítás az ablak gombjával
   condInfo: el => { const x = harcos(el), h = x && condAblak(x, +el.dataset.i); if (h) openModal(h); },
+  // több harcos egyszerre (kijeloles.js)
+  kijelol: el => { kijelolesValt(harcos(el).cid); render(); },
+  tomegArany: el => { const cid = el.dataset.cel; if (kijelolt.has(cid)) kijelolt.set(cid, ARANY_KOV[kijelolt.get(cid)]); renderKijeloles(); },
+  tomegEllenfelek: () => { order().forEach(x => { if (sideOf(x) === 'enemy' && !x.dead && !kijelolt.has(x.cid)) kijelolt.set(x.cid, 1); }); render(); },
+  tomegVege: () => { kijelolt.clear(); render(); },
+  tomegSebzes: () => tomegAlkalmaz(false),
+  tomegGyogyit: () => tomegAlkalmaz(true),
+  tomegAllapot: () => { openModal(condValasztoHtml(kijeloltek().map(x => x.cid))); $('#cvKor').focus(); },
   condClose: () => closeModal(),
   condNyit: el => { openModal(condValasztoHtml([harcos(el).cid])); $('#cvKor').focus(); },
   condFel: el => {
@@ -453,7 +461,7 @@ function gepeles(e) {
 }
 function billentyu(e) {
   const t = e.target;
-  if (e.key === 'Escape') { if (csempeMenu) csempeMenuNyit(null); else if (!$('#modal').hidden) closeModal(); else if (selected) { selected = null; render(); } return; }
+  if (e.key === 'Escape') { if (csempeMenu) csempeMenuNyit(null); else if (!$('#modal').hidden) closeModal(); else if (kijelolt.size) { kijelolt.clear(); render(); } else if (selected) { selected = null; render(); } return; }
   if (t.classList?.contains('hpin') && e.key === 'Enter') {
     const x = byId(t.closest('[data-cid]').dataset.cid), n = parseInt(t.value);
     t.value = '';
@@ -461,6 +469,7 @@ function billentyu(e) {
     if (n) { save(); render(); }
     return;
   }
+  if (t.id === 'tomegHp' && e.key === 'Enter') { tomegAlkalmaz(false); return; }
   if (t.id === 'cvEgyeni' && e.key === 'Enter') { AKCIOK.condFel($('#modalBox [data-act="condFel"][data-n=""]')); return; }
   if (t.id === 'diceInput' && e.key === 'Enter') { const v = t.value.trim(); if (v) rollDmg(v, '', v); return; }
   if (t.id === 'fiveQ' && e.key === 'Enter') { fiveSearch(); return; }

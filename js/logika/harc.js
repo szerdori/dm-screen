@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 11);
+modul('harc', 12);
 
 // ---------- kocka ----------
 // szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
@@ -206,6 +206,10 @@ function damage(x, n) {
     else { x.dead = true; Ertesito.naplo(`💀 ${esc(nameOf(x))} elesett`, 'warn'); }
   }
   koncTores(x);
+}
+// egy sebzés több célpontnak: [[harcos, arány]], arány: 1 = teljes, 0.5 = fele (lefelé kerekítve, PHB 7. o.), 0 = semmi
+function tobbSebzes(celok, n) {
+  for (const [x, arany] of celok) { const d = Math.floor(n * arany); if (d > 0) damage(x, d); }
 }
 // állapot felvétele egy vagy több harcosra; ha már rajta van, csak a körszáma frissül
 function allapotFel(kik, name, rounds = null) {
