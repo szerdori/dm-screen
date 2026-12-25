@@ -1,7 +1,7 @@
 // Mentés és betöltés (logika, DOM nélkül): változott dokumentumok írása a Tar-on át, helyi másolat, mentésfájl, napi felhős mentések, mentett encounterek.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('mentes', N) és az index.html-ben a mentes.js?v=N és a VART_MODULOK.
 'use strict';
-modul('mentes', 6);
+modul('mentes', 7);
 
 // ---------- mentés: Firebase (Firestore), plusz másolat a böngészőben ----------
 // A felhőbe a Tar (js/adat/tar.js) ír: állapot (encounter + beállítások), könyvtár, mentett encounterek, és a játékos appnak
@@ -119,7 +119,7 @@ async function loadFromDb() {
 // ---------- biztonsági mentések ----------
 // 1) Felhőben: naponta az első betöltéskor egy pillanatkép (dmscreen_backup/{nap}), az utolsó 14 marad meg.
 //    A lista egy kis tartalomjegyzékben van (dmscreen/backups), hogy induláskor ne kelljen mindet letölteni.
-// 2) Fájlba: a fejléc emlékeztet, ha 7 napja nem volt Exportálás (ez a Firebase-től független másolat).
+// 2) Fájlba: a Menü gomb emlékeztet, ha 7 napja nem volt Exportálás (ez a Firebase-től független másolat).
 const BACKUP_KEEP = 14, BACKUP_MAX = 900000, EXPORT_DAYS = 7;
 let backupWarn = '';
 const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

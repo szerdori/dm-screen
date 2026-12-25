@@ -1,7 +1,7 @@
 // Visszavonás (logika, DOM nélkül): az utolsó néhány harci lépés (sebzés, állapot, léptetés, eltávolítás…) visszaállítása, csak a memóriában, amíg az oldal nyitva van.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('visszavonas', N) és az index.html-ben a visszavonas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('visszavonas', 2);
+modul('visszavonas', 3);
 
 const VISSZA_MAX = 20;
 let visszaTar = {S: null, lepesek: []};
@@ -12,7 +12,8 @@ function visszaLepesek() {
 }
 // a harc állása egy lépés előtt / után; a sor: a napló legfelső sora (ebből lesz a lépés neve)
 // konc: melyik lapos karakter mire koncentrál (visszavonáskor a varázslat neve is visszakerül a lapra)
-const harcPillanat = () => ({konc: Object.fromEntries(S.enc.list.filter(x => x.conc && SHEETS[x.c.libId]?.concentration).map(x => [x.cid, SHEETS[x.c.libId].concentration])), enc: JSON.stringify(S.enc), kezdett: [...megkezdettKorok], mentok: [...koncMentok], sor: logLines[0], S});
+// ov: volt-e a szabálymotoros lapon AC / max HP felülírás (ha nem, a visszavonás se hagyjon ott egyet)
+const harcPillanat = () => ({ov: Object.fromEntries(S.enc.list.filter(x => SHEETS[x.c.libId]?.auto).map(x => [x.cid, ['ac', 'hpMax'].filter(k => k in (SHEETS[x.c.libId].ov || {}))])), konc: Object.fromEntries(S.enc.list.filter(x => x.conc && SHEETS[x.c.libId]?.concentration).map(x => [x.cid, SHEETS[x.c.libId].concentration])), enc: JSON.stringify(S.enc), kezdett: [...megkezdettKorok], mentok: [...koncMentok], sor: logLines[0], S});
 // egy gomb / mező / billentyű kezelője után: ha a harc változott, megjegyzi; cimke: ha a lépés nem írt a naplóba (sima szöveg)
 function lepesMent(elotte, cimke = '') {
   if (elotte.S !== S) return;
@@ -21,7 +22,7 @@ function lepesMent(elotte, cimke = '') {
   const i = logLines.indexOf(elotte.sor), ujak = i < 0 ? logLines : logLines.slice(0, i);
   const sor = ujak.find(l => l.cls === 'turn') || ujak.at(-1);
   const l = visszaLepesek();
-  l.push({elotte: elotte.enc, utana, kezdett: elotte.kezdett, konc: elotte.konc, mentok: elotte.mentok, cimke: sor ? sor.html.replace(/<div[\s\S]*$/, '').replace(/<[^>]*>/g, '').trim() : esc(cimke)});
+  l.push({elotte: elotte.enc, utana, kezdett: elotte.kezdett, ov: elotte.ov, konc: elotte.konc, mentok: elotte.mentok, cimke: sor ? sor.html.replace(/<div[\s\S]*$/, '').replace(/<[^>]*>/g, '').trim() : esc(cimke)});
   if (l.length > VISSZA_MAX) l.shift();
 }
 // a legutóbbi lépés neve (HTML-be írható, már escape-elt), '' = nincs mit visszavonni
@@ -36,6 +37,15 @@ function mezokVissza(most, elotte, utana, kihagy = []) {
   }
   return kimaradt;
 }
+// Az állapotok visszaállítása: ha azóta más is változott rajtuk (pl. a telefonon), csak a lépés saját különbsége fordul vissza név szerint;
+// megszakadt: a lépés szakította meg a koncentrációt – a lapon ilyenkor a koncentrációs hatás is lekerült (Sheet.dropConc), az is visszajön
+function allapotokVissza(x, a, b, megszakadt, koncNev) {
+  if (stableJson(x.cond) === stableJson(b.cond)) { x.cond = a.cond; return; }
+  const van = (l, k) => l.some(y => y.name.toLowerCase() === k.name.toLowerCase());
+  const hatas = megszakadt && koncNev ? a.cond.filter(k => !Sheet.dropConc([k.name], koncNev).length) : [];
+  x.cond = x.cond.filter(k => van(a.cond, k) || !van(b.cond, k));
+  for (const k of a.cond) if (!van(x.cond, k) && (!van(b.cond, k) || hatas.includes(k))) x.cond.push(k);
+}
 // visszavonja a legutóbbi lépést; igazat ad, ha volt mit (ilyenkor a hívó rajzol)
 function visszavon() {
   const l = visszaLepesek().pop();
@@ -46,20 +56,23 @@ function visszavon() {
   for (const x of S.enc.list) {
     const a = volt.get(x.cid), b = lett.get(x.cid);
     if (!a || !b) continue;
-    const ac = x.c.ac, max = x.c.hp.max;
-    kimaradt += mezokVissza(x, a, b, ['c']) + mezokVissza(x.c, a.c, b.c);
+    const ac = x.c.ac, max = x.c.hp.max, koncentralt = x.conc, id = x.c.libId;
+    kimaradt += mezokVissza(x, a, b, ['c', 'cond']) + mezokVissza(x.c, a.c, b.c);
     // a megszakadt koncentrációval a lapon a koncentrációs hatás is lekerült (Sheet.dropConc): azzal együtt jön vissza
-    if (a.conc && !b.conc && x.conc) { x.cond = a.cond; if (l.konc[x.cid]) koncNevVissza.set(x.cid, l.konc[x.cid]); }
+    const megszakadt = a.conc && !b.conc && x.conc && !koncentralt;
+    allapotokVissza(x, a, b, megszakadt, l.konc[x.cid]);
+    if (megszakadt && l.konc[x.cid]) koncNevVissza.set(x.cid, l.konc[x.cid]);
+    // a lapon a lépés előtt nem volt felülírás: a visszaírt érték se maradjon ott annak
+    const ovTorol = [x.c.ac !== ac && 'ac', x.c.hp.max !== max && 'hpMax'].filter(k => k && l.ov[x.cid] && !l.ov[x.cid].includes(k));
+    if (ovTorol.length) ovVissza.set(id, ovTorol);
     if (x.c.ac !== ac) harcMezoLapra(x, 'ac');
     if (x.c.hp.max !== max) harcMezoLapra(x, 'max');
   }
   // amit a lépés eltávolított: a régi helyére; lapos karakter a lap mostani állásával (közben a telefonján változhatott)
-  e.list.forEach((x, i) => {
-    if (lett.has(x.cid) || byId(x.cid)) return;
-    S.enc.list.splice(i, 0, x);
-    const s = SHEETS[x.c.libId];
-    if (s && !s.deleted) lapHarcosra(x, s);
-  });
+  const vissza = e.list.filter(x => !lett.has(x.cid) && !byId(x.cid));
+  e.list.forEach((x, i) => { if (vissza.includes(x)) S.enc.list.splice(i, 0, x); });
+  // csak ha már mind bent van: több példányos NPC-nél mindegyik a saját állását tartja (harcPar)
+  for (const x of vissza) { const s = SHEETS[x.c.libId]; if (s && !s.deleted) lapHarcosra(x, s); }
   mezokVissza(S.enc, e, u, ['list']);
   if (S.enc.active && !byId(S.enc.active)) S.enc.active = null;
   if (selected && !byId(selected)) selected = null;

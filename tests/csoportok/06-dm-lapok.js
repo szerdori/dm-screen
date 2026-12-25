@@ -1092,6 +1092,25 @@ describe('Lap ↔ DM Screen: a két nézet egyezése (2026-12-24)', () => {
     seb('5'); await mentve(); await change(f, {hp: {max: 24, cur: 9, temp: 0}});
     click('#undoBtn'); await mentve(); eq([lap(f).hp.cur, list()[0].hp], [9, 9]); has(lastLog(), 'máshonnan');
   });
+  test('visszavonás: a telefonon közben felvett állapotot és új koncentrációt nem írja felül a lapon', async () => {
+    const f = await npcLoad({hp: {max: 24, cur: 20, temp: 0}, concentration: 'Bless', conditions: ['Bless']}, 'pc');
+    harcba(); W.save(); await mentve(); W.render();
+    const seb = v => { $('.tile .hpin').value = v; click('.tile [data-act="dmg"]'); };
+    seb('99'); await mentve(); await change(f, {conditions: ['Prone']});
+    click('#undoBtn'); await mentve(); eq([lap(f).concentration, lap(f).conditions.slice().sort()], ['Bless', ['Bless', 'Prone']], 'a Prone marad, a Bless visszajön');
+    seb('99'); await mentve(); await change(f, {hp: {max: 24, cur: 5, temp: 0}, concentration: 'Haste', conditions: ['Haste']});
+    click('#undoBtn'); await mentve(); eq([lap(f).concentration, lap(f).conditions, lap(f).hp.cur], ['Haste', ['Haste'], 5]);
+  });
+  test('visszavonás: több példányos lapos NPC mindegyike a saját HP-jával jön vissza', async () => {
+    const f = await npcLoad({hp: {max: 24, cur: 24, temp: 0}}); harcba(); harcba(); const [a, b] = list(); a.hp = 10; b.hp = 3; W.save(); await mentve(); W.render();
+    click('[data-act="newFight"]'); eq(list().length, 0); await mentve(); click('#undoBtn'); await mentve(); eq([list().map(x => x.hp), lap(f).hp.cur], [[10, 3], 24]);
+  });
+  test('visszavonás: az átírt AC a motoros lapon nem hagy felülírást; a korábbi felülírás marad', async () => {
+    const f = await npcLoad({auto: true, build: {levels: [], spells: {}}, cache: {}, ac: 14, ov: {hpMax: 24}, hp: {max: 24, cur: 24, temp: 0}}, 'pc');
+    const x = harcba(); W.save(); await mentve(); A(`selected = ${JSON.stringify(x.cid)}`); W.render();
+    setVal('#detail [data-f="ac"]', '18'); await mentve(); eq([lap(f).ac, lap(f).ov.ac], [18, 18]);
+    click('#undoBtn'); await mentve(); eq([lap(f).ac, lap(f).ov], [14, {hpMax: 24}]); W.eval('selected = null');
+  });
   test('Exhaustion a csempén és az oldalpanelen a lap szintjével; kézi „Exhaustion” mellett sincs két címke', async () => {
     await npcLoad({exhaustion: 2}, 'pc');
     const x = harcba(); A(`selected = ${JSON.stringify(x.cid)}`); W.render();

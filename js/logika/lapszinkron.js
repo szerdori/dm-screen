@@ -1,7 +1,7 @@
 // Telefonos karakterlapok szinkronja (logika, DOM nélkül): lap ↔ könyvtári lény és harcbeli példány, shadow-összevetéssel (SZERZODES.md).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('lapszinkron', N) és az index.html-ben a lapszinkron.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lapszinkron', 23);
+modul('lapszinkron', 24);
 
 // ---------- telefonos karakterlapok (sheets/{könyvtár-id}, formátum: sheet.js) ----------
 // A lap a játékosé: a telefonján írja, a DM Screen élőben figyeli, és a könyvtári lényt + a harcban lévő példányát frissíti belőle.
@@ -166,9 +166,9 @@ function harcosEgyeztet(x, c, s, patch) {
   // a DM a harcban kapcsolta a koncentrációt: ki → a lapon is vége (a koncentrációs hatás is lekerül); be → jelölés név nélkül
   if (pc !== !!x.conc) {
     patch.concentration = x.conc ? s.concentration || koncNevVissza.get(x.cid) || 'Koncentráció' : '';
-    koncNevVissza.delete(x.cid);
     if (!x.conc && s.concentration) conds = Sheet.dropConc(conds, s.concentration);
   }
+  koncNevVissza.delete(x.cid);
   if (JSON.stringify(conds) !== JSON.stringify(s.conditions)) patch.conditions = conds;
   if (!x.conc && s.concentration) x.cond = x.cond.filter(k => k.name === 'Exhaustion' || conds.some(n => n.toLowerCase() === k.name.toLowerCase()));
   cshadow[x.cid] = hpShadow(x);
@@ -181,7 +181,8 @@ function konyvtarKulonbseg(c, patch) {
   shadow[c.id] = stableJson(cur);
 }
 // a patch kiegészítése: AC-alapérték, és szabálymotoros lapnál a felülírások (ov) / a gyorsítótár
-function motorosKiegeszit(s, patch) {
+const ovVissza = new Map();  // visszavont AC / max HP: lap-azonosító → a felülírások, amik a lépés előtt nem voltak (visszavonas.js)
+function motorosKiegeszit(s, patch, ovTorol = []) {
   // a könyvtárban a hatásokkal együtti AC és speed látszik (pl. Shield of Faith +2, Haste): a lapra az alapérték megy
   const rb = betoltottSzabalykonyv();
   if ('ac' in patch) patch.ac = Math.max(0, patch.ac - Sheet.effects(s, rb).acAdd);
@@ -194,6 +195,12 @@ function motorosKiegeszit(s, patch) {
     const ov = Sheet.ovEdits(s, Sheet.norm(nx));
     for (const [k, v] of Object.entries(ov)) if (['ac', 'hpMax', 'speed'].includes(k) || k.startsWith('ab:')) patch['ov.' + k] = v;
     if (Object.keys(ov).some(k => k.startsWith('ab:'))) patch.cache = null;
+    if (ovTorol.length) {  // törölni csak az egész ov írásával lehet: a többi felülírás-változás is ebbe kerül
+      const uj = {...s.ov};
+      for (const k of Object.keys(patch)) if (k.startsWith('ov.')) { uj[k.slice(3)] = patch[k]; delete patch[k]; }
+      ovTorol.forEach(k => { delete uj[k]; });
+      patch.ov = uj;
+    }
   }
 }
 // a patch a helyi lapra, és mezőnként a felhőbe (ha a lap egyben még úgyis kimegy, csak helyben)
@@ -225,8 +232,9 @@ function syncSheets(ops) {
       else cshadow[x.cid] = null;
     }
     konyvtarKulonbseg(c, patch);  // a harcosok után: a harcbeli HP már a könyvtári lényen is rajta van
+    const ovTorol = ovVissza.get(c.id); ovVissza.delete(c.id);
     if (!Object.keys(patch).length) continue;
-    motorosKiegeszit(s, patch);
+    motorosKiegeszit(s, patch, ovTorol);
     if (s.hp.cur === 0 && patch['hp.cur'] > 0) patch.deathSaves = {ok: 0, fail: 0};  // felgyógyult: mint a Sheet.heal
     lapPatchIr(c.id, s, patch, now, by, ops);
     if ('ac' in patch || 'speed' in patch || 'conditions' in patch) {  // a fel- / lekerült hatás is más AC-t, speedet mutat

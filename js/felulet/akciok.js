@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 29);
+modul('akciok', 30);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -403,7 +403,7 @@ function akciokEsemenyek() {
   document.addEventListener('click', kattintas);
   document.addEventListener('change', e => visszavonhato(e, mezoValtozott));
   document.addEventListener('input', gepeles);
-  document.addEventListener('keydown', e => e.key.length === 1 && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) ? billentyu(e) : visszavonhato(e, billentyu));
+  document.addEventListener('keydown', e => !e.key || e.key.length === 1 && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) ? billentyu(e) : visszavonhato(e, billentyu));
   document.addEventListener('paste', ddbBeillesztes);
 }
 // a kezelő előtti és utáni harcállást összeveti: ha változott, a lépés visszavonható (visszavonas.js), és a gomb frissül

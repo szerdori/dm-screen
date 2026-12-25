@@ -328,6 +328,12 @@ describe('Sebzés és gyógyítás', () => {
     click('#detail [data-act="tovabbiak"]'); const p = $('#detail [data-f="pubName"]');
     p.focus(); p.value = 'Csuk'; p.setSelectionRange(2, 2); A('Ertesito.lapokValtoztak()'); const q = $('#detail [data-f="pubName"]'); eq([q.value, q.selectionStart, W.document.activeElement === q], ['Csuk', 2, true]);
   });
+  test('telefonról jövő változás után a beírt, de még nem alkalmazott HP kilépéskor érvényes; csak belekattintva a friss érték látszik', () => {
+    const [a] = add(mk('A', {hp: {max: 30}})); click('.tile .t-name');
+    const m = () => $('#detail [data-f="hp"]'); m().focus(); m().value = '12'; A('Ertesito.lapokValtoztak()'); eq([m().value, a.hp], ['12', 30]);
+    A('Ertesito.lapokValtoztak()'); eq([m().value, a.hp], ['12', 30], 'az újabb rajzolás sem alkalmazza'); m().dispatchEvent(new W.Event('blur')); eq(a.hp, 12);
+    m().focus(); a.hp = 9; A('Ertesito.lapokValtoztak()'); eq(m().value, '9');
+  });
   test('T gomb beállítja a temp HP-t', () => {
     const [g] = add(mk()); $('.tile .hpin').value = '8'; click('.tile [data-act="temp"]'); eq(g.temp, 8);
   });

@@ -4,7 +4,7 @@
 // A kulcsok (a harcos used mezőjének kulcsai; a 2. lépésben a SZERZODES.md-be; minden kulcs kisbetűs): slot:N (N. szintű slot), slot:p (warlock-szerű közös slot), nap:<név> (X/day varázslat vagy képesség),
 // rech:<név> (Recharge), kov:<név> (a Követendő sora); a legendás akció a harcos leg mezője, itt csak kiírásra (kulcs: la).
 'use strict';
-modul('npc-eroforras', 4);
+modul('npc-eroforras', 5);
 
 const NPC_ABIL = {strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha'};
 // a varázslatnevek egy sorban: vesszővel, de a zárójelen belüli vessző nem választ el; a „*” (MM: előre megvan) és a zárójeles megjegyzés nem része a névnek
@@ -237,7 +237,7 @@ function npcCast(x, {kulcs = '', nev, szint = 0, konc = false} = {}) {
   if (!x || !nev) return false;
   if (kulcs && !npcElhasznal(x, kulcs)) return false;
   const regi = konc && x.conc;
-  if (konc) x.conc = true;
+  if (konc) { x.conc = true; koncMentok.delete(x.cid); }  // a régi varázslathoz tartozó mentő nem az újé
   Ertesito.naplo(`<span class="who">${esc(nameOf(x))}</span> ✨ ${esc(nev)}${szint ? ` (${esc(szint)}. szint)` : ''}${konc ? ' – koncentráció' + (regi ? ' (a korábbi megszakad)' : '') : ''}`);
   return true;
 }
