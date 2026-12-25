@@ -1,19 +1,19 @@
 // Telefonos karakterlap (lap-gesztus, a karakter.html része): a támadások húzása (⠿) és a fülváltás húzással (swipe)
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-gesztus', N) és a karakter.html-ben a lap-gesztus.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-gesztus', 2);
+modul('lap-gesztus', 3);
 
 // támadások sorrendje (Harc fül): a ⠿ fogantyúval húzható; pointer események, mert a HTML5 drag & drop telefonon nem működik.
 // Húzás közben a beérkező változás nem rajzol újra (lásd render); elengedéskor a lap új sorrendje mentődik, megszakított gesztusnál (pointercancel) nem.
 // Csak a fogantyús sorok között mozog (a lista végén lévő spell attack sor a helyén marad); egyszerre egy húzás, csak bal gombbal / egy ujjal.
-const atkSorok = list => [...list.children].filter(x => x.querySelector(':scope > [data-drag="atk"]'));
+const atkSorok = list => [...list.children].filter(x => x.querySelector('[data-drag="atk"]'));
 function atkDrop(e) {
   if (!atkDrag || e.pointerId !== atkDrag.id) return;
   const {row, list, n} = atkDrag, s = cur();
   atkDrag = null;
   row.classList.remove('dragging');
   // a látható sorok új sorrendje (a lap eredeti indexei); a rejtett sorok (pl. le nem vett fegyver, Sheet.tamadasLathato) a helyükön maradnak
-  const uj = atkSorok(list).map(r => +r.querySelector(':scope > [data-drag="atk"]').dataset.i), regi = [...uj].sort((x, y) => x - y);
+  const uj = atkSorok(list).map(r => +r.querySelector('[data-drag="atk"]').dataset.i), regi = [...uj].sort((x, y) => x - y);
   // a húzás közben máshonnan megváltozott lista (pl. a DM írt) nem rendeződik át vakon
   if (e.type === 'pointercancel' || !s || !uj.length || uj.every((x, k) => x === regi[k]) || s.attacks.length !== n) { render(true); return; }
   const a = [...s.attacks];
@@ -41,7 +41,7 @@ function gesztusEsemenyek() {
     const h = e.target.closest?.('[data-drag="atk"]');
     if (!h || atkDrag || e.button > 0) return;
     e.preventDefault();
-    const row = h.closest('.li');
+    const row = h.closest('[data-atkrow]');
     atkDrag = {row, list: row.parentElement, id: e.pointerId, n: cur()?.attacks.length};
     try { h.setPointerCapture(e.pointerId); } catch {}
     row.classList.add('dragging');

@@ -481,3 +481,42 @@ describe('Általános', () => {
   });
   test('nem volt JavaScript-hiba az app futása közben', () => eq(appErrors, []));
 });
+// ======================================================================
+describe('Harc fül: homebrew támadás és harc-jel (szerződés)', () => {
+  test('norm: a harc jel és a sajat / desc / plusz mező csak igaz / nem üres értéknél marad; auto sor nem lehet sajat; a hosszak korlátozottak', () => {
+    const H = W.Sheet;
+    const s = H.norm({spells: [{name: 'Bless', harc: true}, {name: 'Light', harc: false}],
+      attacks: [{name: 'A', sajat: true, desc: 'x'.repeat(3000), plusz: 'y'.repeat(200)}, {name: 'B', sajat: true, desc: ' ', plusz: ''}, {name: 'C', desc: 'nem kell', plusz: '1d4'}, {name: 'D', auto: true, sajat: true, desc: 'z'}]});
+    eq(s.spells.map(x => x.harc), [true, undefined]); ok(!('harc' in s.spells[1]));
+    eq([s.attacks[0].sajat, s.attacks[0].desc.length, s.attacks[0].plusz.length], [true, 2000, 120]);
+    eq(Object.keys(s.attacks[1]).sort(), ['dmg', 'hit', 'name', 'note', 'sajat']);
+    eq([s.attacks[2].sajat, s.attacks[2].desc, s.attacks[2].plusz, s.attacks[3].sajat, s.attacks[3].desc], [undefined, undefined, undefined, undefined, undefined]);
+  });
+  test('tamadasForras: a homebrew sor tárgy és varázslat nélkül is látszik és marad; a többi fantom sor továbbra is törlődik', () => {
+    const H = W.Sheet, s = H.norm({owner: 'a@x.hu', attacks: [{name: 'Árnyékpenge', sajat: true}, {name: 'Fantom'}, {name: 'Longsword', sajat: true}], inventory: [{name: 'Longsword', qty: 1}]});
+    eq(s.attacks.map(a => H.tamadasForras(s, a)), ['homebrew', '', 'homebrew']);
+    eq(s.attacks.map(a => H.tamadasLathato(s, a)), [true, false, true], 'a le nem vett azonos nevű tárgy nem rejti el');
+    eq(H.tamadasTisztitas(s).map(a => a.name), ['Árnyékpenge', 'Longsword']);
+    eq([H.tamadasTargy(s, s.attacks[2]), H.tamadasLeiras(s, {...s.attacks[0], desc: 'Saját szöveg'}).tx], [null, 'Saját szöveg']);
+  });
+  test('tamadasPluszok: a tárgy leírásának sebzéskockái (a Note bekezdés és a töltetek nem), homebrew a plusz mezőből; legfeljebb 4, egyedi', () => {
+    const H = W.Sheet, it = (n, tx) => ({n, s: 'DMG', tc: 'M', dmg: '1d8 slashing', tx});
+    const rb = {baseItems: [], variants: [], spells: [], items: [
+      it('Sword of Wounding', "A wound stays open until a rest. On its own turn the target takes 1d4 necrotic damage for each wound."),
+      it('Flame Tongue', 'When ablaze, hits add an extra 2d6 fire damage.'),
+      it('Frost Brand', 'When you hit, the target takes an extra 1d6 cold damage.\nAgain: an extra 1d6 cold damage.'),
+      it('Dragon Slayer', "Against dragons: an extra 3d6 damage of the weapon's type."),
+      it('Vicious Weapon', 'Your critical hit deals an extra 7 damage.\nNote: According to the SRD, it is an extra 2d6 slashing damage, although the DMG says otherwise.'),
+      it('Nine Lives Stealer', 'The sword has 1d8 + 1 charges. If you score a critical hit, the creature dies.'),
+      {n: 'Wand', s: 'DMG', tc: 'WD', tx: 'It deals 3d6 fire damage.'}]};
+    const s = H.norm({inventory: rb.items.map(x => ({name: x.n, qty: 1, equipped: true, ref: x.n + '|DMG'}))});
+    const p = n => H.tamadasPluszok(s, {name: n, dmg: '1d8+3 slashing'}, rb).map(x => x.kocka + ' ' + x.dt);
+    eq(['Sword of Wounding', 'Flame Tongue', 'Frost Brand', 'Dragon Slayer', 'Vicious Weapon', 'Nine Lives Stealer', 'Wand'].map(p),
+      [['1d4 necrotic'], ['2d6 fire'], ['1d6 cold'], ['3d6 slashing'], [], [], []]);
+    has(H.tamadasPluszok(s, {name: 'Sword of Wounding', dmg: ''}, rb)[0].szoveg, 'On its own turn the target');
+    eq(H.tamadasPluszok(s, {name: 'Flame Tongue', dmg: ''}, null), [], 'szabálykönyv nélkül nincs');
+    eq(H.tamadasPluszok(s, {name: 'X', sajat: true, plusz: '1d4 necrotic, 2d6 fire, szöveg, 1d4 necrotic, 1d8 + 2 cold, 1d10, 1d12'}).map(x => x.kocka + ' ' + x.dt), ['1d4 necrotic', '2d6 fire', '1d8+2 cold', '1d10 ']);
+    eq(H.tamadasPluszok(s, {name: 'X', sajat: true, plusz: '1d4 necrotic + d6 fire'}).map(x => x.kocka + ' ' + x.dt), ['1d4 necrotic', 'd6 fire'], 'plusz jellel is');
+    const l = H.tamadasLeiras(s, {name: 'Flame Tongue', dmg: ''}, rb); has(l.tx, 'ablaze'); has(l.sor, '1d8 slashing');
+  });
+});

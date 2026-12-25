@@ -45,5 +45,7 @@ A `CLAUDE.md` korábbi „Állapot” és „Nyitott / félretett ügyek” rés
 
 - **A DM képernyő használhatósága** (a felhasználó kérése és döntései, 2026-12-25; `docs/mukodes.md` „A DM képernyő kezelése harc közben”): visszavonás (`js/logika/visszavonas.js`), több célpont (`js/felulet/kijeloles.js`), állapot és koncentráció-mentő a csempén, elesettek egy sorban, Most / Következik sáv, statblokk elöl, egyszerűbb fejléc, „⋯” menü; két javítás (visszalépés, elvesző HP-beírás). Elvetve: a nem soros lények kisebb csempéje – minden csempe ugyanakkora legyen. Később: a Csapat nézet az oldalpanel egyik füleként.
 
+- **Harc fül: leírás, opcionális sebzés, homebrew támadás, varázslatok** (a felhasználó kérése, 2026-12-25; `docs/mukodes.md` „⚔ Harc fül”, `SZERZODES.md` „Homebrew támadás”): a homebrew sor kivétel a 2026-12-03-i „csak valós támadás” törlés alól, a többi tárgy és varázslat nélküli sor továbbra is törlődik. Az opcionális sebzés külön gomb, nem adódik a fő sebzéshez. A homebrew támadást a játékos és a DM is felveheti (a terv javaslata; ha csak a DM vehetné fel, a `hbUj` / `hbMent` kezelőn és a `hbUrlap`-on kell szűkíteni).
+
 ## Lezárt felhasználói teendők
 - **2026-12-24, a felhasználó visszajelzése:** kész a közös készlet (a `firestore.rules` közzétéve a konzolban, telefonon kipróbálva), és élesben kipróbálva az NPC válasz, az oldalpanel, a varázslatkeret és az NPC-követés. A fenti tételek ezekre vonatkozó „kipróbálni” megjegyzései ezzel lezárva.

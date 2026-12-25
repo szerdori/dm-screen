@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-akciok, a karakter.html része): a gombok nyilvántartása (LAP_AKCIOK: data-act → kezelő), módosítás, gépelés, billentyűk
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-akciok', N) és a karakter.html-ben a lap-akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-akciok', 14);
+modul('lap-akciok', 15);
 
 // ---------- nyilvántartás: data-act="nev" → LAP_AKCIOK.nev(el, s, i, act) ----------
 // Új gomb = új bejegyzés (s = a nyitott lap, i = a gomb data-i értéke). A kezelő maga ír és rajzol, ha kell.
@@ -9,6 +9,28 @@ modul('lap-akciok', 14);
 const LAP_NELKUL = new Set(['signIn', 'signOut', 'reload', 'infoClose', 'fiok', 'megj', 'keresDob', 'keresElvet']);
 // a visszakapható spell slot választója a Harc fülön (Harness Divine Power után): {id: lap, i: erőforrás, max: legmagasabb slotszint} | null
 let slotValaszt = null;
+// a homebrew támadás nyitott űrlapja (Harc fül): {id: lap, orig: a szerkesztett sor JSON-ja ('' = új), v: a beírt értékek} | null
+let tamUrlap = null;
+const hbNyit = a => { tamUrlap = {id: view.id, orig: a ? JSON.stringify(a) : '', v: Object.fromEntries(['name', 'hit', 'dmg', 'plusz', 'note', 'desc'].map(k => [k, a?.[k] || '']))}; render(true); };
+// mentés: szerkesztésnél csak a változatlan sorra ír (a felhőből közben megváltozott vagy törölt sorra nem)
+function hbMent(s) {
+  const u = tamUrlap; if (!u || u.id !== view.id || !canEdit(s)) return;
+  const v = Object.fromEntries(Object.entries(u.v).map(([k, x]) => [k, x.trim()]));
+  if (!v.name) { alert('Adj nevet a támadásnak.'); return; }
+  if (v.hit && !/^[+\-−]\d+$/.test(v.hit)) { alert('A Találat üres vagy előjeles egész szám legyen, pl. +5 vagy -1.'); return; }
+  if (v.plusz && v.plusz.split(',').some(r => r.trim() && !/d\d/i.test(r))) { alert('A Plusz sebzésben minden tételhez kocka kell, vesszővel elválasztva, pl. 1d4 necrotic, 2d6 fire.'); return; }
+  const k = u.orig ? s.attacks.findIndex(a => JSON.stringify(a) === u.orig) : -1;
+  if (u.orig && k < 0) { alert('Ez a támadás közben megváltozott vagy törlődött, ezért nem mentettem. Nyomd meg a Mégse gombot, és nyisd meg újra a sort.'); return; }
+  if (!u.orig && s.attacks.length >= 50) { alert('A lapon legfeljebb 50 támadás lehet.'); return; }
+  const uj = {name: v.name, hit: v.hit, dmg: v.dmg, note: v.note, sajat: true, desc: v.desc, plusz: v.plusz};
+  tamUrlap = null;
+  if (!patch({attacks: k >= 0 ? s.attacks.map((a, i) => i === k ? uj : a) : [...s.attacks, uj]})) { tamUrlap = u; render(true); }  // sikertelen írásnál a beírt szöveg megmarad
+}
+// varázslat kitétele a Harc fülre / levétele
+function harcJel(s, i, nev) {
+  if (!canEdit(s) || s.spells[i]?.name !== nev) return render(true);
+  patch({spells: s.spells.map((sp, k) => { if (k !== i) return sp; const {harc, ...x} = sp; return harc ? x : {...x, harc: true}; })});
+}
 let helyValaszt = null;  // gyűrűcsere: {id, i, targy, k, nev, utk, utkNev} – melyik felszerelt tárgyat cserélje (lap-rajz.js helyCsereSor)
 // a nyitott választó még érvényes-e: ugyanazok a tárgyak ugyanott (törlés vagy távoli lapfrissítés után az indexek eltolódhatnak) – különben null
 function helyValasztEl(s) {
@@ -134,6 +156,17 @@ const LAP_AKCIOK = {
     if (!sp.auto) patch({spells: s.spells.filter((_, k) => k !== i)});
     else if (varazslatLevesz(s, sp)) toast(tobb ? `✓ A választás levéve, de más forrásból továbbra is megvan: ${sp.name}.` : `✓ ${sp.name} levéve. A helyére másikat a Felépítésben választhatsz (Alapadatok fül).`, true);
   },
+  spellHarc(el, s, i) { harcJel(s, i, el.dataset.name); },
+  hbUj(el, s) { if (canEdit(s)) hbNyit(null); },
+  hbSzerk(el, s, i) { if (canEdit(s) && s.attacks[i]?.sajat) hbNyit(s.attacks[i]); },
+  hbTorol(el, s, i) {
+    const a = s.attacks[i];
+    if (!canEdit(s) || !a?.sajat || a.name !== el.dataset.name || !confirm(`Törlöd a homebrew támadást: ${a.name}?`)) return;
+    if (tamUrlap?.orig === JSON.stringify(a)) tamUrlap = null;
+    patch({attacks: s.attacks.filter((_, k) => k !== i)});
+  },
+  hbMent(el, s) { hbMent(s); },
+  hbMegse() { tamUrlap = null; render(true); },
   spellAdd(el, s) {
     const sp = H.byRef(RB().spells, el.dataset.ref); if (!sp) return;
     const uj = [...s.spells, {name: sp.n, level: sp.l || 0, prepared: !sp.l, ref: H.refOf(sp)}];
@@ -214,24 +247,27 @@ const LAP_AKCIOK = {
     // piszkozat nélkül nincs mit menteni: üres lap soha nem íródhat a karakterre
     if (!readForm()) { alert('Az űrlap közben újratöltődött, ezért nem mentettem. Nézd át, és nyomd meg újra a Mentést.'); render(true); return; }
     // csak valós támadás menthető (Sheet.tamadasForras): különben a következő betöltéskor végleg lekerülne
-    const urlapTam = readForm().attacks.filter(a => a.name.trim()), maradna = H.tamadasTisztitas({...s, attacks: urlapTam});
+    // a homebrew sorok mindig a mostani lapról jönnek (a Harc fülön szerkeszthetők; egy régi piszkozat nem törölheti), a helyükön
+    const urlapTam = readForm().attacks.filter(a => a.name.trim() && !a.sajat), maradna = H.tamadasTisztitas({...s, attacks: urlapTam});
     const fantom = maradna ? urlapTam.filter(a => !maradna.includes(a)) : [];
     if (fantom.length) {
-      alert(`Nem mentettem. Ezek a támadások nincsenek a karakternél:\n${fantom.map(a => '• ' + a.name.trim()).join('\n')}\n\nTámadás csak olyan fegyverhez lehet, ami a Felszerelés fülön van (a név illik rá, pl. „Longsword” ↔ „+1 Longsword”), vagy olyan varázslathoz / képességhez, ami a lapon van (azonos név). Vedd fel előbb a tárgyat / varázslatot, vagy töröld a sort (✕).`);
+      alert(`Nem mentettem. Ezek a támadások nincsenek a karakternél:\n${fantom.map(a => '• ' + a.name.trim()).join('\n')}\n\nTámadás csak olyan fegyverhez lehet, ami a Felszerelés fülön van (a név illik rá, pl. „Longsword” ↔ „+1 Longsword”), vagy olyan varázslathoz / képességhez, ami a lapon van (azonos név). Vedd fel előbb a tárgyat / varázslatot, vagy töröld a sort (✕). Tárgy nélküli támadást a Harc fülön vehetsz fel homebrew támadásként („＋ Homebrew támadás”).`);
       return;
     }
     // a le nem vett fegyver sora elmentődik, de a Harc fülön csak felszerelve látszik: ezt megmondjuk
     const rejtett = urlapTam.filter(a => !H.tamadasLathato(s, a)).map(a => a.name.trim());
     const kesz = ok => { savedToast(ok); if (ok && rejtett.length) toast(`✓ Elmentve. A Harc fülön felszerelve fog látszani: ${rejtett.join(', ')}`, true); };
+    const sajatVissza = lista => { const out = lista.filter(a => !a.sajat); s.attacks.forEach((a, i) => { if (a.sajat) out.splice(Math.min(i, out.length), 0, a); }); return out; };
     if (s.auto) {
       // a számolt tételek (auto) a lapról maradnak, a piszkozatból csak a sajátok jönnek
       const d = readForm();
       draft = null;
-      kesz(patch(changedOnly(s, {name: d.name, alignment: d.alignment, attacks: H.regiSorrend(d.attacks, [...s.attacks.filter(a => a.auto), ...d.attacks.filter(a => !a.auto)]), resources: [...s.resources.filter(r => r.auto), ...d.resources.filter(r => !r.auto)]})));
+      kesz(patch(changedOnly(s, {name: d.name, alignment: d.alignment, attacks: sajatVissza(H.regiSorrend(d.attacks.filter(a => !a.sajat), [...s.attacks.filter(a => a.auto), ...d.attacks.filter(a => !a.auto && !a.sajat)])), resources: [...s.resources.filter(r => r.auto), ...d.resources.filter(r => !r.auto)]})));
       return;
     }
     const d = H.norm(readForm()), p = {};
     for (const k of EDIT_KEYS) p[k] = d[k];
+    p.attacks = sajatVissza(d.attacks);
     p.hp = {...s.hp, max: d.hp.max};
     draft = null; kesz(patch(changedOnly(s, p)));
   },
@@ -253,6 +289,7 @@ function lapKattintas(e) {
   if (m) { setMode(rollMode === m.dataset.mode ? '' : m.dataset.mode); return; }
   const tab = t.closest('[data-tab]');
   if (tab) { fulValt(tab.dataset.tab); return; }
+  if (t.closest('summary [data-drag]')) e.preventDefault();  // a ⠿ fogantyúra koppintás ne nyissa le a sort
   const el = t.closest('[data-act]');
   if (!el || el.tagName === 'INPUT' || el.tagName === 'SELECT') return;
   const act = el.dataset.act, s = cur(), i = +el.dataset.i;
@@ -328,6 +365,7 @@ function lapMezoValtozott(e) {
   else if (act === 'todoDone' && t.checked) patch({todoDone: [...s.todoDone, t.dataset.key]});
   else if (t.form?.id === 'edForm' && /^(cl_name_|cl_sub_|cl_lvl_|race$)/.test(t.name)) formPicked(t.name);
   else if (t.id === 'condAdd' && t.value) allapotHozzaad(t, s);
+  else if (t.id === 'harcAdd' && t.value) harcJel(s, +t.value, t.selectedOptions[0].dataset.name);
   else if (t.id === 'exh') patch({exhaustion: +t.value});
   else if (t.id === 'spellMine') { searchQ.all = !t.checked; spellResults(s); }
   else if (act === 'prep') { const uj = s.spells.map((sp, k) => k === i ? {...sp, prepared: t.checked} : sp); if (t.checked && !keretRendben(s, uj, 'prep')) { t.checked = false; return; } patch({spells: uj}); }
@@ -344,6 +382,7 @@ function lapMezoValtozott(e) {
 }
 function lapGepeles(e) {
   const t = e.target, s = cur(); if (!s) return;
+  if (t.dataset.hb && tamUrlap) tamUrlap.v[t.dataset.hb] = t.value;
   if (t.id === 'spellQ') { searchQ.spell = t.value; spellResults(s); }
   if (t.id === 'itemQ') { searchQ.item = t.value; itemResults(s); }
   if (t.id === 'featQ') { searchQ.feat = t.value; featResults(s); }

@@ -1208,3 +1208,24 @@ describe('Lap ↔ DM Screen: a két nézet egyezése (2026-12-24)', () => {
     uj(); ok($('#modal').hidden, 'nincs mit kérdezni'); eq(conds(list()[0]), []);
   });
 });
+// ======================================================================
+describe('Homebrew támadás a DM statblokkjában', () => {
+  test('a plusz sebzés és a leírás a támadás szövegében; a fő sebzésgomb csak a fő kocka, az opcionális külön gomb', () => {
+    const c = W.sheetToCreature(W.Sheet.norm(sheetDoc({attacks: [{name: 'Árnyékpenge', hit: '+6', dmg: '1d8+3 slashing', note: '', sajat: true, plusz: '1d4 necrotic, 2d6 fire', desc: 'Sötét. ' + 'z'.repeat(900)}]})), null);
+    const a = c.actions.find(x => x.name === 'Árnyékpenge');
+    has(a.text, 'Hit: 1d8+3 slashing damage. Opcionális: 1d4 necrotic damage, 2d6 fire damage. Sötét.');
+    ok(a.text.length < 750, 'a leírás legfeljebb 600: ' + a.text.length);
+    const d = W.document.createElement('div'); d.innerHTML = W.statblock(c);
+    const sor = [...d.querySelectorAll('[data-label="Árnyékpenge"]')][0].parentElement;
+    eq([...sor.querySelectorAll('.csik[data-label="Árnyékpenge"] [data-roll].rb')].map(x => x.dataset.roll), ['1d8+3', '1d4', '2d6']);
+  });
+  test('darabszám nélküli kocka (d8) is gombot kap; fő sebzés nélkül az opcionális kockához nem jár a fegyverhatás (Rage)', () => {
+    const s = W.Sheet.norm(sheetDoc({attacks: [{name: 'Alap', hit: '+6', dmg: 'd8+3 slashing', sajat: true, plusz: 'd4 necrotic'}, {name: 'Csak plusz', hit: '+6', dmg: '', sajat: true, plusz: '1d4 necrotic'},
+      {name: 'Sugár', hit: '+6', dmg: '1d8 fire', note: 'range 60 ft.', sajat: true}]}));
+    has(W.sheetToCreature(s, null).actions.find(x => x.name === 'Alap').text, 'Hit: 1d8+3 slashing damage. Opcionális: 1d4 necrotic damage.');
+    A('SHEETS').hbx = s;
+    const h = n => A('harcSebzes')({c: {libId: 'hbx'}, cond: []}, n);
+    eq([h('Alap').kind, h('Csak plusz'), h('Sugár').kind], ['wdmg:melee', null, 'wdmg']);
+    delete A('SHEETS').hbx;
+  });
+});

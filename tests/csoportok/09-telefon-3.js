@@ -988,3 +988,153 @@ describe('Telefon: a DM Screennel egyező számolás (2026-12-24)', () => {
     ok(klog.some(l => l[0] === 'update'), 'a lapra ír'); ok(!klog.some(l => l[0] === 'pub'), 'a characters-be nem');
   });
 });
+// ======================================================================
+describe('Telefon: Harc fül – leírás, plusz sebzés, homebrew támadás, varázslatok', () => {
+  const sor = n => kqa('.atkli').find(r => r.querySelector('b').textContent === n);
+  const nevek = () => kqa('.atkli').map(r => r.querySelector('b').textContent);
+  const gomb = (n, act) => sor(n).querySelector(`[data-act="${act}"]`);
+  const hbIr = o => { for (const [k, v] of Object.entries(o)) kset(`[data-hb="${k}"]`, v, 'input'); };
+  const lap = () => K.eval('sheets.get("p1")');
+  const hbAt = (name, extra = {}) => ({name, hit: '+5', dmg: '1d8+3 slashing', note: '', sajat: true, ...extra});
+  const varazsSor = n => kqa('#harcSpells details').find(d => d.querySelector('b').textContent.startsWith(n));
+  const spells = () => [{name: 'Fireball', level: 3, harc: true}, {name: 'Fire Bolt', level: 0}, {name: 'Shield', level: 1, prepared: true}];
+  const rbTargy = async () => {
+    const rb = await fakeRb();
+    rb.items.push({n: 'Sword of Wounding', s: 'DMG', tc: 'M', dmg: '1d8 slashing', tx: "It takes 1d4 necrotic damage at the start of each of the wounded creature's turns."});
+    return rb;
+  };
+  const seb = () => ({attacks: [{name: 'Sword of Wounding', hit: '+5', dmg: '1d8+3 slashing', note: ''}], inventory: [{name: 'Sword of Wounding', qty: 1, equipped: true, ref: 'Sword of Wounding|DMG', note: 'a nagyapáé'}]});
+
+  ktest('a támadás neve a leírást nyitja (tárgy, jegyzet); szabálykönyv nélkül ezt jelzi; a plusz sebzés külön gombbal dobható', async () => {
+    openSheet(seb());
+    has(sor('Sword of Wounding').textContent, 'szabálykönyv kell'); eq(kqa('.atkli [data-act="dmg"]').length, 1);
+    K.KApp.setRulebook({version: 'v1', rb: await rbTargy()});
+    openSheet(seb());
+    const d = sor('Sword of Wounding').querySelector('details');
+    has(d.textContent, "start of each of the wounded creature"); has(d.textContent, 'Jegyzet: a nagyapáé');
+    ok(!d.open); d.querySelector('summary b').click(); ok(d.open, 'a név nyitja');
+    const p = kqa('.atkli [data-act="dmg"]')[1];
+    eq(p.textContent, '＋1d4 💀'); has(p.title, 'necrotic damage'); eq(p.getAttribute('aria-label'), 'Plusz sebzés: 1d4 necrotic');
+    has(p.closest('details').querySelector('.pluszok').textContent, '1d4 💀 necrotic');
+    const ik = K.Sheet.DMG_TYPES.map(t => K.Sheet.DMG_IKON[t]); ok(ik.every(Boolean) && new Set(ik).size === 13, 'minden sebzéstípusnak saját ikonja van');
+    K.rnd = () => 3; kclick(p);
+    eq([lastUpdate().rolls[0].label, lastUpdate().rolls[0].total, lastUpdate().rolls[0].dt], ['Sword of Wounding – plusz sebzés (necrotic)', '3', 'necrotic']);
+    openSheet({...seb(), owner: 'b@x.hu'});
+    ok(kqa('.atkli [data-act="dmg"]').length === 2 && sor('Sword of Wounding').querySelector('.tx'), 'csak olvasható lapon is');
+  });
+  ktest('homebrew támadás felvétele, szerkesztése, törlése; hibás találatot nem ment; a beírt szöveg az újrarajzolást túléli', () => {
+    openSheet({attacks: [], inventory: []});
+    kclick('[data-act="hbUj"]');
+    hbIr({name: 'Árnyékpenge', hit: '5', dmg: '1d8+3 slashing', plusz: '1d4 necrotic', desc: 'Sötét penge.'});
+    K.render(true);
+    eq([kq('[data-hb="name"]').value, kq('[data-hb="desc"]').value], ['Árnyékpenge', 'Sötét penge.'], 'újrarajzolás után is megvan');
+    let uz = ''; K.alert = m => { uz = String(m); };
+    kclick('[data-act="hbMent"]'); has(uz, 'Találat'); eq(klog.filter(l => l[0] === 'update').length, 0);
+    hbIr({hit: '+6', name: ''}); uz = ''; kclick('[data-act="hbMent"]'); has(uz, 'nevet');
+    hbIr({name: 'Árnyékpenge', plusz: '2 fire'}); uz = ''; kclick('[data-act="hbMent"]'); has(uz, 'Plusz sebzés'); eq(klog.filter(l => l[0] === 'update').length, 0);
+    hbIr({plusz: '1d4 necrotic', note: 'range 60 ft.'}); kclick('[data-act="hbMent"]');
+    eq(lastUpdate().attacks, [{name: 'Árnyékpenge', hit: '+6', dmg: '1d8+3 slashing', note: 'range 60 ft.', sajat: true, desc: 'Sötét penge.', plusz: '1d4 necrotic'}]);
+    eq(sor('Árnyékpenge').querySelector('[data-act="dmg"]').dataset.kind, 'wdmg', 'a megjegyzés range szava távolságivá teszi');
+    ok(!kq('#hbForm')); has(sor('Árnyékpenge').textContent, 'homebrew'); has(sor('Árnyékpenge').textContent, 'Sötét penge.'); has(sor('Árnyékpenge').textContent, '＋1d4 💀');
+    kclick(gomb('Árnyékpenge', 'hbSzerk')); eq(kq('[data-hb="hit"]').value, '+6');
+    hbIr({name: 'Holdpenge', plusz: ''}); kclick('[data-act="hbMent"]');
+    eq([lastUpdate().attacks.length, lastUpdate().attacks[0].name, lastUpdate().attacks[0].plusz], [1, 'Holdpenge', undefined]);
+    // közben a felhőből megváltozott sor: nem ír
+    kclick(gomb('Holdpenge', 'hbSzerk'));
+    K.KApp.setSheets([{...lap(), id: 'p1', attacks: [hbAt('Holdpenge', {hit: '+9'})]}]);
+    klog.length = 0; uz = ''; kclick('[data-act="hbMent"]');
+    has(uz, 'megváltozott'); eq(klog.length, 0);
+    kclick('[data-act="hbMegse"]'); ok(!kq('#hbForm'));
+    K.confirm = () => false; kclick(gomb('Holdpenge', 'hbTorol')); eq(klog.length, 0);
+    K.confirm = () => true; kclick(gomb('Holdpenge', 'hbTorol')); eq(lastUpdate().attacks, []);
+    openSheet({attacks: [hbAt('Holdpenge')]}, 'mas@x.hu');
+    ok(!kq('[data-act="hbUj"]') && !kq('[data-act="hbSzerk"]') && !kq('[data-act="hbTorol"]'), 'csak olvasható lapon nincs szerkesztés');
+  });
+  ktest('a Rage a homebrew fő sebzéséhez jár, a plusz sebzéshez nem', () => {
+    openSheet({classes: [{name: 'Barbarian', level: 3}], conditions: ['Rage'], attacks: [hbAt('Árnyékpenge', {plusz: '1d4 necrotic'})]});
+    K.rnd = () => 2;
+    const [fo, plusz] = [...sor('Árnyékpenge').querySelectorAll('[data-act="dmg"]')];
+    kclick(fo); eq(lastUpdate().rolls[0].total, '7', '2 + 3 + Rage 2');
+    kclick([...sor('Árnyékpenge').querySelectorAll('[data-act="dmg"]')][1]); eq(lastUpdate().rolls[0].total, '2');
+    ok(plusz && !lastUpdate().rolls[0].detail.includes('Rage'));
+  });
+  ktest('az Alapadatok mentése (régi piszkozatból is) nem törli és nem üríti a homebrew sorokat; kézi és motoros lapon', () => {
+    for (const motor of [false, true]) {
+      const extra = motor ? {auto: true, build: {base: {str: 10}, levels: lv('Fighter', 1)}} : {};
+      openSheet({...extra, attacks: [], inventory: []});
+      kclick('[data-tab="adat"]');   // a piszkozat még homebrew nélkül készül
+      kclick('[data-tab="harc"]'); kclick('[data-act="hbUj"]'); hbIr({name: 'Árnyékpenge', desc: 'x'}); kclick('[data-act="hbMent"]');
+      kclick('[data-tab="adat"]');
+      kq('#edForm').elements.name.value = 'Új név'; klog.length = 0; kclick('[data-act="edSave"]');
+      eq([lap().name, lap().attacks.map(a => [a.name, a.desc])], ['Új név', [['Árnyékpenge', 'x']]], motor ? 'motoros' : 'kézi');
+      // friss piszkozatban sincs szerkeszthető sora, csak a hint
+      kclick('[data-act="edCancel"]');
+      ok(![...kqa('#edForm input')].some(i => i.value === 'Árnyékpenge'), 'nem szerkeszthető itt'); has(ktext(), 'a Harc fülön szerkeszthetők');
+      kq('#edForm').elements.name.value = 'Harmadik'; kclick('[data-act="edSave"]');
+      eq(lap().attacks.map(a => a.name), ['Árnyékpenge']);
+    }
+  });
+  ktest('húzás a lenyitható sorokkal; a ⠿-ra koppintás nem nyit le', () => {
+    openSheet({attacks: [hbAt('Egy'), hbAt('Kettő')]});
+    const fog = () => kqa('[data-drag="atk"]');
+    kclick(fog()[0]); ok(!sor('Egy').querySelector('details').open, 'a fogantyú nem nyit');
+    const pe = (el, type, y) => el.dispatchEvent(new K.PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 7, clientY: y}));
+    const r = kqa('.atkli').map(x => x.getBoundingClientRect());
+    pe(fog()[0], 'pointerdown', r[0].top + 5); ok(sor('Egy').classList.contains('dragging'));
+    pe(fog()[0], 'pointermove', r[1].bottom + 5); pe(fog()[0], 'pointerup', r[1].bottom + 5);
+    eq([lastUpdate().attacks.map(a => a.name), nevek()], [['Kettő', 'Egy'], ['Kettő', 'Egy']]);
+  });
+  ktest('varázslat a Harc fülre: felvétel a legördülőből és a Varázslat fülről, levétel mindkettőről; Cast a Harc fülről; csak olvasható lap', async () => {
+    K.KApp.setRulebook({version: 'v1', rb: await fakeRb()});
+    openSheet({spells: [], attacks: []}); ok(!ktext().includes('Varázslat a Harc fülre') && !kq('#harcAdd'), 'varázslat nélkül nincs rész');
+    openSheet({spells: spells(), spellcasting: {ability: 'int', slots: [2, 0, 1], used: [0, 0, 0]}});
+    ok(varazsSor('Fireball') && !varazsSor('Shield'), 'csak a kitett');
+    has(varazsSor('Fireball').textContent, 'nincs bekészítve'); ok(!varazsSor('Fireball').querySelector('[data-act="prep"], [data-act="spellRm"]'));
+    eq(kqa('#harcAdd optgroup').map(g => g.label), ['Cantrip', '1st level']);
+    kset('#harcAdd', '2');
+    eq(lastUpdate().spells.map(x => !!x.harc), [true, false, true]);
+    ok(varazsSor('Shield') && !varazsSor('Shield').textContent.includes('nincs bekészítve'));
+    kclick(varazsSor('Fireball').querySelector('[data-act="castOpen"]'));
+    kclick('#harcSpells .castpick [data-act="cast"]');
+    eq(lastUpdate().spellcasting.used.slice(0, 3), [0, 0, 1]);
+    kclick(varazsSor('Shield').querySelector('[data-act="spellHarc"]'));
+    eq(lastUpdate().spells.map(x => !!x.harc), [true, false, false]);
+    kclick('[data-tab="var"]');
+    const vsor = n => kqa('details').find(d => d.querySelector('b')?.textContent.startsWith(n));
+    has(vsor('Fireball').querySelector('[data-act="spellHarc"]').textContent, 'Levétel');
+    kclick(vsor('Fire Bolt').querySelector('[data-act="spellHarc"]')); eq(lastUpdate().spells.map(x => !!x.harc), [true, true, false]);
+    kclick(vsor('Fireball').querySelector('[data-act="spellHarc"]')); eq(lastUpdate().spells.map(x => !!x.harc), [false, true, false]);
+    openSheet({spells: spells()}, 'mas@x.hu'); kclick('[data-tab="harc"]');
+    ok(varazsSor('Fireball') && varazsSor('Fireball').querySelector('.tx'), 'a leírás látszik');
+    ok(!kq('#harcAdd') && !kq('[data-act="spellHarc"]'), 'szerkesztő gombok nincsenek');
+  });
+  ktest('újraszámolás és felszerelés: a harc jel és a homebrew sor (azonos névvel is) megmarad, a sorrendjével; visszaállításnál a harc jel a mostani lapé', () => {
+    const H = K.Sheet, rb = rb3();
+    const s = H.norm({auto: true, build: {base: {str: 16}, levels: lv('Barbarian', 1)}, inventory: [{name: 'Longsword', qty: 1, equipped: true}],
+      attacks: [hbAt('Longsword', {hit: '+9'}), {name: 'Longsword', hit: '+5', dmg: '1d8+3 slashing', note: '', auto: true}],
+      spells: [{name: 'Fire Bolt', level: 0, harc: true, auto: true}, {name: 'Bless', level: 1, harc: true, always: true, auto: true}]});
+    const c = H.calc(s, rb);
+    c.full = true; c.learned = [{name: 'Fire Bolt', level: 0, ref: 'Fire Bolt|PHB', cls: 'Wizard'}]; c.always = [{name: 'Bless', level: 1, ref: 'Bless|PHB'}];
+    const n = H.norm({...s, ...H.materialize(s, c)});
+    eq(n.attacks.map(a => [a.name, !!a.sajat]), [['Longsword', true], ['Longsword', false]], 'mindkettő, a régi sorrendben');
+    eq(n.spells.map(x => [x.name, !!x.harc]).sort(), [['Bless', true], ['Fire Bolt', true]]);
+    const p = H.equipPatch(s, rb, false);
+    eq(p.attacks.map(a => [a.name, !!a.sajat]), [['Longsword', true], ['Longsword', false]]);
+    const regi = H.norm({...s, spells: [{name: 'Fire Bolt', level: 0}, {name: 'Light', level: 0, harc: true}]});
+    const vissza = H.restorePatch(H.norm({...s, auto: false}), {sheet: {...regi, auto: false}, reason: 'kezi'}, null);
+    eq(vissza.spells.map(x => [x.name, !!x.harc]), [['Fire Bolt', true], ['Light', true]]);
+  });
+  ktest('befecskendezett kód a homebrew támadásban és a tárgyjegyzetben: nem fut le a telefonon és a DM statblokkban sem', async () => {
+    const rb = await rbTargy(); rb.items.at(-1).tx = `It takes 1d4 necrotic damage ${XSS}${XQ}.`;
+    K.KApp.setRulebook({version: 'v1', rb});
+    K.__xss = 0;
+    const extra = {attacks: [...seb().attacks, hbAt(XSS, {desc: XSS + XQ, plusz: `1d4 ${XQ}, ${XSS} 1d6`, hit: '+1'})], inventory: [{...seb().inventory[0], note: XSS + XQ}]};
+    openSheet(extra);
+    kclick(sor(XSS).querySelector('[data-act="hbSzerk"]'));
+    eq(K.document.querySelectorAll('main [onmouseover], main img[src="x"]').length, 0);
+    ok(!K.__xss, 'lefutott a kód');
+    const c = W.sheetToCreature(W.Sheet.norm({...sheetDoc(), ...extra}), null);
+    $('#detail').innerHTML = W.statblock(c);
+    assertNoXss();
+  });
+});

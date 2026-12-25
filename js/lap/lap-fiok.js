@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-fiok, a karakter.html része): felugró leírás, Fiók menü, teendők, Felépítés fül, Alapadatok űrlap
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-fiok', N) és a karakter.html-ben a lap-fiok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-fiok', 7);
+modul('lap-fiok', 8);
 
 // ---------- felugró leírás (i gomb): a teendők és a szabad szöveges mezők magyarázata; a szövegek: Sheet.todoInfo, freeInfo (sheet.js), Sheet.MEZO_INFO (a szövege a sheet-adat.js-ben) ----------
 const infoReg = new Map();
@@ -164,7 +164,7 @@ function tabBuild(s) {
 function autoForm(s) {
   if (!draft || draft.id !== view.id) draft = {id: view.id, s: structuredClone(s)};
   const d = draft.s;
-  const atk = d.attacks.map((a, i) => a.auto ? '' : `<div class="rowedit"><input name="at_name_${i}" value="${esc(a.name)}" placeholder="Név"><input name="at_hit_${i}" value="${esc(a.hit)}" placeholder="+5" style="max-width:60px">
+  const atk = d.attacks.map((a, i) => a.auto || a.sajat ? '' : `<div class="rowedit"><input name="at_name_${i}" value="${esc(a.name)}" placeholder="Név"><input name="at_hit_${i}" value="${esc(a.hit)}" placeholder="+5" style="max-width:60px">
       <input name="at_dmg_${i}" value="${esc(a.dmg)}" placeholder="1d8+3 slashing"><input name="at_note_${i}" value="${esc(a.note)}" placeholder="megjegyzés"><button class="small" data-act="rowRm" data-list="attacks" data-i="${i}">✕</button></div>`).join('');
   const res = d.resources.map((r, i) => r.auto ? '' : `<div class="rowedit"><input name="rs_name_${i}" value="${esc(r.name)}" placeholder="Név"><input name="rs_max_${i}" type="number" min="0" max="99" value="${esc(r.max)}" style="max-width:64px" title="Max">
       <select name="rs_reset_${i}">${H.RESETS.map(k => `<option value="${k}" ${r.reset === k ? 'selected' : ''}>${esc(RESET_HU[k])}</option>`).join('')}</select><button class="small" data-act="rowRm" data-list="resources" data-i="${i}">✕</button></div>
@@ -172,7 +172,7 @@ function autoForm(s) {
   return `<h3>Név és saját tételek</h3>
   <form id="edForm" class="form" data-mode="auto" onsubmit="return false">
     <label class="w2">Név<input name="name" value="${esc(d.name)}"></label><label class="w2">Alignment${alignSelect('name="alignment"', d.alignment)}</label>
-    <h3>Saját támadások <span class="hint">(a felszerelt fegyverekből a program számol)</span> ${iGomb(H.MEZO_INFO.attack)}</h3>${atk}
+    <h3>Saját támadások <span class="hint">(a felszerelt fegyverekből a program számol)</span> ${iGomb(H.MEZO_INFO.attack)}</h3>${sajatHint(d)}${atk}
     <div class="w2"><button class="small" data-act="rowAdd" data-list="attacks">＋ Támadás</button></div>
     <h3>Saját erőforrások ${iGomb(H.MEZO_INFO.resource)}</h3>${res}
     <div class="w2"><button class="small" data-act="rowAdd" data-list="resources">＋ Erőforrás</button></div>
@@ -202,7 +202,8 @@ function readForm() {
   d.hp = {...d.hp, max: v('hpMax')};
   d.spellcasting = {...d.spellcasting, ability: v('spAb'), slots: d.spellcasting.slots.map((_, l) => v('slot_' + l)), pact: {...d.spellcasting.pact, max: v('pactMax'), level: v('pactLvl')}};
   // az auto jel marad: a felszerelt fegyverből számolt sor levételkor eltűnik, nem válik saját (fantom) sorrá
-  d.attacks = d.attacks.map((a, i) => ({...a, name: v('at_name_' + i), hit: v('at_hit_' + i), dmg: v('at_dmg_' + i), note: v('at_note_' + i)}));
+  // a homebrew soroknak nincs mezőjük: nem ürülhetnek ki
+  d.attacks = d.attacks.map((a, i) => a.sajat ? a : ({...a, name: v('at_name_' + i), hit: v('at_hit_' + i), dmg: v('at_dmg_' + i), note: v('at_note_' + i)}));
   d.resources = d.resources.map((r, i) => ({...r, name: v('rs_name_' + i), max: v('rs_max_' + i), reset: v('rs_reset_' + i), desc: v('rs_desc_' + i)}));
   return d;
 }

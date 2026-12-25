@@ -1,7 +1,7 @@
 // Telefonos karakterlapok szinkronja (logika, DOM nélkül): lap ↔ könyvtári lény és harcbeli példány, shadow-összevetéssel (SZERZODES.md).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('lapszinkron', N) és az index.html-ben a lapszinkron.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lapszinkron', 24);
+modul('lapszinkron', 25);
 
 // ---------- telefonos karakterlapok (sheets/{könyvtár-id}, formátum: sheet.js) ----------
 // A lap a játékosé: a telefonján írja, a DM Screen élőben figyeli, és a könyvtári lényt + a harcban lévő példányát frissíti belőle.
@@ -33,7 +33,11 @@ function sheetToCreature(s, base) {
   // csak a ténylegesen meglévő támadás, mint a telefonos Harc fülön (Sheet.tamadasLathato)
   const actions = s.attacks.filter(a => H.tamadasLathato(s, a)).map(a => {
     const hit = a.hit.trim() ? sgn(parseInt(a.hit.replace('−', '-')) || 0) : '';
-    return {name: a.name, text: [hit ? `Attack: ${hit} to hit.` : '', a.dmg ? `Hit: ${a.dmg.replace(SEBZES_SZO_RE, '$1 damage')}.` : '', a.note].filter(Boolean).join(' ')};
+    // homebrew támadás: az opcionális sebzés és a leírás a fő sebzés mögött, így a dobógombok közül a fő az első, és nem adódnak össze
+    const egyes = t => a.sajat ? t.replace(/(^|[^\w])d(\d+)/gi, '$11d$2') : t;  // „d8” → „1d8”: a DM Screen dobógombja csak a darabszámos kockát ismeri
+    const plusz = egyes(String(a.plusz || '')).split(',').map(t => t.trim().replace(/\.+$/, '').replace(SEBZES_SZO_RE, '$1 damage')).filter(Boolean).join(', ');
+    return {name: a.name, text: [hit ? `Attack: ${hit} to hit.` : '', a.dmg ? `Hit: ${egyes(a.dmg).replace(SEBZES_SZO_RE, '$1 damage')}.` : '', a.note,
+      plusz ? `Opcionális: ${plusz}.` : '', String(a.desc || '').slice(0, 600)].filter(Boolean).join(' ')};
   });
   const traits = s.features.map(f => ({name: f.name, text: f.text.slice(0, 600)}));
   if (s.resources.length) traits.unshift({name: 'Erőforrások', text: s.resources.map(r => `${r.name}: ${r.max - r.used}/${r.max}`).join(', ')});
@@ -123,7 +127,8 @@ const harcProba = (x, a) => { const s = harcLapja(x); return s && typeof Sheet.a
 // a lap fegyvertámadásának sebzéséhez járó hatások (Rage, Hunter's Mark…), mint a telefonon; nev = a támadás neve; nem a lap támadása: null
 function harcSebzes(x, nev) {
   const s = harcLapja(x), a = s?.attacks.find(y => y.name === nev);
-  return a && typeof Sheet.sebzesHatasok === 'function' ? {e: Sheet.effects(s, betoltottSzabalykonyv()), kind: Sheet.tavolsagiFegyver(a.name, a.note) ? 'wdmg' : 'wdmg:melee'} : null;
+  // a fő sebzés nélküli homebrew sor első kockája az opcionális sebzés: ahhoz nem jár
+  return a && !(a.sajat && !/d\d/i.test(a.dmg)) && typeof Sheet.sebzesHatasok === 'function' ? {e: Sheet.effects(s, betoltottSzabalykonyv()), kind: Sheet.tavolsagiFegyver(a.name, a.note) ? 'wdmg' : 'wdmg:melee'} : null;
 }
 // a harci vezérlőben átírt AC / max HP a könyvtári lényre is: onnan a syncSheets viszi a lapra, ugyanúgy, mint a ✎ szerkesztőből
 function harcMezoLapra(x, mezo) {

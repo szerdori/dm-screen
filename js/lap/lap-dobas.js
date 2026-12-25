@@ -1,7 +1,7 @@
 // Telefonos karakterlap (lap-dobas, a karakter.html része): kockadobás, a DM dobáskérése, dobógombok
 // A fájl csak deklarál; ami betöltéskor fut (figyelők, első rajzolás), az a lap-indulas.js. Ha változik, amire más fájl támaszkodik: modul('lap-dobas', N) és a karakter.html-ben a lap-dobas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lap-dobas', 4);
+modul('lap-dobas', 5);
 
 // ---------- kocka (az rnd a kozos.js-ben: kriptográfiai véletlen) ----------
 function rollExpr(expr, crit = false) { return kockaDobas(expr, crit); }
@@ -89,7 +89,7 @@ function rollDamage(expr, label, kind = '', fx = {}) {
   showRoll(out); return out;
 }
 const rollBtn = (bonus, label, text = sgn(bonus), kind = '') => `<button class="rb" data-act="d20" data-bonus="${esc(bonus)}" data-label="${esc(label)}" data-kind="${esc(kind)}">${esc(text)}</button>`;
-const dmgBtn = (expr, label, kind = '', fx = {}) => `<button class="rb" data-act="dmg" data-expr="${esc(expr)}" data-label="${esc(label)}" data-kind="${esc(kind)}" data-dt="${esc(fx.dt || '')}" data-dk="${esc(fx.dk || '')}">${esc(expr)}</button>`;
+const dmgBtn = (expr, label, kind = '', fx = {}, text = expr, title = '', nev = '') => `<button class="rb" data-act="dmg" data-expr="${esc(expr)}" data-label="${esc(label)}" data-kind="${esc(kind)}" data-dt="${esc(fx.dt || '')}" data-dk="${esc(fx.dk || '')}"${title ? ` title="${esc(title)}"` : ''}${nev ? ` aria-label="${esc(nev)}"` : ''}>${esc(text)}</button>`;
 // a flavour texthez (TERV-flavour.md): a varázslat támadásfajtája a leírásából, a támadássoré a nevéből (természetes fegyver, varázslat, távolsági fegyver)
 const varazsFajta = tx => /melee spell attack/i.test(tx || '') ? 'ms' : /spell attack/i.test(tx || '') ? 'rs' : /saving throw/i.test(tx || '') ? 'sv' : 'sp';
 function tamadasFx(s, a) {
