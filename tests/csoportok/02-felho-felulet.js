@@ -1427,6 +1427,33 @@ describe('NPC varázslatainak leírása: a szabálykönyv magától betöltődik
     A('Tar.kapcsol(window.__fdb)');
     try { await fn(() => hivas); } finally { await until(() => !A('szabalyToltes')); W.Sheet.loadRulebook = eredeti; A('Tar.kapcsol(null)'); delete W.__fdb; alap(); }
   };
+  const FEGYVER = {...KONYV, items: [{n: 'Lángkard', s: 'DMG', tc: 'M', dmg: '1d8 slashing', tx: 'It deals an extra 2d6 fire damage.'}], baseItems: [], variants: []};
+  // lapos játékos a harcban, a szabálykönyv nélkül még plusz gomb nélkül
+  const lapos = () => {
+    const [x] = add(mk('Harcos', {kind: 'pc', actions: [{name: 'Lángkard', text: 'Attack: +6 to hit. Hit: 1d8+3 slashing damage.'}]}));
+    A('SHEETS')[x.c.libId] = W.Sheet.norm({name: 'Harcos', inventory: [{name: 'Lángkard', ref: 'Lángkard|DMG', equipped: true}], attacks: [{name: 'Lángkard', hit: '+6', dmg: '1d8+3 slashing', note: ''}]});
+    return x;
+  };
+  const plusz = () => $('#tiles .atk[data-label="Lángkard"] .plusz')?.textContent || '';
+  test('lapos játékos a harcban: a szabálykönyv magától betölt, és a fegyver plusz sebzése megjelenik – nyitott varázsló NPC mellett is', async () => {
+    for (const npcNyitva of [false, true]) {
+      let kesz; const igeret = new Promise(r => { kesz = r; });
+      A('S.enc.list = []'); W.eval('selected = null');
+      await felho(() => igeret, async hivas => {
+        if (npcNyitva) nyit(add(npc())[0]);
+        lapos(); W.render(); W.render(); eq([hivas(), plusz()], [1, ''], 'egy betöltés');
+        kesz({version: 'v1', counts: {}, rb: FEGYVER});
+        await until(() => plusz() === '＋2d6 🔥');
+        eq(hivas(), 1);
+      });
+    }
+  });
+  test('lapos játékos: sikertelen betöltés után a rajzolás nem kéri újra azonnal', async () => {
+    await felho(() => Promise.reject(new Error('nincs net')), async hivas => {
+      lapos(); W.render(); await until(() => A('szabalyHibaAt') > 0 && !A('szabalyToltes'));
+      W.render(); W.render(); eq([hivas(), plusz()], [1, '']);
+    });
+  });
   test('az NPC megnyitása egyszer tölti be; addig „Leírás betöltése…”, utána a leírás; a közben beírt HP megmarad', async () => {
     let kesz; const igeret = new Promise(r => { kesz = r; });
     await felho(() => igeret, async hivas => {

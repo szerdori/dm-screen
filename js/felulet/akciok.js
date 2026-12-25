@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 30);
+modul('akciok', 31);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -376,7 +376,7 @@ const KATTINTASOK = [
     if (r.dataset.hit) rollHit(r.dataset.hit, who, label || 'Támadás', dobasMod(e), harcFx(x, r.dataset.d20 || 'atk'));
     // a lap fegyverhatásai (Rage, Hunter's Mark…) csak a támadás első sebzéskockájához járnak, mint a telefon egyetlen sebzésgombjánál
     else if (r.dataset.roll) rollDmg(r.dataset.roll, who, label || 'Dobás', e.shiftKey, r.dataset.type === '-' ? null : {type: r.dataset.type || '', kind: r.closest('[data-kind]')?.dataset.kind || ''},
-      r.closest('[data-label]')?.querySelector('[data-roll]') === r ? harcSebzes(x, label) : null);
+      !r.classList.contains('plusz') && r.closest('[data-label]')?.querySelector('[data-roll]') === r ? harcSebzes(x, label) : null);
     else if (r.dataset.rech) {
       const d = rnd(6), ok = d >= +r.dataset.rech;
       log(`<span class="who">${esc(who)}</span> ${esc(label || 'Recharge')}: d6 = <b>${d}</b> — ${ok ? 'feltöltődött ✓' : 'nem töltődött'}`, ok ? 'crit' : '');

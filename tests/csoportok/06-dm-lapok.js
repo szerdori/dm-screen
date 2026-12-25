@@ -1194,6 +1194,37 @@ describe('Lap ↔ DM Screen: a két nézet egyezése (2026-12-24)', () => {
     W.setPartyMember('p1', true); W.openParty();
     eq($('#modalBox .kr[data-tipus="check"][data-sk="int"]').textContent, '+2'); W.closeModal();
   });
+  test('a lap mágikus fegyverének plusz sebzése és leírása a csempén és a statblokkban; a Rage csak a fő sebzéshez jár', async () => {
+    const leir = 'While the sword is ablaze, it deals an extra 2d6 fire damage to any target it hits. <img src=x onerror=alert(1)>';
+    A(`rulebook = ${JSON.stringify({version: 't', counts: {}, rb: {spells: [], items: [{n: 'Lángkard', s: 'DMG', tc: 'M', dmg: '1d8 slashing', ty: 'Weapon', rar: 'rare', tx: leir}], baseItems: [], variants: []}})}`);
+    try {
+      await npcLoad({inventory: [{name: 'Lángkard', ref: 'Lángkard|DMG', equipped: true, note: 'nagyapáé'}], conditions: ['Rage'],
+        attacks: [{name: 'Lángkard', hit: '+6', dmg: '1d8+3 slashing', note: ''}, {name: 'Saját', hit: '+4', dmg: '1d6 cold', sajat: true, plusz: '1d4 fire'}, {name: 'Lángkard fő sebzés nélkül', hit: '+6', dmg: '', note: ''}]}, 'pc');
+      const x = harcba(); A(`selected = ${JSON.stringify(x.cid)}`); W.oldalNezetAllit('statblokk'); W.render();
+      const g = sel => [...W.document.querySelectorAll(sel)].map(y => [y.textContent, y.dataset.type]);
+      eq(g('.tile .atk[data-label="Lángkard"] [data-roll]'), [['1d8+3 🪓', 'slashing'], ['＋2d6 🔥', 'fire']]);
+      eq(g('#detail .csik[data-label="Lángkard"] summary [data-roll]'), [['1d8+3 🪓', 'slashing'], ['＋2d6 🔥', 'fire']]);
+      eq(g('#detail .csik[data-label="Saját"] summary [data-roll]'), [['1d6 ❄️', 'cold'], ['1d4 🔥', 'fire']], 'homebrew: nem duplázódik');
+      const sor = $('#detail .csik[data-label="Lángkard"]');
+      has(sor.textContent, 'While the sword is ablaze'); has(sor.textContent, 'Jegyzet: nagyapáé'); ok(!sor.querySelector('img'), 'a leírás szövegként');
+      stubRnd(1); click('.tile .atk[data-label="Lángkard"] [data-roll="2d6"]'); has(lastLog(), '<b>2</b>', 'plusz sebzés Rage nélkül');
+      const csak = $('#detail .csik[data-label="Lángkard fő sebzés nélkül"] [data-roll="2d6"]'); ok(csak, 'fő sebzés nélkül is van plusz gomb');
+      stubRnd(1); click(csak); has(lastLog(), '<b>2</b>', 'első gombként sem kap Rage-et');
+      stubRnd(1); click('.tile .atk[data-label="Lángkard"] [data-roll="1d8+3"]'); ok(!lastLog().includes('<b>4</b>'), 'a fő sebzéshez jár a Rage');
+    } finally { W.oldalNezetAllit('lap'); A('rulebook = null'); W.eval('selected = null'); }
+  });
+  test('a koncentráció címkéjén a varázslat neve, 0 HP-n a halálmentők állása (csempe és oldalpanel)', async () => {
+    await npcLoad({concentration: 'Bless <b>', hp: {max: 20, cur: 9}, deathSaves: {ok: 1, fail: 2}}, 'pc');
+    const x = harcba(); A(`selected = ${JSON.stringify(x.cid)}`); W.render();
+    const t = s => ['.tile', '#detail'].map(h => W.document.querySelector(`${h} .chip.${s}`)?.textContent ?? null);
+    eq(t('conc'), ['🌀 Bless <b>', '🌀 Bless <b>']); eq(t('halalm'), [null, null], 'HP-val nincs');
+    x.conc = false; x.hp = 0; W.render();
+    eq([t('conc'), t('halalm')], [[null, null], ['☠ ✔ 1 ✖ 2', '☠ ✔ 1 ✖ 2']]);
+    A('SHEETS')[x.c.libId].deathSaves = {ok: 0, fail: 3}; W.render(); has(t('halalm')[0], 'Meghalt');
+    const m = add(mk('Szörny'))[0]; m.conc = true; m.hp = 0; W.render();
+    eq(W.document.querySelector(`#tiles [data-cid="${m.cid}"] .chip.conc`)?.textContent, 'Koncentráció', 'lap nélkül név sincs');
+    W.eval('selected = null');
+  });
   test('Új harc: varázshatásnál megkérdezi (Mégse: semmi; maradnak: csak az állapot kerül le; törlés: minden), különben nem kérdez', async () => {
     const f = await npcLoad({conditions: ['Mage Armor', 'Prone', 'Bless'], concentration: 'Bless'}, 'pc');
     const uj = () => { click('[data-act="newFight"]'); };
@@ -1228,6 +1259,14 @@ describe('Homebrew támadás a DM statblokkjában', () => {
     eq([...W.document.querySelectorAll('.tile .atk small')].map(x => x.textContent), ['extra']);
     const d = W.document.createElement('div'); d.innerHTML = W.statblock(W.normCreature(c));
     eq([...d.querySelectorAll('.csik [data-roll].rb')].map(x => x.textContent), ['2d4+2 🗡️', '1d6 🐍', '1d8']);
+  });
+  test('versatile: a megjegyzés kockájából nem lesz (módosító nélküli) dobógomb, de olvasható marad', () => {
+    const c = W.sheetToCreature(W.Sheet.norm(sheetDoc({attacks: [{name: 'Longsword', hit: '+6', dmg: '1d8+3 slashing', note: 'versatile · versatile 1d10', auto: true}]})), null);
+    const a = c.actions.find(x => x.name === 'Longsword');
+    eq(a.text, 'Attack: +6 to hit. Hit: 1d8+3 slashing damage. versatile · versatile d10');
+    eq(W.atkInfo(a.text).dice.map(d => d.expr), ['1d8+3']);
+    const m = W.sheetToCreature(W.Sheet.norm(sheetDoc({attacks: [{name: 'Bot', hit: '+6', dmg: '1d6+3 bludgeoning', note: 'versatile 1d10+3', sajat: true}]})), null);
+    eq(W.atkInfo(m.actions.find(x => x.name === 'Bot').text).dice.map(d => d.expr), ['1d6+3', '1d10+3'], 'módosítóval beírt: marad');
   });
   test('darabszám nélküli kocka (d8) is gombot kap; fő sebzés nélkül az opcionális kockához nem jár a fegyverhatás (Rage)', () => {
     const s = W.Sheet.norm(sheetDoc({attacks: [{name: 'Alap', hit: '+6', dmg: 'd8+3 slashing', sajat: true, plusz: 'd4 necrotic'}, {name: 'Csak plusz', hit: '+6', dmg: '', sajat: true, plusz: '1d4 necrotic'},

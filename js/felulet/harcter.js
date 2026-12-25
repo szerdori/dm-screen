@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 26);
+modul('harcter', 27);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -51,6 +51,7 @@ function render() {
   if (document.activeElement) regiMezok.add(document.activeElement);  // ha a rajzolás lecseréli, a kikerülése nem számít kilépésnek
   $('#roundNo').textContent = S.enc.round || 1;
   renderSorrend(); renderKijeloles(); renderTiles(); renderDetail(); renderDiff(); renderNag(); renderVissza(); broadcast();
+  if (tamadashozSzabalyKell()) szabalykonyvKell(rajzolGepelesKozben);  // a lapos harcosok fegyvereinek leírása és plusz sebzése
 }
 // ↩ Visszavonás gomb: szürke, ha nincs mit; fölé állva látszik, mit von vissza
 function renderVissza() {
@@ -161,6 +162,8 @@ function rajzolGepelesKozben() {
 // a csempe támadássorában a Recharge: ⟳5 és az állapota (✓ kész / ✗ elhasználva; TERV-npc-kovetes.md); a ⟳ dob, a ✓ / ✗ átállít
 const rechJel = (r, min) => `<span class="roll" data-rech="${esc(min)}"${r ? ` data-k="${esc(r.kulcs)}"` : ''} title="${TIP_RECH}">⟳${esc(min)}</span>` +
   (r ? `<span class="rechallas ${r.used ? 'ki' : 'be'}" data-act="npcRech" data-k="${esc(r.kulcs)}" title="${r.used ? 'Elhasználva – a köre elején dob; kattints az átállításhoz' : 'Kész – kattints, ha elhasználta'}">${r.used ? '✗' : '✓'}</span>` : '');
+// a lap fegyverének opcionális sebzései (pl. Flame Tongue „＋2d6 🔥”), mint a telefonos Harc fülön; a súgóban a mondat, ahonnan jön
+const pluszGombok = (l, osztaly = '') => (l || []).map(p => ` <span class="roll plusz ${osztaly}" data-roll="${esc(p.kocka)}" data-type="${esc(p.dt)}" title="${esc(['Plusz sebzés' + (p.dt ? ' (' + p.dt + ')' : ''), p.szoveg].join(': '))}">＋${esc(p.kocka)}${Sheet.sebzesIkon(p.dt)}</span>`).join('');
 // a csempe támadássorai (action, bonus action) és a többi, csak név szerint felsorolt elem
 function tileTamadasok(x) {
   const c = x.c, atkRows = [], others = [], allas = c.kind !== 'pc' ? npcAllas(x) : [];
@@ -172,7 +175,7 @@ function tileTamadasok(x) {
         (rech ? rechJel(allas.find(r => r.fajta === 'rech' && r.forras === a.name), rech) : '') +
         (inf.hit ? `<span class="roll hit" data-hit="${inf.hit}" title="${TIP_HIT}">${inf.hit}</span>` : '') +
         inf.dice.slice(0, 3).map(d => { const t = d.nem ? '' : Sheet.dmgType(d.type);  // az ismert típus ikonnal, a neve a súgóban
-          return `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(t)}" title="${t ? esc(t) + ' – ' : ''}${TIP_DMG}">${d.expr}${Sheet.sebzesIkon(t)}</span>${d.type && !t ? `<small class="muted">${esc(d.type)}</small>` : ''}`; }).join(' ') + '</div>'});
+          return `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(t)}" title="${t ? esc(t) + ' – ' : ''}${TIP_DMG}">${d.expr}${Sheet.sebzesIkon(t)}</span>${d.type && !t ? `<small class="muted">${esc(d.type)}</small>` : ''}`; }).join(' ') + pluszGombok(harcTamadas(x, a.name)?.pluszok) + '</div>'});
     } else others.push((t ? t + ': ' : '') + a.name);
   });
   c.reactions.forEach(a => others.push('R: ' + a.name));
@@ -200,9 +203,19 @@ function koncMentoHtml(x) {
   return `<div class="koncm"><button data-act="koncDob" title="CON mentő a koncentrációért – kattintás: normál · Shift+kattintás: előny · Ctrl+kattintás: hátrány">🎲 CON mentő · DC ${esc(dc[0])}${dc.length > 1 ? ` (+${esc(dc.length - 1)})` : ''}</button>
       <button data-act="koncSiker" title="Az asztalnál dobta: sikerült">✓</button><button data-act="koncBukas" title="Az asztalnál dobta: nem sikerült, a koncentráció megszakad">✗</button></div>`;
 }
+// a koncentráció címkéje: ha a lapról ismert, a varázslat nevével („🌀 Bless”)
+const koncCimke = x => koncNev(x) ? '🌀 ' + koncNev(x) : 'Koncentráció';
+const koncChip = x => `<span class="chip conc" data-act="toggleConc" title="Koncentráció${koncNev(x) ? ': ' + esc(koncNev(x)) : ''} – kattints a megszüntetéshez">${esc(koncCimke(x))}</span>`;
+// 0 HP-s játékosnál a halálmentők állása a lapjáról (csak kijelzés: a játékos dobja és jelöli)
+function halalChip(x) {
+  const d = halalMentoi(x);
+  if (!d) return '';
+  const veg = d.fail >= 3 ? ' Meghalt' : d.ok >= 3 ? ' Stabil' : '';
+  return `<span class="chip halalm" title="Halálmentők a karakterlapról: ${esc(d.ok)} siker, ${esc(d.fail)} kudarc">☠ ✔ ${esc(d.ok)} ✖ ${esc(d.fail)}${veg}</span>`;
+}
 // a csempe címkéi egy sorban: legfeljebb három, több esetén kettő és „+N” (fölé állva a többi neve, kattintásra az adatlap)
 function csempeCimkek(x) {
-  const l = [...(x.conc ? [['Koncentráció', '<span class="chip conc" data-act="toggleConc" title="Koncentráció – kattints a megszüntetéshez">Koncentráció</span>']] : []),
+  const l = [...(halalChip(x) ? [['Halálmentők', halalChip(x)]] : []), ...(x.conc ? [[koncCimke(x), koncChip(x)]] : []),
     ...x.cond.map((k, i) => [condNev(x, k), condChip(x, k, i)]), ...(exhChip(x) ? [['Exhaustion', exhChip(x)]] : [])];
   if (!l.length) return '';
   const ki = l.length > 3 ? l.slice(0, 2) : l, tobbi = l.slice(ki.length);
@@ -353,8 +366,11 @@ function elemCsik(c, x, e, k, i) {
     return csik(x, k + ':' + i, {label: e.name, kind: tamadasFajta(e.name, tx), nev: esc(sp.nev || nev) + ` <span class="lvl">${sp.szint ? 'lvl ' + esc(sp.szint) : 'cantrip'}</span>`,
       kicsi: esc([...tobbi, tipusok.join(', ')].filter(Boolean).join(' · ')), gombok: gombok + (r?.k || /\bconcentration\b/i.test(tx) ? '<span class="hint" title="koncentráció">🌀</span>' : '') + cast, tx: linkify(tx)}) + pick;
   }
+  // lapos harcosnál a fegyver opcionális sebzése és leírása is, mint a telefonos Harc fülön
+  const lt = x && k === 'actions' ? harcTamadas(x, e.name) : null, l = lt?.leiras;
+  const leiras = l ? [l.sor ? `<span class="hint">${esc(l.sor)}</span>` : '', l.tx ? linkify(l.tx) : '', l.jegyzet ? 'Jegyzet: ' + linkify(l.jegyzet) : ''].filter(Boolean).join('<br>') : '';
   return csik(x, k + ':' + i, {label: e.name, kind: tamadasFajta(e.name, tx), nev: esc(nev),
-    kicsi: esc([...zarojel, tipusok.join(', ')].filter(Boolean).join(' · ')), gombok, tx: linkify(tx)});
+    kicsi: esc([...zarojel, tipusok.join(', ')].filter(Boolean).join(' · ')), gombok: gombok + pluszGombok(lt?.pluszok, 'rb'), tx: linkify(tx) + (leiras ? '<br>' + leiras : '')});
 }
 // a leírás helyén, ha nincs meg: betölt / nem elérhető / tényleg nincs a szabálykönyvben
 const NINCS_LEIRAS = {kesz: 'Nincs leírás a szabálykönyvben (a PHB, XGE és TCE varázslatai vannak benne).', tolt: 'Leírás betöltése…',
@@ -494,7 +510,7 @@ function condSor(x) {
         <label><input type="checkbox" data-f="conc" ${x.conc ? 'checked' : ''}> Koncentráció</label>
       </div>`;
 }
-const condChips = x => x.cond.length || x.conc || exhSzint(x) ? `<div class="conds">${x.conc ? '<span class="chip conc" data-act="toggleConc">Koncentráció</span>' : ''}${x.cond.map((k, i) => condChip(x, k, i)).join('')}${exhChip(x)}</div>` : '';
+const condChips = x => x.cond.length || x.conc || exhSzint(x) || halalMentoi(x) ? `<div class="conds">${halalChip(x)}${x.conc ? koncChip(x) : ''}${x.cond.map((k, i) => condChip(x, k, i)).join('')}${exhChip(x)}</div>` : '';
 function nyilvanosSor(x) {
   return `<div class="row">
         <label>Játékosok ezt látják:</label><input data-f="pubName" value="${esc(x.publicName || '')}" placeholder="${esc(nameOf(x))}" title="Ha üres, a valódi nevét látják. Pl. „Csuklyás alak” egy még ismeretlen NPC-nél" style="flex:1">

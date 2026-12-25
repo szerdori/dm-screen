@@ -1,7 +1,7 @@
 // Telefonos karakterlapok szinkronja (logika, DOM nélkül): lap ↔ könyvtári lény és harcbeli példány, shadow-összevetéssel (SZERZODES.md).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('lapszinkron', N) és az index.html-ben a lapszinkron.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lapszinkron', 25);
+modul('lapszinkron', 26);
 
 // ---------- telefonos karakterlapok (sheets/{könyvtár-id}, formátum: sheet.js) ----------
 // A lap a játékosé: a telefonján írja, a DM Screen élőben figyeli, és a könyvtári lényt + a harcban lévő példányát frissíti belőle.
@@ -20,6 +20,8 @@ const condsFromSheet = (s, old = []) => [...s.conditions.map(n => ({name: n, rou
   ...old.filter(k => k.name === 'Exhaustion')];
 // a lap sebzése („1d8+3 slashing”) a statblokk szokása szerint „… slashing damage” lesz: így a DM Screen ismeri a típust (flavour text, leiras.js)
 const SEBZES_SZO_RE = new RegExp(`\\b(${Sheet.DMG_TYPES.join('|')})\\b(?!\\s+damage)`, 'gi');
+// a megjegyzés „versatile 1d10” kockája „d10” lesz: így olvasható, de nem lesz belőle (a módosító nélkül dobó) gomb (a módosítóval beírt marad); a telefonos lapon sincs
+const VERSATILE_RE = /(\bversatile\s*\(?)1(?=d\d+(?!\d|\s*[+−-]\s*\d))/gi;
 function sheetToCreature(s, base) {
   const H = Sheet;
   // szabálymotoros lapnál a mentők és a skillek a cache-ből (abban már benne van pl. az Aura of Protection, a Remarkable Athlete);
@@ -36,7 +38,7 @@ function sheetToCreature(s, base) {
     // homebrew támadás: az opcionális sebzés és a leírás a fő sebzés mögött, így a dobógombok közül a fő az első, és nem adódnak össze
     const egyes = t => a.sajat ? t.replace(/(^|[^\w])d(\d+)/gi, '$11d$2') : t;  // „d8” → „1d8”: a DM Screen dobógombja csak a darabszámos kockát ismeri
     const plusz = egyes(String(a.plusz || '')).split(',').map(t => t.trim().replace(/\.+$/, '').replace(SEBZES_SZO_RE, '$1 damage')).filter(Boolean).join(', ');
-    return {name: a.name, text: [hit ? `Attack: ${hit} to hit.` : '', a.dmg ? `Hit: ${egyes(a.dmg).replace(SEBZES_SZO_RE, '$1 damage')}.` : '', a.note,
+    return {name: a.name, text: [hit ? `Attack: ${hit} to hit.` : '', a.dmg ? `Hit: ${egyes(a.dmg).replace(SEBZES_SZO_RE, '$1 damage')}.` : '', String(a.note || '').replace(VERSATILE_RE, '$1'),
       plusz ? `Opcionális: ${plusz}.` : '', String(a.desc || '').slice(0, 600)].filter(Boolean).join(' ')};
   });
   const traits = s.features.map(f => ({name: f.name, text: f.text.slice(0, 600)}));
@@ -130,6 +132,23 @@ function harcSebzes(x, nev) {
   // a fő sebzés nélküli homebrew sor első kockája az opcionális sebzés: ahhoz nem jár
   return a && !(a.sajat && !/d\d/i.test(a.dmg)) && typeof Sheet.sebzesHatasok === 'function' ? {e: Sheet.effects(s, betoltottSzabalykonyv()), kind: Sheet.tavolsagiFegyver(a.name, a.note) ? 'wdmg' : 'wdmg:melee'} : null;
 }
+// a lap támadásának opcionális sebzései és leírása a DM csempéjéhez és statblokkjához, mint a telefonos Harc fülön ({pluszok, leiras: {sor, tx, jegyzet}}).
+// Rajzoláskor számol (a tárgy szövege a szabálykönyvben van, nem a lényben); nem a lap támadása, vagy homebrew (annak a szövegében már benne van): null
+function harcTamadas(x, nev) {
+  const s = harcLapja(x), a = s?.attacks.find(y => y.name === nev);
+  if (!a || (a.sajat && !a.auto) || typeof Sheet.tamadasPluszok !== 'function') return null;
+  const rb = betoltottSzabalykonyv();
+  return {pluszok: Sheet.tamadasPluszok(s, a, rb), leiras: Sheet.tamadasLeiras(s, a, rb)};
+}
+// van-e a harcban lapos harcos, akinek a támadásaihoz a szabálykönyv kell (tárgy vagy varázslat leírása)
+const tamadashozSzabalyKell = () => S.enc.list.some(x => harcLapja(x)?.attacks.some(a => !a.sajat));
+// amire a harcos a lapja szerint koncentrál; nem koncentrál, nincs lapja, saját állást tart, vagy a név nem ismert: ''
+function koncNev(x) {
+  const n = x.conc && harcPar(x.c.libId) ? harcLapja(x)?.concentration || '' : '';
+  return n === 'Koncentráció' ? '' : n;
+}
+// a 0 HP-n lévő játékos halálmentői a lapjáról: {ok, fail}; különben null
+const halalMentoi = x => x.c.kind === 'pc' && x.hp === 0 ? harcLapja(x)?.deathSaves || null : null;
 // a harci vezérlőben átírt AC / max HP a könyvtári lényre is: onnan a syncSheets viszi a lapra, ugyanúgy, mint a ✎ szerkesztőből
 function harcMezoLapra(x, mezo) {
   const id = x.c.libId, c = S.library.find(l => l.id === id);

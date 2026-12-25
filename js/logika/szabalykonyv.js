@@ -1,7 +1,7 @@
 // Szabálykönyv a játékos appnak (logika, DOM nélkül): az 5e.tools adatainak letöltése, átalakítása (fx hatáslisták), feltöltése, és a tárgykeresés.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('szabalykonyv', N) és az index.html-ben a szabalykonyv.js?v=N és a VART_MODULOK.
 'use strict';
-modul('szabalykonyv', 10);
+modul('szabalykonyv', 11);
 
 // ---------- szabálykönyv a játékos appnak (rules/*) ----------
 // Az 5e.tools-tükörből letölti a PHB / XGE / TCE varázslatait és featjeit, a PHB / DMG / XGE / TCE tárgyait (2024-es könyvek nélkül),
@@ -444,10 +444,14 @@ async function felhoSzabalyok() {
 // Sikertelen betöltés után 30 mp-ig nem próbálja újra (minden rajzolás hívja).
 const SZABALY_UJRA_MS = 30000;
 let szabalyToltes = null, szabalyHibaAt = 0;
+const szabalyVarok = new Set();  // akik a folyamatban lévő betöltés végére várnak (mindegyiket hívja, egyszer)
 const szabalyVar = () => Date.now() - szabalyHibaAt < SZABALY_UJRA_MS;
 function szabalykonyvKell(kesz) {
-  if (rulebook || szabalyToltes || !Tar.kapcsolva() || szabalyVar()) return;
-  szabalyToltes = felhoSzabalyok().then(rb => { szabalyHibaAt = rb ? 0 : Date.now(); }).finally(() => { szabalyToltes = null; kesz(); });
+  if (rulebook || !Tar.kapcsolva()) return;
+  if (szabalyToltes) { szabalyVarok.add(kesz); return; }
+  if (szabalyVar()) return;
+  szabalyVarok.clear(); szabalyVarok.add(kesz);
+  szabalyToltes = felhoSzabalyok().then(rb => { szabalyHibaAt = rb ? 0 : Date.now(); }).finally(() => { szabalyToltes = null; const varok = [...szabalyVarok]; szabalyVarok.clear(); varok.forEach(f => f()); });
 }
 // miért nincs leírás: 'kesz' (be van töltve, a varázslat nincs benne) | 'tolt' | 'nincsFelho' | 'hiba'
 const szabalyAllapot = () => rulebook ? 'kesz' : !Tar.kapcsolva() ? 'nincsFelho' : !szabalyToltes && szabalyVar() ? 'hiba' : 'tolt';
