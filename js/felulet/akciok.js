@@ -1,13 +1,14 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 20);
+modul('akciok', 21);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
 const dobasMod = e => e.shiftKey ? 'adv' : e.ctrlKey ? 'dis' : '';  // Shift = előny, Ctrl = hátrány
 const harcos = el => byId(el.closest('[data-cid]')?.dataset.cid);
-const hpMezo = el => el.closest('.tile').querySelector('.hpin').value;
+// a csempe HP-mezőjének értéke; kiüríti, hogy az alkalmazás utáni rajzolás ne tegye vissza
+const hpMezo = el => { const i = el.closest('.tile').querySelector('.hpin'), v = i.value; i.value = ''; return v; };
 const harcMod = (el, fn) => { const x = harcos(el); fn(x); koncTores(x); save(); render(); };  // a gomb harcosán változtat, aztán ment és rajzol
 const konyvtari = el => { const libEl = el.closest('[data-lib]'); return libEl && S.library.find(c => c.id === libEl.dataset.lib); };
 const darab = el => Math.max(1, +(el.closest('.lrow')?.querySelector('.cnt')?.value) || 1);
@@ -438,6 +439,7 @@ function billentyu(e) {
   if (e.key === 'Escape') { if (!$('#modal').hidden) closeModal(); else if (selected) { selected = null; render(); } return; }
   if (t.classList?.contains('hpin') && e.key === 'Enter') {
     const x = byId(t.closest('[data-cid]').dataset.cid), n = parseInt(t.value);
+    t.value = '';
     if (n > 0) damage(x, n); else if (n < 0) { heal(x, -n); koncTores(x); }
     if (n) { save(); render(); }
     return;

@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 12);
+modul('harcter', 13);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -100,7 +100,25 @@ function renderTiles() {
     $('#tiles').innerHTML = `<div class="empty">Még nincs senki az encounterben.<br><button class="primary" data-act="openLib">＋ Lények és játékosok hozzáadása</button></div>`;
     return;
   }
+  const beirt = beirtHp();
   $('#tiles').innerHTML = o.map(tileHtml).join('');
+  beirt.forEach((v, cid) => { const el = document.querySelector(`#tiles [data-cid="${CSS.escape(cid)}"] .hpin`); if (el) el.value = v; });
+}
+// a csempék HP-mezőibe már beírt, de még nem alkalmazott szám: újrarajzoláskor megmarad (az alkalmazó kezelő előbb kiüríti)
+const beirtHp = () => new Map([...document.querySelectorAll('#tiles .hpin')].filter(i => i.value !== '').map(i => [i.closest('[data-cid]').dataset.cid, i.value]));
+// Rajzolás, ami nem a DM kattintására történik (változás a telefonokról): a mező, amiben épp ír, a beírt értékkel és a kurzorral együtt megmarad.
+function rajzolGepelesKozben() {
+  const a = document.activeElement, hol = a?.closest?.('#tiles, #detail'), cid = a?.closest?.('[data-cid]')?.dataset.cid;
+  const mezo = hol && cid && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) ? (a.id ? '#' + a.id : a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.classList.contains('hpin') ? '.hpin' : a.classList.contains('init') ? '.init' : '') : '';
+  const ertek = a?.value;
+  let tol = null, ig = null;
+  if (mezo) try { tol = a.selectionStart; ig = a.selectionEnd; } catch { /* a számmezőnek nincs kurzorpozíciója */ }
+  render();
+  const uj = mezo && document.querySelector(`#${hol.id} [data-cid="${CSS.escape(cid)}"] ${mezo}`);
+  if (!uj) return;
+  if (uj.type !== 'checkbox') uj.value = ertek;
+  uj.focus({preventScroll: true});
+  if (tol != null) try { uj.setSelectionRange(tol, ig); } catch { /* számmező */ }
 }
 // a csempe támadássorában a Recharge: ⟳5 és az állapota (✓ kész / ✗ elhasználva; TERV-npc-kovetes.md); a ⟳ dob, a ✓ / ✗ átállít
 const rechJel = (r, min) => `<span class="roll" data-rech="${esc(min)}"${r ? ` data-k="${esc(r.kulcs)}"` : ''} title="${TIP_RECH}">⟳${esc(min)}</span>` +

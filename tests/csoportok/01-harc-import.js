@@ -305,6 +305,20 @@ describe('Sebzés és gyógyítás', () => {
     $('.tile .hpin').value = '-6'; click('.tile [data-act="dmg"]'); eq(g.hp, 24);
     $('.tile .hpin').value = '5'; click('.tile [data-act="heal"]'); eq(g.hp, 29);
   });
+  test('a félig beírt HP megmarad, ha közben más csempe változik; alkalmazás után kiürül', () => {
+    const [a] = add(mk('A', {hp: {max: 30}})), [b] = add(mk('B'));
+    const mezo = x => $(`#tiles [data-cid="${x.cid}"] .hpin`);
+    mezo(a).value = '12'; click(`#tiles [data-cid="${b.cid}"] button[data-act="toggleConc"]`); eq(mezo(a).value, '12');
+    click(`#tiles [data-cid="${a.cid}"] [data-act="dmg"]`); eq([a.hp, mezo(a).value], [18, '']);
+    mezo(a).value = '3'; key(mezo(a), 'Enter'); eq([a.hp, mezo(a).value], [15, '']);
+  });
+  test('telefonról jövő változás: a szerkesztett mező értéke és a fókusz megmarad', () => {
+    const [a] = add(mk('A')); click('.tile .t-name');
+    const h = $('.tile .hpin'); h.focus(); h.value = '7'; A('Ertesito.lapokValtoztak()');
+    ok($('.tile .hpin') !== h, 'újrarajzolt'); eq([$('.tile .hpin').value, W.document.activeElement === $('.tile .hpin')], ['7', true]);
+    const p = $('#detail [data-f="pubName"]');
+    p.focus(); p.value = 'Csuk'; p.setSelectionRange(2, 2); A('Ertesito.lapokValtoztak()'); const q = $('#detail [data-f="pubName"]'); eq([q.value, q.selectionStart, W.document.activeElement === q], ['Csuk', 2, true]);
+  });
   test('T gomb beállítja a temp HP-t', () => {
     const [g] = add(mk()); $('.tile .hpin').value = '8'; click('.tile [data-act="temp"]'); eq(g.temp, 8);
   });
