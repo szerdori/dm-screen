@@ -25,7 +25,7 @@ window.Tar = (() => {
     });
   }
 
-  if (typeof modul === 'function') modul('tar', 7);
+  if (typeof modul === 'function') modul('tar', 8);
   return {
     kapcsol: port => { db = port || null; },
     kapcsolva: () => !!db,
@@ -63,7 +63,8 @@ window.Tar = (() => {
       metaIr: meta => db.set(UT.szabalyMeta, meta),
       darabIr: (id, data) => db.set(UT.szabalyDarab(id), {data}),
       darabTorol: id => db.del(UT.szabalyDarab(id)),
-      betolt: () => Sheet.loadRulebook(db),
+      // a böngészőben eltárolt példánnyal (mint a telefon): a darabok csak új verziónál töltődnek le
+      betolt: () => Sheet.loadRulebook(db, Sheet.idb),
     },
   };
 })();

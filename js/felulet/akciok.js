@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 32);
+modul('akciok', 33);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -492,4 +492,15 @@ function ddbBeillesztes(e) {
   if (e.target.id !== 'ddbPaste') return;
   const t = e.clipboardData?.getData('text');
   if (t && t.trim().startsWith('{')) { e.preventDefault(); ddbImportText(t); }
+}
+
+// Előnézet (mentes.js): amíg a friss adat meg nem jön, a képernyő csak nézhető. A window elfogó szakaszában, minden más figyelő előtt fut; görgetni és frissíteni (F5) lehet.
+function elonezetZar(e) {
+  if (!elonezet) return;
+  e.stopImmediatePropagation();
+  // a Tab is tiltott: mezőbe se lehessen lépni, a beírt érték átkerülne a friss csempére
+  if (e.type !== 'keydown' || ['Tab', 'Enter', 'Backspace', 'Delete'].includes(e.key) || (e.key?.length === 1 && !e.ctrlKey && !e.metaKey)) e.preventDefault();
+}
+function elonezetEsemenyek() {
+  for (const t of ['click', 'mousedown', 'keydown', 'input', 'change', 'paste', 'drop']) window.addEventListener(t, elonezetZar, true);
 }

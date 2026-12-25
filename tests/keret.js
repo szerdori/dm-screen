@@ -80,7 +80,10 @@ function fresh() {
      fiveIndex = null; fiveData = {}; fiveResults = []; backupWarn = ''; lootData = null; lootResult = null;
      partySort = {p: {col: null, dir: 1}, s: {col: null, dir: 1}}; partySkillLeiras = null; szabalyHibaAt = 0;
      SHEETS = {}; shadow = {}; cshadow = {}; sheetOps = {set: new Set(), del: new Set()}; sheetUnsub = null; sheetsWarn = ''; rulebook = null; itemResults = []; latottDobas = {}; dobasokElso = true; keresek = [];
+     elonezet = null; adatKesz = true; clearTimeout(takaritasTimer); takaritasTimer = null; for (const k of [HELYI.fiok, HELYI.allapot, HELYI.lapok]) Bongeszotar.torol(k);
      closeModal(); renderGate(null); render();`);
+  // a szabálykönyv böngészőbeli tárolója tesztenként üres és memóriabeli (a közös IndexedDB-n két teszt megzavarná egymást)
+  const tarolt = {}; W.Sheet.idb = {get: async k => tarolt[k], set: async (k, v) => { tarolt[k] = v; }};
   W.document.getElementById('log').innerHTML = '';
 }
 

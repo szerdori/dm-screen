@@ -153,6 +153,7 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
 /* modal */
 #gate{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;align-items:center;justify-content:center;text-align:center;font-size:18px;color:var(--muted);line-height:1.8}
 #gate[hidden]{display:none}
+#gate.frissit{inset:auto auto 18px 50%;transform:translateX(-50%);padding:6px 16px;border:1px solid var(--accent);border-radius:8px;font-size:15px;pointer-events:none}
 #gate button{margin-top:14px;font-size:16px;padding:8px 18px}
 #modal{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-start;justify-content:center;padding:30px;z-index:10}
 #modal[hidden]{display:none}
@@ -249,13 +250,13 @@ header button{white-space:nowrap} .round{white-space:nowrap}
 // a közös fájlok várt változata (= a lenti <script src> ?v= száma); a verzióőr (regiFajl) ezzel veti össze a betöltött fájlokat:
 // régi, gyorsítótárazott példánynál a lapokra nem írunk (syncSheets). A fájlok előtt áll, hogy induláskor már meglegyen.
 // Új fájl vagy verzióemelés: a fájlban modul('név', N), itt és a <script src>-ben ugyanaz az N (teszt nézi).
-const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 16, tar: 7, alap: 3, leiras: 2, harc: 17, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 3, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 11, lapszinkron: 27, visszavonas: 5, dobaskeres: 2, mentes: 7, konyvtar: 2, felszereles: 3, 'veletlen-build': 2, 'npc-eroforras': 5, harcter: 28, 'jatekos-kepernyo': 3, kijeloles: 1, modal: 4, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 32, indulas: 7};
+const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 17, tar: 8, alap: 3, leiras: 2, harc: 17, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 3, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 12, lapszinkron: 27, visszavonas: 5, dobaskeres: 2, mentes: 8, konyvtar: 2, felszereles: 3, 'veletlen-build': 2, 'npc-eroforras': 5, harcter: 29, 'jatekos-kepernyo': 4, kijeloles: 1, modal: 4, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 33, indulas: 8};
 </script>
 <script src="kozos.js?v=5"></script>
 <script src="sheet-adat.js?v=3"></script>
 <script src="sheet.js?v=40"></script>
-<script src="szerzodes.js?v=16"></script>
-<script src="js/adat/tar.js?v=7"></script>
+<script src="szerzodes.js?v=17"></script>
+<script src="js/adat/tar.js?v=8"></script>
 <script src="js/logika/alap.js?v=3"></script>
 <script src="js/logika/leiras.js?v=2"></script>
 <script src="js/logika/harc.js?v=17"></script>
@@ -265,17 +266,17 @@ const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 16, tar: 
 <script src="js/logika/import-5etools.js?v=3"></script>
 <script src="js/logika/import-ddb.js?v=3"></script>
 <script src="js/logika/import-json.js?v=2"></script>
-<script src="js/logika/szabalykonyv.js?v=11"></script>
+<script src="js/logika/szabalykonyv.js?v=12"></script>
 <script src="js/logika/lapszinkron.js?v=27"></script>
 <script src="js/logika/visszavonas.js?v=5"></script>
 <script src="js/logika/dobaskeres.js?v=2"></script>
-<script src="js/logika/mentes.js?v=7"></script>
+<script src="js/logika/mentes.js?v=8"></script>
 <script src="js/logika/konyvtar.js?v=2"></script>
 <script src="js/logika/felszereles.js?v=3"></script>
 <script src="js/logika/veletlen-build.js?v=2"></script>
 <script src="js/logika/npc-eroforras.js?v=5"></script>
-<script src="js/felulet/harcter.js?v=28"></script>
-<script src="js/felulet/jatekos-kepernyo.js?v=3"></script>
+<script src="js/felulet/harcter.js?v=29"></script>
+<script src="js/felulet/jatekos-kepernyo.js?v=4"></script>
 <script src="js/felulet/kijeloles.js?v=1"></script>
 <script src="js/felulet/modal.js?v=4"></script>
 <script src="js/felulet/konyvtar-ablak.js?v=11"></script>
@@ -283,8 +284,8 @@ const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 16, tar: 
 <script src="js/felulet/veletlen-ablak.js?v=1"></script>
 <script src="js/felulet/szerkeszto.js?v=8"></script>
 <script src="js/felulet/ablakok.js?v=9"></script>
-<script src="js/felulet/akciok.js?v=32"></script>
-<script src="js/indulas.js?v=7"></script>
+<script src="js/felulet/akciok.js?v=33"></script>
+<script src="js/indulas.js?v=8"></script>
 
 <script src="firebase-config.js"></script>
 <script type="module">
@@ -296,9 +297,8 @@ if (!cfg || !cfg.apiKey || location.protocol === 'file:' || new URLSearchParams(
   window.DMApp.setAuth({status: 'unconfigured'});
 } else {
   try {
-    const {initializeApp} = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
-    const A = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
-    const F = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+    // a három rész egyszerre töltődik le
+    const [{initializeApp}, A, F] = await Promise.all(['app', 'auth', 'firestore'].map(n => import(`https://www.gstatic.com/firebasejs/${V}/firebase-${n}.js`)));
     const app = initializeApp(cfg);
     const auth = A.getAuth(app);
     const fs = F.initializeFirestore(app, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})});

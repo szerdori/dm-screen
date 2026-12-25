@@ -697,6 +697,100 @@ describe('Biztonság (befecskendezett kód ellen)', () => {
 });
 
 // ======================================================================
+describe('Előnézet induláskor (helyi másolat)', () => {
+  const FIOK = 'dm@x.hu';
+  const allas = (hp, nev = 'Zombie') => ({library: [{id: 'a', name: nev, kind: 'monster', hp: {max: 20, cur: 20}}],
+    enc: {list: [{cid: 'e1', hp, init: 5, c: {name: nev, kind: 'monster', libId: 'a', hp: {max: 20, cur: 20}}}], round: 2, active: 'e1'}, saved: [], settings: {}});
+  const helyi = (o, fiok = FIOK) => { W.localStorage.setItem('dmscreen', JSON.stringify(o)); W.localStorage.setItem('dmscreen-sheets', '{}'); W.localStorage.setItem('dmscreen-fiok', fiok); };
+  // a felhő, aminek az olvasásai a nyit() hívásáig várnak
+  const lassuFelho = () => {
+    const {library, ...st} = allas(7), f = makeFakeDb({'dmscreen/state': st, 'dmscreen_library/a': library[0]});
+    let nyit; const kapu = new Promise(r => { nyit = r; }), {get, list: lista} = f.db;
+    f.db.get = async p => { await kapu; return get(p); }; f.db.list = async c => { await kapu; return lista(c); };
+    return {...f, nyit};
+  };
+  const belep = (f, email = FIOK) => W.DMApp.setAuth({status: 'signedIn', email, db: f.db});
+  const takar = () => !$('#gate').hidden && !$('#gate').classList.contains('frissit');
+
+  test('a helyi másolat rögtön látszik, a friss adat lecseréli; közben semmi nem íródik', async () => {
+    helyi(allas(15)); const f = lassuFelho(), eredeti = W.localStorage.getItem('dmscreen'), kesz = belep(f);
+    ok(!takar(), 'a várakozó képernyő nem takar'); has($('#gate').textContent, 'Frissítés a felhőből');
+    eq([list()[0].hp, $$('#tiles [data-cid]').length > 0], [15, true]);
+    A('save()'); ok(!A('saveTimer'), 'a save nem időzít mentést');
+    await W.doSave(); W.dispatchEvent(new W.Event('beforeunload'));
+    eq([f.log, W.localStorage.getItem('dmscreen') === eredeti], [[], true], 'sem a felhőbe, sem a másolatba nem ír');
+    f.nyit(); await kesz;
+    eq([list()[0].hp, A('elonezet'), $('#gate').hidden], [7, null, true]);
+    A('save()'); await mentve(); eq(f.store['dmscreen/state'].enc.list[0].hp, 7, 'a régi HP nem írta felül a felhőt');
+    A('S.enc.list[0].hp = 3; save()'); await mentve(); eq(f.store['dmscreen/state'].enc.list[0].hp, 3, 'utána a mentés újra megy');
+  });
+  test('előnézetben a kattintás, a billentyű és a mező nem hat; az Initiative tracker nem kap régi állást', async () => {
+    helyi(allas(15)); const f = lassuFelho(), kesz = belep(f), elotte = JSON.stringify(A('S')), uzenet = [];
+    const cs = new BroadcastChannel('dmscreen-player'); cs.onmessage = e => { if (e.data?.type === 'state') uzenet.push(e.data.view); };
+    try {
+      W.render(); click('#menuBtn'); key(null, 'n'); setVal('#detail [data-f="hp"]', '1');
+      eq([JSON.stringify(A('S')) === elotte, $('#modal').hidden, A('S.enc.round')], [true, true, 2]);
+      f.nyit(); await kesz;
+      await until(() => uzenet.some(v => v.list.length), 2000, 'a friss állás a trackernek');
+      eq(uzenet.find(v => v.list.length).list[0].status, 'bloodied', 'az első lényes üzenet már a friss (7 HP), nem a régi (15 HP)');
+      click('#menuBtn'); ok(!$('#modal').hidden, 'betöltés után újra kattintható');
+    } finally { cs.close(); }
+  });
+  test('más fióknál, ismeretlen fióknál, üres vagy sérült másolatnál marad a várakozó képernyő', async () => {
+    const esetek = [['más fiók', () => helyi(allas(15), 'mas@x.hu')], ['ismeretlen fiók', () => helyi(allas(15), '')],
+      ['üres', () => helyi({library: [], enc: {list: []}, saved: []})], ['sérült', () => { helyi({}); W.localStorage.setItem('dmscreen', '{rossz'); }]];
+    for (const [nev, elo] of esetek) {
+      fresh(); elo(); const f = lassuFelho(), kesz = belep(f);
+      eq([takar(), list().length], [true, 0], nev); has($('#gate').textContent, 'Adatok betöltése', nev);
+      f.nyit(); await kesz; eq([list()[0].hp, $('#gate').hidden], [7, true], nev);
+    }
+  });
+  test('ha a betöltés nem sikerül, a régi állás eltűnik, és nem mentődik', async () => {
+    helyi(allas(15)); const f = lassuFelho(); f.db.get = async () => { throw Object.assign(new Error('x'), {code: 'unavailable'}); };
+    A('adatKesz = false'); const eredeti = W.localStorage.getItem('dmscreen'), kesz = belep(f); ok(!takar()); f.nyit(); await kesz;
+    eq([takar(), list().length, A('elonezet'), f.log], [true, 0, null, []]); has($('#gate').textContent, 'Nem sikerült betölteni');
+    W.dispatchEvent(new W.Event('beforeunload')); ok(W.localStorage.getItem('dmscreen') === eredeti, 'a helyi másolat megmarad a következő induláshoz');
+  });
+  test('ki nem rajzolható másolatnál nem ragad be: várakozó képernyő, majd a friss adat', async () => {
+    helyi(allas(15)); const f = lassuFelho(), eredeti = W.renderTiles; let kesz;
+    try { W.renderTiles = () => { throw new Error('rajzolási hiba'); }; kesz = belep(f); } finally { W.renderTiles = eredeti; }
+    eq([takar(), A('elonezet')], [true, null]); f.nyit(); await kesz;
+    eq([list()[0].hp, $('#gate').hidden], [7, true]);
+  });
+  test('kijelentkezéskor az előnézet lezárul, a Belépés gomb működik', async () => {
+    helyi(allas(15)); const f = lassuFelho(); belep(f); ok(A('elonezet')); let be = 0; const regi = W.DMAuth;
+    try { W.DMAuth = {signIn: () => { be++; }}; await W.DMApp.setAuth({status: 'signedOut'}); click('#gate [data-act="signIn"]'); } finally { W.DMAuth = regi; }
+    eq([A('elonezet'), be, list().length], [null, 1, 0]);
+  });
+  test('ha csak a lapok nem jöttek meg, a korábbi lapmásolat megmarad, és előnézet sem készül belőle', async () => {
+    helyi(allas(15)); W.localStorage.setItem('dmscreen-sheets', '{"p1":{"name":"Őr"}}'); const f = lassuFelho(), lista = f.db.list;
+    f.db.list = async c => { if (c === 'sheets') throw Object.assign(new Error('x'), {code: 'unavailable'}); return lista(c); };
+    f.nyit(); await belep(f);
+    eq([W.localStorage.getItem('dmscreen-sheets'), W.localStorage.getItem('dmscreen-fiok')], ['{"p1":{"name":"Őr"}}', null]);
+  });
+  test('sikeres betöltés után a friss adat és a fiók a helyi másolatba kerül; rosszindulatú másolat sem fut le', async () => {
+    let f = lassuFelho(); f.nyit(); await belep(f);
+    eq([W.localStorage.getItem('dmscreen-fiok'), JSON.parse(W.localStorage.getItem('dmscreen')).enc.list[0].hp], [FIOK, 7]);
+    fresh(); helyi({library: [evilCreature()], enc: {list: [evilCombatant()], round: 1, active: null}, saved: []});
+    f = lassuFelho(); const kesz = belep(f); ok(A('elonezet'), 'előnézet'); assertNoXss(); f.nyit(); await kesz;
+  });
+  test('a lapok régi előzményeit nem induláskor, hanem később takarítja', async () => {
+    const f = makeFakeDb({'dmscreen/state': {enc: {list: [], round: 1, active: null}, settings: {}}, 'dmscreen_library/p1': pc('Őr', 3, {id: 'p1'}), 'sheets/p1': {name: 'Őr'}}), kert = [], lista = f.db.list;
+    f.db.list = c => { kert.push(c); return lista(c); };
+    await belep(f); await mentve();
+    eq([kert.includes('sheets'), kert.some(c => c.endsWith('/hist')), !!A('takaritasTimer')], [true, false, true]);
+  });
+  test('a szabálykönyvet a böngészőben tárolja: a következő indulásnál csak a verziót kérdezi le', async () => {
+    const f = makeFakeDb(), kert = [], get = f.db.get; W.__fdb = f.db; A('Tar.kapcsol(window.__fdb)');
+    await W.uploadRulebook({...Object.fromEntries(W.Sheet.RB_KINDS.map(k => [k, []])), classes: [{n: 'Fighter', s: 'PHB'}]});
+    f.db.get = p => { kert.push(p); return get(p); };
+    A('rulebook = null'); await W.felhoSzabalyok(); ok(kert.length > 1, 'először a darabokat is letölti');
+    kert.splice(0); A('rulebook = null'); const rb = await W.felhoSzabalyok();
+    eq([kert, rb.classes.length], [['rules/meta'], 1]);
+  });
+});
+
+// ======================================================================
 describe('Biztonsági mentések', () => {
   const withData = () => ({'dmscreen_library/a': {name: 'Zombie', kind: 'monster'}, 'dmscreen/state': {enc: {list: [], round: 1, active: null}, settings: {}}});
   test('betöltéskor elkészül a napi felhős mentés, ugyanaznap nem ismétlődik', async () => {

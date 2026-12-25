@@ -1,7 +1,7 @@
 // Initiative tracker (felület): a második monitornak küldött nézet (publicView) és a BroadcastChannel – formája: SZERZODES.md.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('jatekos-kepernyo', N) és az index.html-ben a jatekos-kepernyo.js?v=N és a VART_MODULOK.
 'use strict';
-modul('jatekos-kepernyo', 3);
+modul('jatekos-kepernyo', 4);
 
 // ---------- Initiative tracker ----------
 // csak azt küldjük át, amit a játékosok láthatnak
@@ -28,4 +28,5 @@ function publicView() {
     })
   };
 }
-function broadcast() { try { chan?.postMessage({type: 'state', view: publicView()}); } catch {} }
+// előnézetben nem küld: a másolat régi lehet, a második monitoron pedig a legutóbbi állás látszik
+function broadcast() { if (elonezet) return; try { chan?.postMessage({type: 'state', view: publicView()}); } catch {} }

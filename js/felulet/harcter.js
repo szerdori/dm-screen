@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 28);
+modul('harcter', 29);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -18,8 +18,10 @@ function mentesEmlekezteto() {
   const show = hasData() && (days === null || days >= EXPORT_DAYS);
   return show ? `💾 Mentés fájlba (${days === null ? 'még sosem volt' : days + ' napja'})` : '';
 }
-function renderGate(html) {
+// frissit: induláskor, az előnézet fölött csak egy kis felirat; különben az egész képernyőt takarja
+function renderGate(html, frissit = false) {
   const g = $('#gate');
+  g.classList.toggle('frissit', frissit);
   g.hidden = !html;
   if (html) g.innerHTML = `<div>${html}</div>`;
 }
@@ -475,7 +477,7 @@ function lapNezetFrissit(id) {
 }
 function renderDetail() {
   const x = byId(selected) || byId(S.enc.active), lapId = lapjaOf(x), lapMod = !!lapId && oldalNezet() === 'lap';
-  lapNezetFrissit(lapMod ? lapId : '');
+  lapNezetFrissit(lapMod && !elonezet ? lapId : '');  // előnézetben a beágyazott lap még nem töltődik
   if (!x) { $('#detail').innerHTML = `<div class="pad muted">Kattints egy csempe nevére a részletes adatlaphoz.<br><br>
     Gyorsbillentyűk: <span class="kbd">N</span> / <span class="kbd">Szóköz</span> következő, <span class="kbd">P</span> előző, <span class="kbd">Ctrl+Z</span> visszavonás, <span class="kbd">Esc</span> ablak bezárása.<br>
     Dobások: kattints a <span class="roll">1d6+2</span> / <span class="roll hit">+4</span> értékekre. Shift = előny / kritikus, Ctrl = hátrány.</div>`; return; }

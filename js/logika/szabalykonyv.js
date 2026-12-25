@@ -1,7 +1,7 @@
 // Szabálykönyv a játékos appnak (logika, DOM nélkül): az 5e.tools adatainak letöltése, átalakítása (fx hatáslisták), feltöltése, és a tárgykeresés.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('szabalykonyv', N) és az index.html-ben a szabalykonyv.js?v=N és a VART_MODULOK.
 'use strict';
-modul('szabalykonyv', 11);
+modul('szabalykonyv', 12);
 
 // ---------- szabálykönyv a játékos appnak (rules/*) ----------
 // Az 5e.tools-tükörből letölti a PHB / XGE / TCE varázslatait és featjeit, a PHB / DMG / XGE / TCE tárgyait (2024-es könyvek nélkül),
@@ -447,7 +447,7 @@ let szabalyToltes = null, szabalyHibaAt = 0;
 const szabalyVarok = new Set();  // akik a folyamatban lévő betöltés végére várnak (mindegyiket hívja, egyszer)
 const szabalyVar = () => Date.now() - szabalyHibaAt < SZABALY_UJRA_MS;
 function szabalykonyvKell(kesz) {
-  if (rulebook || !Tar.kapcsolva()) return;
+  if (rulebook || elonezet || !Tar.kapcsolva()) return;  // előnézetben nem: a friss adatok letöltését lassítaná
   if (szabalyToltes) { szabalyVarok.add(kesz); return; }
   if (szabalyVar()) return;
   szabalyVarok.clear(); szabalyVarok.add(kesz);

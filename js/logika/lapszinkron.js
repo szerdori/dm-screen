@@ -385,7 +385,7 @@ async function elozmenyTakarit(id, marad = ELOZMENY_MAX) {
     await Promise.all(lista.slice(marad).map(h => Tar.lapok.elozmenyTorol(id, h)));
   } catch (e) { console.warn('az előzmények takarítása nem sikerült:', e.code || e.message); }
 }
-// induláskor minden lapnál: a telefon nem törölhet, csak a legfrissebbeket mutatja, a régieket innen takarítjuk
+// indulás után (takaritasKesobb, mentes.js) minden lapnál: a telefon nem törölhet, csak a legfrissebbeket mutatja, a régieket innen takarítjuk
 function elozmenyekTakarit() { if (!regiFajl()) Object.keys(SHEETS).forEach(id => elozmenyTakarit(id)); }
 function engedelyIr(id, levelUp) {
   const now = new Date().toISOString(), by = authInfo.email || 'DM';

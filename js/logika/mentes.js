@@ -1,7 +1,7 @@
 // Mentés és betöltés (logika, DOM nélkül): változott dokumentumok írása a Tar-on át, helyi másolat, mentésfájl, napi felhős mentések, mentett encounterek.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('mentes', N) és az index.html-ben a mentes.js?v=N és a VART_MODULOK.
 'use strict';
-modul('mentes', 7);
+modul('mentes', 8);
 
 // ---------- mentés: Firebase (Firestore), plusz másolat a böngészőben ----------
 // A felhőbe a Tar (js/adat/tar.js) ír: állapot (encounter + beállítások), könyvtár, mentett encounterek, és a játékos appnak
@@ -10,7 +10,7 @@ modul('mentes', 7);
 let saveTimer = null, authInfo = {status: 'loading'};
 const emptySaved = () => ({state: '', lib: {}, saved: {}, pub: {}, players: '[]'});
 let lastSaved = emptySaved();
-function save() { clearTimeout(saveTimer); saveTimer = setTimeout(doSave, 400); }
+function save() { if (elonezet) return; clearTimeout(saveTimer); saveTimer = setTimeout(doSave, 400); }
 function ensureIds() { S.saved.forEach(e => { if (!e.id) e.id = uid(); }); }
 // van-e felhős kapcsolat (belépve) – a felület ezt kérdezi, nem közvetlenül a Tar-t
 const felhoben = () => Tar.kapcsolva();
@@ -41,6 +41,7 @@ const sharingDirty = () => { const now = publicChars(), prev = lastSaved.pub || 
 
 async function doSave() {
   saveTimer = null;
+  if (elonezet) return;  // a helyi másolat régi lehet: nem írhatja felül a felhőt
   if (hianyosFajl()) return;  // semmi nem töltődött be: az üres állapot ne írja felül a mentettet
   ensureIds();
   const ops = [];
@@ -91,11 +92,46 @@ function loadLocal() {
     if (isObj(o)) restoreSheets(Object.entries(o).map(([id, s]) => ({...s, id})));
   } catch {}
 }
+// ---------- előnézet induláskor: a helyi másolat látszik, amíg a felhőből megjön a friss adat ----------
+// Csak nézni lehet: nem ment (save, doSave), a kattintást és a billentyűket az elonezetEsemenyek (akciok.js) fogja meg.
+// elonezet: a betöltés előtti állapot, ami a friss adat (vagy a hiba) előtt visszakerül; null = nincs előnézet
+let elonezet = null;
+let adatKesz = false;  // volt-e már sikeres betöltés, amióta az oldal nyitva van
+// a másolat csak annak a fióknak látszik, amelyiké (HELYI.fiok); igaz, ha van mit mutatni
+function elonezetBe(email) {
+  try {
+    if (!email || Bongeszotar.olvas(HELYI.fiok) !== email) return false;
+    const d = JSON.parse(Bongeszotar.olvas(HELYI.allapot)), l = JSON.parse(Bongeszotar.olvas(HELYI.lapok) || '{}');
+    if (!isObj(d)) return false;
+    const uj = sanitizeState({...S, ...d}, S.settings);
+    if (!uj.library.length && !uj.enc.list.length && !uj.saved.length) return false;
+    const lapok = Object.fromEntries(Object.entries(isObj(l) ? l : {}).filter(([id, s]) => ervenyesAzonosito(id) && isObj(s)).map(([id, s]) => [id, Sheet.norm(s)]));
+    elonezet = {S, SHEETS}; S = uj; SHEETS = lapok;
+    return true;
+  } catch { return false; }  // sérült másolat: marad a várakozó képernyő
+}
+function elonezetKi() { if (elonezet) { ({S, SHEETS} = elonezet); elonezet = null; } }
+// sikeres betöltés után: a friss adat a következő induláshoz; ha nem fér el, a régi másolat se látsszon
+function helyiMasolat(email) {
+  try {
+    Bongeszotar.torol(HELYI.fiok);
+    if (sheetsWarn) return;  // a lapok most nem jöttek meg: a korábbi lapmásolat maradjon
+    if (Bongeszotar.ir(HELYI.allapot, JSON.stringify(S)) && Bongeszotar.ir(HELYI.lapok, JSON.stringify(SHEETS)) && email) Bongeszotar.ir(HELYI.fiok, email);
+  } catch {}  // régi kozos.js mellett nincs Bongeszotar
+}
+// a lapok régi előzményeinek takarítása az összes lap előzményeit letölti: nem induláskor, hanem később, amikor már nem lassít
+const TAKARITAS_MS = 60000;
+let takaritasTimer = null;
+function takaritasKesobb() {
+  clearTimeout(takaritasTimer);
+  takaritasTimer = setTimeout(() => { takaritasTimer = null; if (Tar.kapcsolva()) elozmenyekTakarit(); }, TAKARITAS_MS);
+}
 async function loadFromDb() {
   const [st, lib, saved, pub, players, sheets] = await Promise.all([Tar.allapot.olvas(), Tar.konyvtar.lista(), Tar.mentett.lista(),
     Tar.karakterek.lista(), Tar.jatekosok.olvas(),
     // ha a konzolban még a régi szabályok vannak, a lapok nélkül is betölt (a Menü szól)
     Tar.lapok.lista().then(l => { sheetsWarn = ''; return l; }, e => { sheetsWarn = e.code || e.message; return []; })]);
+  elonezetKi();  // innen minden a friss adatból
   lastSaved = emptySaved();
   pub.forEach(p => lastSaved.pub[p.id] = stableJson(p));
   if (Array.isArray(players?.emails)) lastSaved.players = JSON.stringify(players.emails);
@@ -107,7 +143,7 @@ async function loadFromDb() {
     S.saved.forEach(e => lastSaved.saved[e.id] = JSON.stringify(e));
     // a telefonon azóta történt változások (HP, felszerelés…) a könyvtárba és a harcba
     for (const d of sheets) if (ervenyesAzonosito(d.id)) { SHEETS[d.id] = Sheet.norm(d); applySheet(d.id); }
-    elozmenyekTakarit();
+    takaritasKesobb();
     if (sharingDirty() || S.library.some(c => lastSaved.lib[c.id] !== JSON.stringify(c))) save();  // pl. az első indításkor még nincs közzétéve semmi
   } else {
     // üres a felhő: ha ebben a böngészőben van korábbi adat, azt töltjük fel
