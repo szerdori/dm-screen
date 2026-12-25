@@ -311,6 +311,16 @@ describe('Felület', () => {
     has($('#detail .knote').textContent, 'Rellát támadja <b>'); ok($('#detail .ctl').offsetHeight < 130, 'alacsony: ' + $('#detail .ctl').offsetHeight);
     click('#detail .knote'); eq($('#detail [data-f="notes"]').value, 'Rellát támadja <b>'); ok(!$('#detail .knote') && $('#detail [data-act="editCombatant"]'));
   });
+  test('minden csempe ugyanakkora, akármi van rajta; ami nem fér ki, „+N” jelzi, és az adatlapra visz', () => {
+    const atk = n => ({name: n, text: 'Melee Weapon Attack: +5 to hit. Hit: 7 (1d8 + 3) bludgeoning damage plus 3 (1d6) necrotic damage.'});
+    const [a] = add(mk('Üres', {actions: []})), [b] = add(mk('Nagyon hosszú nevű fiatal vörös sárkány', {actions: ['Bite', 'Claw', 'Nagyon hosszú nevű támadás', 'Tail', 'Wing'].map(atk), reactions: [{name: 'Parry', text: 'x'}], legendary: [{name: 'T', text: 'x'}]})), [p] = add(pc('Rella'));
+    b.conc = true; b.hiddenP = true; b.cond = ['Poisoned', 'Prone', 'Restrained', 'Egészen hosszú saját állapotnév'].map(name => ({name, rounds: 3})); W.damage(b, 1); W.render();
+    const m = $$('.tile').map(t => t.offsetHeight); eq(new Set(m).size, 1, 'magasságok: ' + m);
+    const t = $(`.tile[data-cid="${b.cid}"]`), torzs = t.querySelector('.t-body'); ok(torzs.scrollHeight <= torzs.clientHeight, `kifér: ${torzs.scrollHeight} / ${torzs.clientHeight}`); ok(t.querySelector('.t-foot').scrollWidth <= t.clientWidth, 'az alsó gombsor nem lóg ki');
+    ok(t.querySelector('.koncm')); eq(t.querySelectorAll('.chip').length, 3); has(t.querySelector('.chip.tobb').textContent, '+3'); has(t.querySelector('.chip.tobb').title, 'Restrained');
+    has(t.querySelector('.other').textContent, '+6 további'); has(t.querySelector('.other').title, 'Parry'); click(t.querySelector('.other')); eq(A('selected'), b.cid);
+    b.conc = false; b.cond = []; W.render(); eq($(`.tile[data-cid="${b.cid}"]`).querySelectorAll('.atk').length, 2);
+  });
   test('a rejtett lény csempéje teljes fényerejű, szaggatott kerettel; csak a halott halvány', () => {
     const [a] = add(mk('A')); a.hiddenP = true; W.render();
     const st = W.getComputedStyle($('.tile.hiddenp')); eq([st.opacity, st.borderTopStyle], ['1', 'dashed']);

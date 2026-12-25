@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 22);
+modul('harcter', 23);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -161,10 +161,10 @@ function tileTamadasok(x) {
     const a = {...a0, text: lenySablon(c, a0)}, inf = atkInfo(a.name + ' ' + a.text);
     const rech = (a.name.match(/Recharge (\d)/) || [])[1];
     if (inf.hit || inf.dice.length) {
-      atkRows.push(`<div class="atk" data-label="${esc(a.name)}" data-kind="${esc(tamadasFajta(a.name, a.text))}">${t ?`<span class="tag">${t}</span>` : ''}<span class="an" title="${esc(a.text)}">${esc(a.name.replace(/\s*\(Recharge[^)]*\)/, ''))}</span>` +
+      atkRows.push({nev: a.name, html: `<div class="atk" data-label="${esc(a.name)}" data-kind="${esc(tamadasFajta(a.name, a.text))}">${t ?`<span class="tag">${t}</span>` : ''}<span class="an" title="${esc(a.text)}">${esc(a.name.replace(/\s*\(Recharge[^)]*\)/, ''))}</span>` +
         (rech ? rechJel(allas.find(r => r.fajta === 'rech' && r.forras === a.name), rech) : '') +
         (inf.hit ? `<span class="roll hit" data-hit="${inf.hit}" title="${TIP_HIT}">${inf.hit}</span>` : '') +
-        inf.dice.slice(0, 3).map(d => `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(Sheet.dmgType(d.type))}" title="${TIP_DMG}">${d.expr}</span>${d.type ? `<small class="muted">${esc(d.type)}</small>` : ''}`).join(' ') + '</div>');
+        inf.dice.slice(0, 3).map(d => `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(Sheet.dmgType(d.type))}" title="${TIP_DMG}">${d.expr}</span>${d.type ? `<small class="muted">${esc(d.type)}</small>` : ''}`).join(' ') + '</div>'});
     } else others.push((t ? t + ': ' : '') + a.name);
   });
   c.reactions.forEach(a => others.push('R: ' + a.name));
@@ -192,6 +192,24 @@ function koncMentoHtml(x) {
   return `<div class="koncm"><button data-act="koncDob" title="CON mentő a koncentrációért – kattintás: normál · Shift+kattintás: előny · Ctrl+kattintás: hátrány">🎲 CON mentő · DC ${esc(dc[0])}${dc.length > 1 ? ` (+${esc(dc.length - 1)})` : ''}</button>
       <button data-act="koncSiker" title="Az asztalnál dobta: sikerült">✓</button><button data-act="koncBukas" title="Az asztalnál dobta: nem sikerült, a koncentráció megszakad">✗</button></div>`;
 }
+// a csempe címkéi egy sorban: legfeljebb három, több esetén kettő és „+N” (fölé állva a többi neve, kattintásra az adatlap)
+function csempeCimkek(x) {
+  const l = [...(x.conc ? [['Koncentráció', '<span class="chip conc" data-act="toggleConc" title="Koncentráció – kattints a megszüntetéshez">Koncentráció</span>']] : []),
+    ...x.cond.map((k, i) => [condNev(x, k), condChip(x, k, i)]), ...(exhChip(x) ? [['Exhaustion', exhChip(x)]] : [])];
+  if (!l.length) return '';
+  const ki = l.length > 3 ? l.slice(0, 2) : l, tobbi = l.slice(ki.length);
+  return `<div class="conds">${ki.map(c => c[1]).join('')}${tobbi.length ? `<span class="chip tobb" data-act="select" title="${esc(tobbi.map(c => c[0]).join(', '))} – kattints az adatlaphoz">+${tobbi.length}</span>` : ''}</div>`;
+}
+// a csempe törzse: mindig három sornyi hely; a támadások és a többi elem közül, ami nem fér ki, a „+N további” sorba kerül
+const CSEMPE_SOR = 3;
+function csempeTorzs(x) {
+  const mento = koncMentoHtml(x), cimkek = csempeCimkek(x), {atkRows, others} = tileTamadasok(x);
+  const hely = CSEMPE_SOR - (mento ? 1 : 0) - (cimkek ? 1 : 0), belefer = atkRows.length + (others.length ? 1 : 0) <= hely;
+  const ki = belefer ? atkRows : atkRows.slice(0, hely - 1), rejtve = [...atkRows.slice(ki.length).map(r => r.nev), ...others];
+  return `<div class="t-body">${mento}${cimkek}${ki.length ? `<div class="atks">${ki.map(r => r.html).join('')}</div>` : ''}
+      ${!rejtve.length ? '' : belefer ? `<div class="other" title="${esc(rejtve.join(' · '))}">${esc(rejtve.join(' · '))}</div>`
+        : `<div class="other" data-act="select" title="${esc(rejtve.join(' · '))} – kattints az adatlaphoz">+${rejtve.length} további: ${esc(rejtve.join(' · '))}</div>`}</div>`;
+}
 function tileHtml(x) {
   const c = x.c, max = c.hp.max || 1;
   const pct = Math.max(0, Math.min(100, x.hp / max * 100));
@@ -203,9 +221,6 @@ function tileHtml(x) {
   if (x.hiddenP) cls.push('hiddenp');
   const hpCls = pct <= 25 ? 'low' : pct <= 50 ? 'mid' : '';
   const tmpPct = x.temp ? Math.min(100, x.temp / max * 100) : 0;
-  const chips = (x.conc ? `<span class="chip conc" data-act="toggleConc" title="Koncentráció – kattints a megszüntetéshez">Koncentráció</span>` : '') +
-    x.cond.map((k, i) => condChip(x, k, i)).join('') + exhChip(x);
-  const {atkRows, others} = tileTamadasok(x);
   const legN = c.legendary.length ? (c.legendaryCount || 3) : 0;
   const pips = legN ? `<span class="pips" title="Legendás akciók">LA ${Array.from({length: legN}, (_, i) => `<span class="pip ${i < x.leg ? 'used' : 'free'}" data-act="leg" data-i="${i}"></span>`).join('')}</span>` : '';
   return `<div class="${esc(cls.join(' '))}" data-cid="${esc(x.cid)}">
@@ -223,10 +238,7 @@ function tileHtml(x) {
       <button class="heal" data-act="heal" title="Gyógyítás">+</button>
       <button data-act="temp" title="Temp HP beállítása">T</button>
     </div>
-    ${koncMentoHtml(x)}
-    ${chips ? `<div class="conds">${chips}</div>` : ''}
-    ${atkRows.length ? `<div class="atks">${atkRows.slice(0, 6).join('')}</div>` : ''}
-    ${others.length ? `<div class="other">${esc(others.join(' · '))}</div>` : ''}
+    ${csempeTorzs(x)}
     <div class="t-foot">${pips}<span class="grow"></span>
       <button class="small" data-act="condNyit" title="Állapot hozzáadása (pl. Prone, Poisoned)">＋ Állapot</button>
       <button class="small ${x.conc ? 'on' : ''}" data-act="toggleConc" title="Koncentráció">C</button>
@@ -262,7 +274,7 @@ function condAblak(x, i) {
 // a lap Exhaustion szintje (csak kijelzés): ha a harcoson kézzel felvett „Exhaustion” is van, az kapja a szintet, nincs második címke
 const exhSzint = x => harcLapja(x)?.exhaustion || 0;
 const condNev = (x, k) => k.name === 'Exhaustion' && exhSzint(x) ? 'Exhaustion ' + exhSzint(x) : k.name;
-const condChip = (x, k, i) => `<span class="chip" data-act="condInfo" data-i="${i}" title="Kattints a leírásért (onnan veheted le)">${esc(condNev(x, k))}${k.rounds != null ? ' (' + k.rounds + ')' : ''}</span>`;
+const condChip = (x, k, i) => `<span class="chip" data-act="condInfo" data-i="${i}" title="${esc(condNev(x, k))} – kattints a leírásért (onnan veheted le)">${esc(condNev(x, k))}${k.rounds != null ? ' (' + k.rounds + ')' : ''}</span>`;
 const exhLeiras = x => Sheet.condLeiras('Exhaustion ' + exhSzint(x), betoltottSzabalykonyv());
 function exhChip(x) {
   if (!exhSzint(x) || x.cond.some(k => /^exhaustion/i.test(k.name))) return '';

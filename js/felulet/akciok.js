@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 28);
+modul('akciok', 29);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -342,6 +342,7 @@ const AKCIOK = {
     const ment = stash => download(`dmscreen-mentes-${localDate()}.json`, {...S, sheets: sheetList(), ...(stash ? {stash} : {})});
     if (felhoben()) keszletMentesbe().then(ment); else ment();
     save(); render();
+    if ($('#backupNag')) openMenu();  // az emlékeztető a nyitott Menüből is eltűnik
   },
   importAll: () => { fileMode = 'all'; $('#fileIn').click(); },
 
