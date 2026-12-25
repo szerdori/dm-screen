@@ -235,6 +235,13 @@ describe('Körök és sorrend', () => {
   test('legendás akciók visszaállnak a lény körének elején', () => {
     const [p] = setup(); p.leg = 2; W.lep(1); eq(p.leg, 0);
   });
+  test('◀ majd Következő: az állapot körszáma, a legendás akció és a Recharge nem jár le / dob kétszer; a következő körben igen', () => {
+    const [a] = add(mk('A')), [b] = add(mk('B', {legendary: [{name: 'Tail', text: 'x'}]})); a.init = 10; b.init = 5;
+    b.cond = [{name: 'Poisoned', rounds: 3}]; W.lep(1); W.lep(1); eq(b.cond[0].rounds, 2);
+    b.leg = 1; W.lep(-1); W.lep(1); eq([b.cond[0].rounds, b.leg, A('S.enc.active')], [2, 1, b.cid]); has(lastLog(), '(újra)');
+    W.lep(1); W.lep(1); eq([b.cond[0].rounds, b.leg], [1, 0], 'a 2. körben lejár');
+    W.ujHarc(false); ok(!A('megkezdettKorok').size, 'új harcnál üres');
+  });
   test('üres encounterben a lépés nem hibázik', () => { W.lep(1); eq(A('S.enc.active'), null); });
   test('a gomb kezelője rajzol (ettől frissül az Initiative tracker is); ha nincs kire lépni, nem ment és nem rajzol', () => {
     const eredeti = W.render; let n = 0;

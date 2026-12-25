@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 9);
+modul('harc', 10);
 
 // ---------- kocka ----------
 // szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
@@ -140,7 +140,13 @@ function encounterBetoltese(enc) {
   }
   save();
 }
+// kinek a köre kezdődött már el ebben a körben (kör|harcos): ◀ után újra rálépve a körszám, a Recharge és a legendás akció nem jár le / nem dob még egyszer.
+// Csak a memóriában, amíg az oldal nyitva van.
+let megkezdettKorok = new Set();
 function startTurn(x) {
+  const kulcs = (S.enc.round || 1) + '|' + x.cid;
+  if (megkezdettKorok.has(kulcs)) { Ertesito.naplo(`▶ ${esc(nameOf(x))} köre (újra)`, 'turn'); return; }
+  megkezdettKorok.add(kulcs);
   x.leg = 0;
   const expired = [];
   x.cond.forEach(k => { if (k.rounds != null) { k.rounds--; if (k.rounds <= 0) expired.push(k); } });
@@ -218,7 +224,7 @@ function ujHarc(maradnakVarazsok) {
     y.cond = maradnakVarazsok ? y.cond.filter(k => Sheet.varazsHatas?.(k.name)) : [];
     if (!maradnakVarazsok) y.conc = false;
   });
-  S.enc.round = 1; S.enc.active = null; selected = null;
+  S.enc.round = 1; S.enc.active = null; selected = null; megkezdettKorok = new Set();
   Ertesito.naplo('— Új harc —', 'round');
   save();
 }
