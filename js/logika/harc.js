@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 18);
+modul('harc', 19);
 
 // ---------- kocka ----------
 // szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
@@ -54,9 +54,15 @@ function atkInfo(text) {
   const re = /(\d+d\d+(?:\s*[+\-−]\s*\d+(?!\s*d))?)/g; let m;
   while ((m = re.exec(text))) {
     const utana = text.slice(re.lastIndex, re.lastIndex + 30), after = utana.match(/^\)?\s*([A-Za-z]+)\s+damage/i);
-    dice.push({expr: m[1].replace(/\s/g, ''), type: after ? after[1].toLowerCase() : '', ...(nemSebzes(utana) ? {nem: true} : {})});  // nem: hit points, időtartam (leiras.js)
+    dice.push({hol: m.index, expr: m[1].replace(/\s/g, ''), type: after ? after[1].toLowerCase() : '', ...(nemSebzes(utana) ? {nem: true} : {})});  // nem: hit points, időtartam (leiras.js)
   }
-  return {hit, dice};
+  // a sor mentője ({ab, dc, fele}) és a hozzá kötött kockák (mentos): támadásnál a mentő mondatában utána, vagy egy
+  // későbbi, a mentőről szóló mondatban állók (pl. a harapás mérge), támadás nélkül mind
+  const mt = mentoSzovegbol(text), vegek = [...text.matchAll(/[.!?]\s+(?=\p{Lu})/gu)].map(v => v.index);
+  const mondat = i => { const n = vegek.filter(v => v < i).length; return [n, text.slice(n ? vegek[n - 1] : 0, vegek[n])]; };
+  const mentohoz = i => i > mt.hol && (mondat(i)[0] === mondat(mt.hol)[0] || /\b(?:fail\w*|sav(?:e|ing throw)s?|succe\w*)\b|ment[őo]|buk/i.test(mondat(i)[1]));
+  return {hit, dice: dice.map(({hol, ...d}) => mt && !d.nem && (!hit || mentohoz(hol)) ? {...d, mentos: true} : d),
+    ...(mt ? {mento: {ab: mt.ab, dc: mt.dc, fele: mentoFeles(text.slice(hit ? mt.hol : 0))}} : {})};
 }
 
 // ---------- a csempe sorai (a felhasználó döntése, 2026-12-25; docs/mukodes.md „A csempe sorai”) ----------
@@ -316,7 +322,7 @@ function ujHarc(maradnakVarazsok) {
     y.cond = maradnakVarazsok ? y.cond.filter(k => Sheet.varazsHatas?.(k.name)) : [];
     if (!maradnakVarazsok) y.conc = false;
   });
-  S.enc.round = 1; S.enc.active = null; selected = null; megkezdettKorok = new Set(); koncMentok.clear(); celzasVege();
+  S.enc.round = 1; S.enc.active = null; selected = null; megkezdettKorok = new Set(); koncMentok.clear(); celzasVege(); mentoVege();
   Ertesito.naplo('— Új harc —', 'round');
   save();
 }

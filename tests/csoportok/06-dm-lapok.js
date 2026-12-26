@@ -611,6 +611,127 @@ describe('Dobáskérés (DM Screen → telefon)', () => {
   });
 });
 
+describe('Mentődobásos sebzés a kijelölt célpontokra (2026-12-26)', () => {
+  const tile = x => `#tiles [data-cid="${x.cid}"]`, kij = (...l) => l.forEach(x => click(`${tile(x)} [data-act="kijelol"]`));
+  const mentoG = (x, nev) => `${tile(x)} .atk[data-label="${nev}"] [data-mento]`;
+  const kocka = (x, nev, expr, vals, opts) => { stubRnd(...vals); click(`${tile(x)} .atk[data-label="${nev}"] [data-roll="${expr}"]`, opts); };
+  const sav = () => $('#mentodobas'), hp = () => $('#mentoHp'), act = (a, x, opts) => click(`#mentodobas [data-act="${a}"]${x ? `[data-cel="${x.cid}"]` : ''}`, opts);
+  const resz = x => $(`.mcel[data-cel="${x.cid}"] .cel`).textContent, total = x => $(`.mcel .mentoTotal[data-cel="${x.cid}"]`);
+  const lapos = (id, nev) => { A(`S.library.push(normCreature(${JSON.stringify({...pc(nev, 5), id, owner: 'a@x.hu'})}))`); W.createSheet(id, {name: nev, classes: [{name: 'Rogue', level: 5}], hp: {max: 30, cur: 30}}); return A(`addToEncounter(S.library.find(c => c.id === '${id}'))`)[0]; };
+  const valasz = (id, req, t) => A(`onSheets(Object.entries(SHEETS).map(([id, s]) => id === '${id}' ? {...s, id, rolls: [{at: new Date().toISOString(), label: 'x', total: '${t}', detail: '', nat: 10, req: '${req}'}, ...s.rolls]} : {...s, id}))`);
+  const lehelet = (extra = {}) => mk('Sárkány', {actions: [{name: 'Lehelet', text: 'DC 12 Dexterity saving throw, taking 10 (3d6) fire damage on a failed save, or half as much damage on a successful one.'}], ...extra});
+  const harapo = () => mk('Pók', {actions: [{name: 'Bite', text: 'Melee Weapon Attack: +5 to hit. Hit: 6 (1d8 + 2) piercing damage, and the target must make a DC 11 Constitution saving throw, taking 9 (2d8) poison damage on a failed save, or half as much damage on a successful one.'}]});
+
+  test('a mentő kiolvasása: DC, képesség, fele vagy semmi, a hozzá kötött kockák', () => {
+    const m = t => { const r = A('mentoSzovegbol')(t); return r && [r.ab, r.dc]; };
+    eq(['DC 11 Constitution saving throw', 'Dexterity Saving Throw: DC 15', 'DC 13 CON mentő', 'WIS save (DC 14)', 'DC 15 Wisdom (Perception) check', 'advantage on Wisdom saving throws', '', null].map(m),
+      [['con', 11], ['dex', 15], ['con', 13], ['wis', 14], null, null, null, null]);
+    eq(['or half as much damage on a successful one', 'half damage on a success', 'DC 12 DEX save, half', 'sikernél fele', 'sikernél a felét', '3d6 fire damage on a failed save', 'speed is halved', 'half cover', 'felett', ''].map(A('mentoFeles')),
+      [true, true, true, true, true, false, false, false, false, false]);
+    const inf = A('atkInfo')(harapo().actions[0].text);
+    eq([inf.mento, inf.dice.map(d => [d.expr, !!d.mentos])], [{ab: 'con', dc: 11, fele: true}, [['1d8+2', false], ['2d8', true]]]);
+    eq(A('atkInfo')('3d6 fire damage, DC 12 Dexterity save').dice.map(d => d.mentos), [true], 'támadás nélkül a mentő előtti kocka is');
+    eq(A('atkInfo')('Melee Weapon Attack: +4 to hit. Hit: 1d6 slashing damage.'), {hit: '+4', dice: [{expr: '1d6', type: 'slashing'}]});
+  });
+  test('több célpont: a szörnyek rögtön dobnak, a DC-t elérő sikerül; teljes / fele; az Alkalmazig a HP és a tracker nem változik; egy lépésben visszavonható', () => {
+    const [s] = add(lehelet()), [a] = add(mk('Ork', {hp: {max: 30}})), [b] = add(mk('Farkas', {hp: {max: 30}})); kij(a, b);
+    const enc = JSON.stringify(A('S.enc.list.map(x => [x.hp, x.dead])')), nezet = JSON.stringify(W.publicView());
+    stubRnd(10, 9); click(mentoG(s, 'Lehelet'));
+    const sorrend = A('mentodobas.celok').map(c => [c.total, c.forras]); eq(sorrend, [[12, 'dm'], [11, 'dm']]);
+    const [siker, bukas] = A('mentodobas.celok').map(c => W.byId(c.cid));
+    eq([resz(siker), resz(bukas)], ['fele', 'teljes']); has(sav().textContent, 'sikerült'); has(sav().textContent, 'elbukta');
+    ok(!$('#tomegHp'), 'nyitott mentőnél nincs másik sebzésmező');
+    kocka(s, 'Lehelet', '3d6', [3, 4, 4]); eq(hp().value, '11'); has(sav().textContent, 'teljes: 11 · fele: 5');
+    eq([JSON.stringify(A('S.enc.list.map(x => [x.hp, x.dead])')), JSON.stringify(W.publicView())], [enc, nezet]);
+    act('mentoAlkalmaz'); eq([siker.hp, bukas.hp, sav().hidden, A('mentodobas'), A('kijelolt.size')], [25, 19, true, null, 2]); ok($('#tomegHp'));
+    click('#undoBtn'); eq([siker, bukas].map(x => W.byId(x.cid).hp), [30, 30]);
+  });
+  test('felülírás: DC, eredmény, 🎲 újra, teljes / fele / semmi, sikernél fele / semmi, kézi sebzés; a gépelés nem veszti el a fókuszt', () => {
+    const [s] = add(lehelet()), [a] = add(mk('Ork', {hp: {max: 40}})); kij(a);
+    stubRnd(8); click(mentoG(s, 'Lehelet')); eq([total(a).value, resz(a)], ['10', 'teljes']);
+    total(a).focus(); setVal(total(a), '1', 'input'); setVal(total(a), '15', 'input'); eq([total(a).value, resz(a), W.document.activeElement === total(a)], ['15', 'fele', true]);
+    act('mentoFele'); eq(resz(a), 'semmi'); act('mentoFele');
+    setVal('#mentodobas .mentoDc', '16', 'input'); eq(resz(a), 'teljes'); setVal('#mentodobas .mentoDc', '', 'input'); eq(A('mentodobas.dc'), 16);
+    act('mentoResz', a); eq(resz(a), 'fele'); act('mentoResz', a); eq(resz(a), 'semmi'); act('mentoResz', a); eq(resz(a), 'teljes');
+    stubRnd(3, 17); act('mentoDobas', a, {shiftKey: true}); eq([total(a).value, resz(a)], ['19', 'fele'], 'Shift: előny');
+    setVal(hp(), '21', 'input'); key(hp(), 'Enter'); eq([a.hp, sav().hidden], [30, true]);
+    click(mentoG(s, 'Lehelet')); ok(!sav().hidden); key(null, 'Escape'); eq([sav().hidden, A('kijelolt.size'), a.hp], [true, 1, 30], 'Esc: elvetés, a kijelölés marad');
+  });
+  test('célpont nélkül csak szól, a Recharge nem fogy; célponttal elfogy; új mentőnél a nem alkalmazott sebzésre figyelmeztet; a legyőzött nem dob', () => {
+    const [s] = add(mk('Sárkány')), [a] = add(mk('Ork')), [h] = add(mk('Holt')), g = mentoG(s, 'Fire Breath (Recharge 5–6)');
+    click(g); ok(sav().hidden); has(lastLog(), 'előbb jelöld ki a célpontokat'); eq(s.used, undefined);
+    kij(a, h); h.dead = true; W.render(); stubRnd(2); click(g); eq(A('mentodobas.celok').map(c => c.cid), [a.cid]); ok(Object.keys(s.used || {}).length === 1, 'elfogyott');
+    act('mentoResz', a); kocka(s, 'Fire Breath (Recharge 5–6)', '3d6', [2]); click(g); has(allLog(), '6 sebzés nem lett alkalmazva');
+    A(`S.enc.list = S.enc.list.filter(x => x.cid !== '${a.cid}')`); W.render(); eq([sav().hidden, A('mentodobas')], [true, null], 'célpont nélkül bezárul');
+  });
+  test('játékos: a telefonja kap kérést (DC nélkül), a dobása beíródik és átírható; lap nélkülinél és eredmény nélkül az Alkalmaz nem sebez', () => {
+    const [s] = add(lehelet()), p = lapos('p1', 'Aranka'), [q] = add(pc('Lap nélküli')); W.render(); kij(p, q);
+    click(mentoG(s, 'Lehelet'));
+    const req = A('SHEETS.p1.rollReq'); eq([req.kind, 'dc' in req, A('mentodobas.celok').map(c => c.total)], ['save:dex', false, [null, null]]);
+    has($(`.mcel[data-cel="${p.cid}"]`).textContent, 'a telefonján dob'); has($(`.mcel[data-cel="${q.cid}"]`).textContent, 'még nincs mentője');
+    setVal(hp(), '20', 'input'); act('mentoAlkalmaz'); eq([p.hp, q.hp, sav().hidden], [30, 30, false]); has(lastLog(), 'Még nincs mentője');
+    valasz('p1', req.id, 14); eq([total(p).value, resz(p), A('mentodobas.celok').find(c => c.cid === p.cid).forras], ['14', 'fele', 'telefon']); has(allLog(), '✔ (DC 12)'); eq(hp().value, '20', 'a beírt sebzés megmarad');
+    setVal(total(p), '5', 'input'); eq(resz(p), 'teljes', 'a DM átírhatja'); setVal(total(q), '12', 'input');
+    act('mentoAlkalmaz'); eq([W.byId(p.cid).hp, W.byId(q.cid).hp], [10, 20]);
+  });
+  test('az első eredmény számít: ha a DM dob előbb, a telefonos kérés eltűnik, és az elkésett dobás nem írja felül; a másik játékosé él', () => {
+    const [s] = add(lehelet()), p = lapos('p1', 'Aranka'), r = lapos('p2', 'Béla'); W.render(); kij(p, r);
+    click(mentoG(s, 'Lehelet')); const id = A('SHEETS.p1.rollReq.id');
+    stubRnd(3); act('mentoDobas', p); const dm = total(p).value;
+    eq([A('SHEETS.p1.rollReq'), A('SHEETS.p2.rollReq.id')], [null, id]);
+    valasz('p1', id, 25); eq(total(p).value, dm); has(allLog(), 'már volt eredménye');
+    valasz('p2', id, '✗'); eq([total(r).value, resz(r)], ['✗', 'teljes']);
+    click(mentoG(s, 'Lehelet')); ok(A('SHEETS.p1.rollReq')); act('mentoElvet'); eq([A('SHEETS.p1.rollReq'), A('SHEETS.p2.rollReq')], [null, null], 'elvetéskor nem marad kérés');
+    click(mentoG(s, 'Lehelet')); stubRnd(10); act('mentoMind'); eq([A('SHEETS.p1.rollReq'), A('mentoVarok(mentodobas).length')], [null, 0]);
+  });
+  test('harapás mérge: a célzás-sávban külön mentő; kritnél csak a harapás kockája dupla; siker: fele; egy sebzés, egy koncentráció-mentő', () => {
+    const [s] = add(harapo()), [p] = add(mk('Ork', {hp: {max: 60}})); p.conc = true; kij(p);
+    stubRnd(20); click(`${tile(s)} .atk .roll.hit`); has($('#celzas').textContent, 'KRITIKUS TALÁLAT'); has($('#celzas .dobok').textContent, 'CON 11');
+    kocka(s, 'Bite', '1d8+2', [3]); has(lastLog(), '2d8+2'); kocka(s, 'Bite', '2d8', [5]); hasNot(lastLog(), '4d8'); eq($('#celzasHp').value, '18');
+    click('#celzas [data-act="celzasAlkalmaz"]'); eq(p.hp, 60); has(lastLog(), 'előbb a mentő kell');
+    stubRnd(15); click('#celzas .dobok [data-mento]'); ok(sav().hidden, 'nem nyílik másik sáv'); eq([resz(p), $('#celzasHp').value], ['fele', '13']); has($('#celzas').textContent, '(10 helyett)');
+    click('#celzas [data-act="mentoResz"]'); eq($('#celzasHp').value, '8'); click('#celzas [data-act="mentoResz"]'); eq($('#celzasHp').value, '18');
+    click('#celzas [data-act="celzasAlkalmaz"]'); eq([p.hp, A('koncMentoi(S.enc.list[1])').length, A('celzas')], [42, 1, null]);
+  });
+  test('harapás mérge játékosnál: a telefonos dobás a célzás-sávba íródik; elvetéskor a kérés eltűnik', () => {
+    const [s] = add(harapo()), p = lapos('p1', 'Aranka'); W.render(); kij(p);
+    const tamad = () => { stubRnd(19); click(`${tile(s)} .atk .roll.hit`); click(mentoG(s, 'Bite')); };
+    tamad(); kocka(s, 'Bite', '2d8', [4]); valasz('p1', A('SHEETS.p1.rollReq.id'), 11); eq([resz(p), $('#celzasHp').value], ['fele', '4']);
+    tamad(); ok(A('SHEETS.p1.rollReq')); click('#celzas [data-act="celzasElvet"]'); eq(A('SHEETS.p1.rollReq'), null);
+  });
+  test('harapás mérge kézi számmal: a méreg nem olvad bele mentő nélkül, a telefonos siker felezi, és a beírt harapás nem vész el', () => {
+    const [s] = add(harapo()), p = lapos('p1', 'Aranka'); W.render(); kij(p); const mezo = () => $('#celzasHp');
+    stubRnd(15); click(`${tile(s)} .atk .roll.hit`); setVal(mezo(), '8', 'input'); kocka(s, 'Bite', '2d8', [5]); eq(mezo().value, '18');
+    click('#celzas [data-act="celzasAlkalmaz"]'); eq(p.hp, 30, 'mentő nélkül nem sebez');
+    click('#celzas [data-act="celzasFele"]'); eq(mezo().value, '18', 'mentő előtt a ½ nem felez'); has(lastLog(), 'előtt a mentő kell');
+    click('#celzas .dobok [data-mento]'); valasz('p1', A('SHEETS.p1.rollReq.id'), 15); eq(mezo().value, '13');
+    setVal(total(p), '3', 'input'); eq(mezo().value, '18'); kocka(s, 'Bite', '2d8', [2]); eq(mezo().value, '12', 'újradobva is megmarad a 8');
+    setVal(mezo(), '7', 'input'); has($('#celzas').textContent, 'kézi szám'); click('#celzas [data-act="mentoDobas"]'); eq(mezo().value, '7', 'a beírt végösszeg nem változik');
+    click('#celzas [data-act="celzasAlkalmaz"]'); eq(W.byId(p.cid).hp, 23);
+  });
+  test('célzás és mentő együtt: „Mégsem talált” visszavonja a kérést; más kijelölteknek csoportos mentő; a nem célzott támadás lezárja a csoportosat; csak a mentőről szóló kocka mentős', () => {
+    const [s] = add(harapo()), p = lapos('p1', 'Aranka'), [o] = add(mk('Ork')); W.render(); kij(p);
+    stubRnd(15); click(`${tile(s)} .atk .roll.hit`); click(mentoG(s, 'Bite')); ok(A('SHEETS.p1.rollReq'));
+    click('#celzas [data-act="celzasAtvalt"]'); eq(A('SHEETS.p1.rollReq'), null); click('#celzas [data-act="celzasAtvalt"]');
+    kij(o); click(mentoG(s, 'Bite')); eq([A('celzas'), A('mentodobas.celok.length'), A('mentodobas.gombok').map(g => g.expr)], [null, 2, ['2d8']]);
+    click(`${tile(s)} .atk .roll.hit`); eq([sav().hidden, A('SHEETS.p1.rollReq')], [true, null]);
+    const d = t => A('atkInfo')('Melee Weapon Attack: +5 to hit. Hit: 1d6 damage. DC 13 Strength saving throw or be pushed 10 ft. and prone. ' + t).dice.map(y => !!y.mentos);
+    eq([d('On a charge it deals 2d6 fire damage.'), d('A creature takes 2d6 fire damage on a failed save.')], [[false, false], [false, true]]);
+  });
+  test('NPC varázslatsora a statblokkban: a mentő gombja a leírásból (DC, fele), és a sebzése a mentőhöz kötött', () => {
+    A(`rulebook = ${JSON.stringify({version: 't', counts: {}, rb: {spells: [{n: 'Lightning Bolt', l: 3, sc: 'Evocation', tx: 'Each creature must make a Dexterity saving throw. A creature takes 8d6 lightning damage on a failed save, or half as much damage on a successful one.'}]}})}`);
+    const [x] = add(mk('Mágus', {traits: [{name: 'Spellcasting', text: 'The mage is a 5th-level spellcaster (spell save DC 14, +6 to hit).\n3rd level (2 slots): Lightning Bolt'}]}));
+    A(`selected = '${x.cid}'`); W.render(); const sor = $('#detail .csik[data-label="Lightning Bolt"]'), m = sor.querySelector('[data-mento]').dataset;
+    eq([m.mento, m.dc, m.fele, sor.querySelector('[data-roll="8d6"]').dataset.mentos], ['dex', '14', '1', '1']);
+  });
+  test('figyelmeztetések (ellenállás, Magic Resistance, Evasion, bénult) és befecskendezés; a statblokkból is indul', () => {
+    const [s] = add(lehelet({name: XSS})), [a] = add(mk(XSS + ' cél', {resist: XSS + ' fire', traits: [{name: 'Magic Resistance', text: 'x'}, {name: 'Evasion', text: 'x'}]})); a.cond.push({name: 'Paralyzed', rounds: null});
+    kij(a); A(`selected = '${s.cid}'`); W.render(); stubRnd(5); click('#detail .csik[data-label="Lehelet"] [data-mento]');
+    for (const x of ['Magic Resistance', 'Evasion', 'Paralyzed', 'ellenállás: <img']) has(sav().textContent, x);
+    stubRnd(1); click('#detail .csik[data-label="Lehelet"] [data-roll="3d6"]'); eq(hp().value, '3'); assertNoXss();
+  });
+});
+
 describe('Multiclass: DM-jelzés a naplóban (TERV-multiclass.md, 3. lépés)', () => {
   test('új osztály nem teljesülő feltétellel: ⚠ sor egyszer, a régi lap szerint; teljesülőnél, első betöltéskor és szabálykönyv nélkül nincs; gonosz név nem fut', async () => {
     const elotte = A('rulebook');
@@ -1359,8 +1480,9 @@ describe('A csempe sorai (DM Screen)', () => {
       const s = A('SHEETS.p1'), d = n => W.Sheet.varazsDobasok(s, s.spells.find(y => y.name === n), W.__rb.spells.find(y => y.n === n));
       const g = n => [...sor(n).querySelectorAll('.roll')].map(e => [e.textContent, e.dataset.type ?? '']);
       eq(g('Teszt Nyíl'), [[W.Sheet.sgn(d('Teszt Nyíl').cast.atk), ''], ['2d10 🔥', 'fire']], '5. szinten a cantrip két kocka');
-      eq(g('Teszt Gyógy'), [['1d8+3', '-']]); eq(g('Teszt Gömb'), [['8d6 🔥', 'fire']]);
-      eq(sor('Teszt Gömb').querySelector('small').textContent, 'DEX ' + d('Teszt Gömb').cast.dc);
+      eq(g('Teszt Gyógy'), [['1d8+3', '-']]); eq(g('Teszt Gömb'), [['8d6 🔥', 'fire'], ['DEX ' + d('Teszt Gömb').cast.dc, '']], 'a mentő is gomb');
+      eq(sor('Teszt Gömb').querySelector('[data-mento]').dataset.fele, W.__rb.spells.find(y => y.n === 'Teszt Gömb').tx.includes('half') ? '1' : '0');
+      eq(sor('Teszt Gömb').querySelector('[data-roll]').dataset.mentos, '1', 'a mentőhöz kötött sebzés');
       // a Rage a fegyverhez jár, a varázslathoz nem (akkor sem, ha azonos nevű támadás van a lapon)
       A(`SHEETS.p1.attacks.push({name: 'Teszt Gömb', hit: '+6', dmg: '1d8 fire', note: ''})`);
       W.rnd = () => 1; click(sor('Teszt Gömb').querySelector('.roll')); has(lastLog(), '<b>8</b>'); hasNot(lastLog(), 'Rage');

@@ -2,7 +2,7 @@
 // A kérés a lap rollReq mezőjébe megy (csak a DM írja); a válasz a lap rolls listájában jön vissza (req = a kérés azonosítója), a jatekosDobasok naplózza és ide adja; a ✕ a rollSkip-be.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('dobaskeres', N) és az index.html-ben a dobaskeres.js?v=N és a VART_MODULOK.
 'use strict';
-modul('dobaskeres', 2);
+modul('dobaskeres', 3);
 
 // a DM Screen memóriájában: a kérések (a DC csak itt van, a játékos nem látja); a legutóbbi a Csapat nézet állapotsora
 let keresek = [];  // [{id, kind, label, mode, dc, ids, at}], legújabb elöl
@@ -49,16 +49,16 @@ function dobastKer(ids, kind, mode = '', dc = null) {
   return {keres: keres.ids.length ? keres : null, helyben};
 }
 const dcSzoveg = dc => dc != null ? ` (DC ${dc})` : '';
-// a kérés visszavonása: akinél még vár, onnan törlődik
-function keresVisszavon(keresId) {
+// a kérés visszavonása: akinél még vár, onnan törlődik; csak: egyetlen lapról (helyette már van eredmény), a többieknél a kérés él
+function keresVisszavon(keresId, csak = null) {
   const k = keresek.find(x => x.id === keresId);
   if (!k || regiFajl()) return false;
   const at = new Date().toISOString(), by = authInfo.email || 'DM';
-  for (const id of k.ids) if (SHEETS[id]?.rollReq?.id === keresId) {
+  for (const id of k.ids) if ((!csak || id === csak) && SHEETS[id]?.rollReq?.id === keresId) {
     SHEETS[id] = Sheet.norm({...SHEETS[id], rollReq: null});
     if (Tar.kapcsolva()) Tar.lapok.mezok(id, {rollReq: null, updatedAt: at, updatedBy: by}).catch(() => {});
   }
-  k.visszavonva = true;
+  if (!csak) k.visszavonva = true;
   return true;
 }
 // ki hol tart: dobott (az eredménnyel), vár, kihagyta (✕ a telefonon), lejárt
@@ -86,6 +86,8 @@ function keresValasz(id, r) {
     if (volt) save();
     return volt ? ' → Initiative beírva' : '';
   }
+  // a nyitott mentő-sávé: beíródik; ha a DM előbb dobott vagy döntött, az marad
+  if (mentoValasz(id, r.req, r.total)) return ' (már volt eredménye, nem számít)';
   const n = parseInt(r.total);
   return k.dc == null ? '' : !Number.isFinite(n) ? ' ✖' : n >= k.dc ? ` ✔ (DC ${k.dc})` : ` ✖ (DC ${k.dc})`;
 }

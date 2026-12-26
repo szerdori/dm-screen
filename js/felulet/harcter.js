@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 30);
+modul('harcter', 31);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -52,7 +52,7 @@ function linkify(s) {
 function render() {
   if (document.activeElement) regiMezok.add(document.activeElement);  // ha a rajzolás lecseréli, a kikerülése nem számít kilépésnek
   $('#roundNo').textContent = S.enc.round || 1;
-  renderSorrend(); renderKijeloles(); renderCelzas(); renderTiles(); renderDetail(); renderDiff(); renderNag(); renderVissza(); broadcast();
+  renderSorrend(); renderKijeloles(); renderCelzas(); renderMentodobas(); renderTiles(); renderDetail(); renderDiff(); renderNag(); renderVissza(); broadcast();
   if (tamadashozSzabalyKell()) szabalykonyvKell(rajzolGepelesKozben);  // a lapos harcosok fegyvereinek leírása és plusz sebzése
 }
 // ↩ Visszavonás gomb: szürke, ha nincs mit; fölé állva látszik, mit von vissza
@@ -179,7 +179,7 @@ function csempeSorHtml(x, j, allas) {
     (rech ? rechJel(allas.find(r => r.fajta === 'rech' && r.forras === a.name), rech) : '') +
     (inf.hit ? `<span class="roll hit" data-hit="${inf.hit}" title="${TIP_HIT}">${inf.hit}</span>` : '') +
     inf.dice.slice(0, 3).map(d => { const t = d.nem ? '' : Sheet.dmgType(d.type);  // az ismert típus ikonnal, a neve a súgóban
-      return `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(t)}" title="${t ? esc(t) + ' – ' : ''}${TIP_DMG}">${d.expr}${Sheet.sebzesIkon(t)}</span>${d.type && !t ? `<small class="muted">${esc(d.type)}</small>` : ''}`; }).join(' ') + pluszGombok(harcTamadas(x, a.name)?.pluszok) + '</div>';
+      return `<span class="roll" data-roll="${d.expr}" data-type="${d.nem ? '-' : esc(t)}"${d.mentos ? ' data-mentos="1"' : ''} title="${t ? esc(t) + ' – ' : ''}${TIP_DMG}">${d.expr}${Sheet.sebzesIkon(t)}</span>${d.type && !t ? `<small class="muted">${esc(d.type)}</small>` : ''}`; }).join(' ') + mentoGomb(inf.mento) + pluszGombok(harcTamadas(x, a.name)?.pluszok) + '</div>';
 }
 // kitett varázslat: név, spell attack, sebzés / gyógyítás kocka az ikonnal, mentő + DC; a data-varazs miatt a fegyverhatások (Rage…) nem járnak hozzá
 function csempeVarazsHtml(v) {
@@ -187,8 +187,8 @@ function csempeVarazsHtml(v) {
   if (!d) return `<div class="atk"><span class="an csak" title="${nev}">${nev}</span></div>`;
   return `<div class="atk" data-varazs data-label="${nev}" data-kind="${esc(v.fajta)}"><span class="an" title="${nev}">${nev}${d.darab > 1 ? ` (×${esc(d.darab)})` : ''}</span>` +
     (d.atk ? `<span class="roll hit" data-hit="${esc(sgn(d.cast.atk))}" title="${TIP_HIT}">${esc(sgn(d.cast.atk))}</span>` : '') +
-    (d.kocka ? `<span class="roll" data-roll="${esc(d.kocka)}" data-type="${d.gyogy ? '-' : esc(d.dt)}" title="${esc(d.gyogy ? 'gyógyítás – ' : d.tip.length ? d.tip.join(' / ') + ' – ' : '')}${TIP_DMG}">${esc(d.kocka)}${Sheet.sebzesIkon(...d.tip)}</span>` : '') +
-    (d.mento ? `<small class="muted">${esc(d.mento.toUpperCase())} ${esc(d.cast.dc)}</small>` : '') + '</div>';
+    (d.kocka ? `<span class="roll" data-roll="${esc(d.kocka)}" data-type="${d.gyogy ? '-' : esc(d.dt)}"${d.mento && !d.atk ? ' data-mentos="1"' : ''} title="${esc(d.gyogy ? 'gyógyítás – ' : d.tip.length ? d.tip.join(' / ') + ' – ' : '')}${TIP_DMG}">${esc(d.kocka)}${Sheet.sebzesIkon(...d.tip)}</span>` : '') +
+    (d.mento ? mentoGomb({ab: d.mento, dc: d.cast.dc, fele: v.fele}) : '') + '</div>';
 }
 // a „☰ Csempe sorai” ablak: minden lehetséges sor szakaszonként, pipával
 function csempeAblakHtml(x) {
@@ -355,7 +355,7 @@ function csik(x, mi, {label = '', kind = '', nev, kicsi = '', gombok = '', tx = 
 }
 const csikHit = b => `<span class="roll hit rb" data-hit="${esc(b)}" title="${TIP_HIT}">${esc(b)}</span>`;
 // a sebzés típusa ikonnal (Sheet.sebzesIkon, mint a telefonos lapon), a neve a súgóban; tipusok: ha a típus kétféle lehet (pl. radiant / necrotic), mindkettő
-const csikDmg = (expr, type, tipusok = [type]) => { const l = tipusok.filter(t => Sheet.DMG_IKON[t]); return `<span class="roll rb" data-roll="${esc(expr)}" data-type="${esc(type)}" title="${l.length ? esc(l.join(' / ')) + ' – ' : ''}${TIP_DMG}">${esc(expr)}${Sheet.sebzesIkon(...l)}</span>`; };
+const csikDmg = (expr, type, tipusok = [type], mentos = false) => { const l = tipusok.filter(t => Sheet.DMG_IKON[t]); return `<span class="roll rb" data-roll="${esc(expr)}" data-type="${esc(type)}"${mentos ? ' data-mentos="1"' : ''} title="${l.length ? esc(l.join(' / ')) + ' – ' : ''}${TIP_DMG}">${esc(expr)}${Sheet.sebzesIkon(...l)}</span>`; };
 // a nyitott slotválasztó a csík alatt: a lény slotjai a varázslat szintjén és fölötte
 // forras: csak ennek a varázslásnak a slotjai (nélküle mindé); konc: data-konc a gombokon (null = nincs ilyen attribútum); up: a magasabb slot erősebb
 function castValasztoHtml(x, nev, {szint, forras, konc = null, up}) {
@@ -369,7 +369,7 @@ function elemCsik(c, x, e, k, i) {
   const kocka = inf.dice.filter(d => !d.nem).slice(0, 3), tipusok = [...new Set(kocka.map(d => d.type).filter(Boolean))];
   // játékosnál nincs ⚡ Erőforrások blokk: ott a Recharge kézi ⟳ dobása a csíkban marad
   const rech = c.kind === 'pc' ? (e.name.match(/\(Recharge\s+(\d)/i) || [])[1] : '';
-  const gombok = (rech ? `<span class="roll rb" data-rech="${esc(rech)}" title="${TIP_RECH}">⟳${esc(rech)}</span>` : '') + (inf.hit ? csikHit(inf.hit) : '') + kocka.map(d => csikDmg(d.expr, Sheet.dmgType(d.type))).join('');
+  const gombok = (rech ? `<span class="roll rb" data-rech="${esc(rech)}" title="${TIP_RECH}">⟳${esc(rech)}</span>` : '') + (inf.hit ? csikHit(inf.hit) : '') + kocka.map(d => csikDmg(d.expr, Sheet.dmgType(d.type), undefined, d.mentos)).join('') + mentoGomb(inf.mento, 'rb');
   const nev = e.name.replace(/\s*\([^)]*\)/g, '').trim() || e.name || String(tx).slice(0, 40) + (String(tx).length > 40 ? '…' : '');  // név nélküli elemnél a szöveg eleje
   // varázslat a szekcióban (a neve szerint: „Web (2. szint)”, „Fire Bolt (cantrip)”; 2026-11-28): „lvl N” a név után, és ✨ Cast a lény slotjaiból, mint a Varázslatok alatt
   const sp = x && c.kind !== 'pc' ? npcElemVarazslat(e) : null;
@@ -400,7 +400,7 @@ function npcSpellSor(x, v, s, nev, allas) {
   if (kocka && !szint) { const k = Sheet.cantripKocka(tx, v.szint); if (k) kocka = kocka.replace(/^\d*d\d+/i, k); }
   const darab = kocka && !szint ? Sheet.cantripDarab(tx, v.szint) : 1, tip = Sheet.spellSebzesTipus(tx);
   // a szint nem itt, hanem a név után („lvl 2”, halványan, mint a telefonos lapon); itt az iskola, idő, távolság…
-  const info = [r ? Sheet.spellLine(r).replace(/^(?:\d+\w* level|Cantrip)(?: · )?/, '') : '', mento ? `${mento.toUpperCase()} ${v.dc}` : '', gyogy ? 'gyógyítás' : ''].filter(Boolean).join(' · ');
+  const info = [r ? Sheet.spellLine(r).replace(/^(?:\d+\w* level|Cantrip)(?: · )?/, '') : '', gyogy ? 'gyógyítás' : ''].filter(Boolean).join(' · ');
   // a keret: slotos sor → választó; X/day → a saját (vagy a közös) kulcs; at will / cantrip → nem fogy (Cast csak koncentrációnál)
   const napKulcs = s.fajta === 'nap' ? s.kulcsok?.[nev] || '' : '', nevKi = r?.n || nev, up = /at higher levels|higher[- ]level/i.test(tx);
   const nap = napKulcs && allas.find(a => a.kulcs === napKulcs), id = x.cid + '|' + nev, nyitva = npcCastNyitva === id;
@@ -408,7 +408,7 @@ function npcSpellSor(x, v, s, nev, allas) {
     : nap ? `<button class="small cast" data-act="npcCast" data-k="${esc(nap.kulcs)}" data-n="${esc(nev)}" ${nap.used >= nap.max ? 'disabled title="Elfogyott"' : ''}>✨ Cast${s.each ? ` <small>${esc(nap.max - nap.used)}/${esc(nap.max)}</small>` : ''}</button>`
     : r?.k ? `<button class="small cast" data-act="npcCast" data-k="" data-n="${esc(nev)}">✨ Cast</button>` : '';
   const pick = nyitva ? castValasztoHtml(x, nev, {szint, forras: v.forras, up}) : '';
-  const gombok = (atk ? csikHit(sgn(v.atk)) : '') + (kocka ? csikDmg(kocka, gyogy ? '-' : tip.length === 1 ? tip[0] : Sheet.dmgType(tx), gyogy ? [] : tip) : '') + (r?.k ? '<span class="hint" title="koncentráció">🌀</span>' : '') + cast;
+  const gombok = (atk ? csikHit(sgn(v.atk)) : '') + (kocka ? csikDmg(kocka, gyogy ? '-' : tip.length === 1 ? tip[0] : Sheet.dmgType(tx), gyogy ? [] : tip, !!mento && !atk) : '') + (mento ? mentoGomb({ab: mento, dc: v.dc, fele: mentoFeles(tx)}, 'rb') : '') + (r?.k ? '<span class="hint" title="koncentráció">🌀</span>' : '') + cast;
   return csik(x, 'sp:' + v.forras + ':' + nev, {label: nevKi, kind: tamadasFajta(nev, tx), nev: esc(nevKi) + (szint || r || s.fajta === 'cantrip' ? ` <span class="lvl">${szint ? 'lvl ' + esc(szint) : 'cantrip'}</span>` : '') + (darab > 1 ?` <span class="hint">(×${esc(darab)})</span>` : ''), kicsi: esc(info), gombok,
     tx: r ? esc(r.tx).replace(/\n/g, '<br>') : `<span class="hint">${esc(NINCS_LEIRAS[szabalyAllapot()])}</span>`}) + pick;
 }

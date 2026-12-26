@@ -1,7 +1,7 @@
 // Célzás-sáv (felület): „Támadó → Célpont” a csempék fölött – eredmény, felülírás, a támadás sebzésgombjai, beírás és Alkalmaz (celzas.js).
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('celzas-sav', N) és az index.html-ben a celzas-sav.js?v=N és a VART_MODULOK.
 'use strict';
-modul('celzas-sav', 1);
+modul('celzas-sav', 2);
 
 // a támadás sorának sebzésgombjai; hatas: a lap fegyverhatása csak a sor első kockájához jár (mint a '.roll' szabályban, akciok.js)
 function celzasSavGombok(sor) {
@@ -10,7 +10,7 @@ function celzasSavGombok(sor) {
     const type = r.dataset.type || '', kulcs = r.dataset.roll + '|' + type;
     if (type === '-' || volt.has(kulcs)) continue;
     volt.add(kulcs);
-    ki.push({expr: r.dataset.roll, type, plusz: r.classList.contains('plusz'), hatas: !r.classList.contains('plusz') && !r.closest('[data-varazs]') && sor.querySelector('[data-roll]') === r});
+    ki.push({expr: r.dataset.roll, type, plusz: r.classList.contains('plusz'), hatas: !r.classList.contains('plusz') && !r.closest('[data-varazs]') && sor.querySelector('[data-roll]') === r, mentos: r.dataset.mentos === '1'});
   }
   return ki.slice(0, 5);
 }
@@ -18,15 +18,26 @@ function celzasSavGombok(sor) {
 function celzasIndit(x, dobas, el) {
   const kik = kijeloltek();
   // ugyanennek a támadónak a nem célzott támadása is lezárja a régit: a sebzése ne a korábbi célpontnál gyűljön
-  if (kik.length !== 1 || kik[0] === x) { if (celzasFriss()?.tamado === x.cid) { celzasLezar(); renderCelzas(); } return; }
-  const sor = el.closest('[data-label]');
+  if (kik.length !== 1 || kik[0] === x) {
+    if (celzasFriss()?.tamado === x.cid) celzasLezar();
+    if (mentoFriss()?.tamado === x.cid) mentoLezar();
+    mentoSavRajzol(); return;
+  }
+  const sor = el.closest('[data-label]'), m = sor?.querySelector('[data-mento]')?.dataset;
   celzasUj({tamado: x.cid, cel: kik[0].cid, label: sor?.dataset.label || el.dataset.label || '', kind: el.closest('[data-kind]')?.dataset.kind || '',
-    varazs: !!el.closest('[data-varazs]'), total: dobas.total, nat: dobas.nat, gombok: celzasSavGombok(sor)});
-  renderCelzas();
+    varazs: !!el.closest('[data-varazs]'), total: dobas.total, nat: dobas.nat, gombok: celzasSavGombok(sor), mentoAlap: m ? {ab: m.mento, dc: +m.dc, fele: m.fele === '1'} : null});
+  mentoSavRajzol();
 }
+// a sebzésgombok sora; a burkoló adatai, mint a csempe során: így a gomb a '.roll' szabályon ugyanúgy dob (g: a célzás vagy a csoportos mentő)
+function savDobokHtml(g, elobb = '') {
+  const gombok = g.gombok.map(y => `<span class="roll${y.plusz ? ' plusz' : ''}" data-roll="${esc(y.expr)}" data-type="${esc(y.type)}" data-hatas="${y.hatas ? 1 : 0}" title="${y.type ? esc(y.type) + ' – ' : ''}${y.mentos ? 'a mentőhöz kötött sebzés – ' : ''}${TIP_DMG}">${y.plusz ? '＋' : ''}${esc(y.expr)}${Sheet.sebzesIkon(y.type)}${y.mentos ? ' 🛡' : ''}</span>`).join('');
+  return gombok || elobb ? `<div class="row dobok" data-cid="${esc(g.tamado)}" data-label="${esc(g.label)}" data-kind="${esc(g.kind)}"${g.varazs ? ' data-varazs' : ''}>${gombok ? `<span class="hint">Sebzés:</span>${gombok}` : ''}${elobb}</div>` : '';
+}
+const savReszekHtml = (g, akcio) => g.reszek.map((r, i) => `<span class="resz">${esc(reszErtek(g, r))}${reszErtek(g, r) !== r.total ? ` <small>(${esc(r.total)} helyett)</small>` : ''}${r.type ? ' ' + esc(r.type) : ''} <button class="small" ${akcio} data-i="${i}" title="Rész törlése">✕</button></span>`).join('');
 // a sáv a csempék fölött; a beírt érték és a fókusz újrarajzoláskor megmarad
-function renderCelzas() {
-  const el = $('#celzas'), c = celzasFriss(), regi = $('#celzasHp'), fokusz = !!regi && document.activeElement === regi;
+function renderCelzas() { const el = $('#celzas'); mentoMezoOriz(el, () => celzasSavHtml(el)); }
+function celzasSavHtml(el) {
+  const c = celzasFriss(), regi = $('#celzasHp'), fokusz = !!regi && document.activeElement === regi;
   el.hidden = !c;
   if (!c) { el.innerHTML = ''; return; }
   const osszeg = celzasOsszeg(), krit = c.talalt && c.krit;
@@ -38,14 +49,15 @@ function renderCelzas() {
       ${c.talalt ? `<button class="small ${c.krit ? 'on' : ''}" data-act="celzasKrit" aria-pressed="${c.krit}" title="Kritikus: a további sebzésdobások dupla kockával">Krit</button>` : ''}
       <button class="small" data-act="celzasElvet" title="Esc">✕ Elvetés</button></div>`;
   if (!c.talalt) { el.innerHTML = fej; return; }
-  const gombok = c.gombok.map(g => `<span class="roll${g.plusz ? ' plusz' : ''}" data-roll="${esc(g.expr)}" data-type="${esc(g.type)}" data-hatas="${g.hatas ? 1 : 0}" title="${g.type ? esc(g.type) + ' – ' : ''}${TIP_DMG}">${g.plusz ? '＋' : ''}${esc(g.expr)}${Sheet.sebzesIkon(g.type)}</span>`).join('');
-  // a burkoló adatai, mint a csempe során: így a gomb a '.roll' szabályon ugyanúgy dob
-  el.innerHTML = fej + (gombok ? `<div class="row dobok" data-cid="${esc(c.tamado)}" data-label="${esc(c.label)}" data-kind="${esc(c.kind)}"${c.varazs ? ' data-varazs' : ''}><span class="hint">Sebzés:</span>${gombok}</div>` : '') +
-    `<div class="row">${c.reszek.map((r, i) => `<span class="resz">${esc(r.total)}${r.type ? ' ' + esc(r.type) : ''} <button class="small" data-act="celzasReszKi" data-i="${i}" title="Rész törlése">✕</button></span>`).join('')}
+  // a sor mentője (pl. harapás mérge): a kattintásig gomb, utána a célpont eredménye
+  const mentoSor = c.mento ? `<div class="row celok">${mentoFejHtml(c.mento, 'c')}${mentoCelHtml(c.mento, c.mento.celok[0], 'c')}</div>` : '';
+  el.innerHTML = fej + savDobokHtml(c, c.mentoAlap && !c.mento ? `<span class="hint">Mentő:</span>${mentoGomb(c.mentoAlap)}` : '') + mentoSor +
+    `<div class="row">${savReszekHtml(c, 'data-act="celzasReszKi"')}
       <input id="celzasHp" type="number" min="0" placeholder="sebzés" title="Enter = Alkalmaz; kézzel is beírható">
+      ${c.kezi != null ? '<span class="hint" title="A beírt szám nem változik a mentő szerint; a később dobott rész hozzáadódik. Üresre törölve ismét a részek összege érvényes.">kézi szám</span>' : ''}
       <button class="small" data-act="celzasFele" title="Fele, lefelé kerekítve">½</button>
       <button class="small" data-act="celzasDupla">×2</button>
-      <button class="dmg" data-act="celzasAlkalmaz">Alkalmaz</button></div>` +
+      <button class="dmg" data-act="celzasAlkalmaz">Alkalmaz</button></div>` + (c.mento ? mentoFigyHtml(c.mento) : '') +
     celzasFigyelmeztetesek().map(([nev, tx]) => `<div class="figy">⚠ ${esc(nev)}: ${esc(tx)}</div>`).join('');
   const uj = $('#celzasHp');
   uj.value = ertek; uj.dataset.osszeg = String(osszeg);
@@ -56,6 +68,7 @@ function celzasSavAlkalmaz() {
   const mezo = $('#celzasHp'); if (!mezo) return;
   const n = parseInt(mezo.value);
   if (Number.isNaN(n)) { mezo.focus(); return; }
+  if (celzasFriss() && celzasMentoKell()) { log(`⚠ ${esc(nameOf(byId(celzas.cel)))}: előbb a mentő kell a hozzá kötött sebzéshez (vagy írd be kézzel a sebzést)`, 'warn'); return; }
   const x = celzasAlkalmaz(Math.max(0, n));
   if (!x) return;
   if (x.dead) kijelolt.delete(x.cid);

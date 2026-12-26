@@ -1,7 +1,7 @@
 // Telefonos karakterlapok szinkronja (logika, DOM nélkül): lap ↔ könyvtári lény és harcbeli példány, shadow-összevetéssel (SZERZODES.md).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('lapszinkron', N) és az index.html-ben a lapszinkron.js?v=N és a VART_MODULOK.
 'use strict';
-modul('lapszinkron', 27);
+modul('lapszinkron', 28);
 
 // ---------- telefonos karakterlapok (sheets/{könyvtár-id}, formátum: sheet.js) ----------
 // A lap a játékosé: a telefonján írja, a DM Screen élőben figyeli, és a könyvtári lényt + a harcban lévő példányát frissíti belőle.
@@ -149,7 +149,7 @@ function harcVarazsSorok(x) {
   const rb = betoltottSzabalykonyv();
   return s.spells.filter(sp => sp.harc).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, 'en', {sensitivity: 'base'})).map(sp => {
     const r = rb && Sheet.byRef(rb.spells || [], sp.ref, sp.name);
-    return {nev: sp.name, fajta: r ? Sheet.varazsFajta(r.tx) : '', dobas: r ? Sheet.varazsDobasok(s, sp, r) : null};
+    return {nev: sp.name, fajta: r ? Sheet.varazsFajta(r.tx) : '', dobas: r ? Sheet.varazsDobasok(s, sp, r) : null, fele: mentoFeles(r?.tx)};
   });
 }
 // amire a harcos a lapja szerint koncentrál; nem koncentrál, nincs lapja, saját állást tart, vagy a név nem ismert: ''

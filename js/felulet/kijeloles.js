@@ -1,7 +1,7 @@
 // Kijelölés (felület): több harcos egyszerre – közös sebzés célpontonként teljes / fele / semmi (pl. Fireball mentővel), gyógyítás, állapot. A kijelölés csak a memóriában van.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('kijeloles', N) és az index.html-ben a kijeloles.js?v=N és a VART_MODULOK.
 'use strict';
-modul('kijeloles', 1);
+modul('kijeloles', 2);
 
 const kijelolt = new Map();  // harcos-azonosító → a sebzés aránya (ARANY_HU)
 const ARANY_HU = {1: 'teljes', 0.5: 'fele', 0: 'semmi'};
@@ -17,19 +17,21 @@ function renderKijeloles() {
   const el = $('#tomeg'), kik = kijeloltek(), regi = $('#tomegHp'), ertek = regi?.value || '', fokusz = !!regi && document.activeElement === regi;
   el.hidden = !kik.length;
   if (!kik.length) { el.innerHTML = ''; return; }
+  const sebzes = !mentoFriss();  // nyitott mentő-sávnál ott a sebzés és a célpontonkénti rész
   el.innerHTML = `<div class="row"><b>${esc(kik.length)} kijelölve</b>
-      <input id="tomegHp" type="number" min="0" placeholder="pl. 28" title="Enter = sebzés">
+      ${sebzes ? `<input id="tomegHp" type="number" min="0" placeholder="pl. 28" title="Enter = sebzés">
       <button class="dmg" data-act="tomegSebzes" title="Mindenki a neve mellett jelzett részt kapja (teljes, fele – lefelé kerekítve –, semmi)">− Sebzés</button>
-      <button class="heal" data-act="tomegGyogyit" title="Mindenki a teljes értéket kapja">+ Gyógyítás</button>
+      <button class="heal" data-act="tomegGyogyit" title="Mindenki a teljes értéket kapja">+ Gyógyítás</button>` : ''}
       <button data-act="tomegAllapot">＋ Állapot</button>
       <span class="grow"></span>
       <button class="small" data-act="tomegEllenfelek" title="Minden élő ellenfél kijelölése">Összes ellenfél</button>
-      <button class="small" data-act="tomegVege" title="Esc">✕ Kijelölés vége</button></div>
+      <button class="small" data-act="tomegVege" title="Esc">✕ Kijelölés vége</button></div>${!sebzes ? '' : `
     <div class="row celok"><span class="hint">Mennyi sebzést kap? Kattints a névre a váltáshoz:</span>${kik.map(x => {
       const a = kijelolt.get(x.cid);
       return `<button class="small cel" data-act="tomegArany" data-cel="${esc(x.cid)}" data-arany="${esc(a)}">${esc(nameOf(x))}: <b>${ARANY_HU[a]}</b></button>`;
-    }).join('')}</div>`;
+    }).join('')}</div>`}`;
   const uj = $('#tomegHp');
+  if (!uj) return;
   uj.value = ertek; if (fokusz) uj.focus({preventScroll: true});
 }
 // a közös sebzés / gyógyítás alkalmazása; a mező kiürül, a kijelölés megmarad (pl. utána állapotot is kaphatnak), a legyőzöttek kiesnek
