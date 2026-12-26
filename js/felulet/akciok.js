@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 33);
+modul('akciok', 34);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -74,6 +74,14 @@ const AKCIOK = {
   tomegVege: () => { kijelolt.clear(); render(); },
   tomegSebzes: () => tomegAlkalmaz(false),
   tomegGyogyit: () => tomegAlkalmaz(true),
+  // célzás-sáv (celzas-sav.js): a támadás a kijelölt célpontra
+  celzasAtvalt: () => { celzasAtvalt(); renderCelzas(); },
+  celzasKrit: () => { celzasKrit(); renderCelzas(); },
+  celzasElvet: () => { celzasVege(); renderCelzas(); },
+  celzasReszKi: el => { celzasReszKi(+el.dataset.i); renderCelzas(); },
+  celzasFele: () => { celzasSzoroz(0.5); renderCelzas(); },
+  celzasDupla: () => { celzasSzoroz(2); renderCelzas(); },
+  celzasAlkalmaz: () => celzasSavAlkalmaz(),
   tomegAllapot: () => { openModal(condValasztoHtml(kijeloltek().map(x => x.cid))); $('#cvKor').focus(); },
   condClose: () => closeModal(),
   condNyit: el => { openModal(condValasztoHtml([harcos(el).cid])); $('#cvKor').focus(); },
@@ -376,11 +384,18 @@ const KATTINTASOK = [
     const x = cidEl ? byId(cidEl.dataset.cid) : null;
     const who = x ? nameOf(x) : '';
     const label = r.closest('[data-label]')?.dataset.label || r.dataset.label || '';
-    if (r.dataset.hit) rollHit(r.dataset.hit, who, label || 'Támadás', dobasMod(e), harcFx(x, r.dataset.d20 || 'atk'));
-    // a lap fegyverhatásai (Rage, Hunter's Mark…) csak a támadás első sebzéskockájához járnak, mint a telefon egyetlen sebzésgombjánál
-    else if (r.dataset.roll) rollDmg(r.dataset.roll, who, label || 'Dobás', e.shiftKey, r.dataset.type === '-' ? null : {type: r.dataset.type || '', kind: r.closest('[data-kind]')?.dataset.kind || ''},
-      !r.classList.contains('plusz') && !r.closest('[data-varazs]') && r.closest('[data-label]')?.querySelector('[data-roll]') === r ? harcSebzes(x, label) : null);
-    else if (r.dataset.rech) {
+    if (r.dataset.hit) {
+      const d20 = r.dataset.d20 || 'atk', dobas = rollHit(r.dataset.hit, who, label || 'Támadás', dobasMod(e), harcFx(x, d20));
+      if (x && d20 === 'atk') celzasIndit(x, dobas, r);
+    } else if (r.dataset.roll) {
+      // a lap fegyverhatásai (Rage, Hunter's Mark…) csak a támadás első sebzéskockájához járnak, mint a telefon egyetlen sebzésgombjánál (a célzás-sávban: data-hatas)
+      const elso = r.dataset.hatas != null ? r.dataset.hatas === '1'
+        : !r.classList.contains('plusz') && !r.closest('[data-varazs]') && r.closest('[data-label]')?.querySelector('[data-roll]') === r;
+      const cel = celzasEgyezik(x?.cid, label, r.dataset.type);
+      const dobas = rollDmg(r.dataset.roll, who, label || 'Dobás', e.shiftKey || !!(cel?.talalt && cel.krit), r.dataset.type === '-' ? null : {type: r.dataset.type || '', kind: r.closest('[data-kind]')?.dataset.kind || ''},
+        elso ? harcSebzes(x, label) : null);
+      if (cel?.talalt) { celzasResz(r.dataset.roll, r.dataset.type || '', dobas.total); renderCelzas(); }
+    } else if (r.dataset.rech) {
       const d = rnd(6), ok = d >= +r.dataset.rech;
       log(`<span class="who">${esc(who)}</span> ${esc(label || 'Recharge')}: d6 = <b>${d}</b> — ${ok ? 'feltöltődött ✓' : 'nem töltődött'}`, ok ? 'crit' : '');
       if (ok && x && r.dataset.k && x.used?.[r.dataset.k]) { npcPotty(x, r.dataset.k, 0); save(); render(); }  // a követett Recharge kész (TERV-npc-kovetes.md)
@@ -466,11 +481,12 @@ function gepeles(e) {
   if (t.id === 'libSearch') filterLib();
   if (t.id === 'itemQ') filterItems();
   if (t.id === 'partySearch') filterPartyItems(t.value);
+  if (t.id === 'celzasHp') { celzasBeir(t.value); if (celzas) t.dataset.osszeg = String(celzasOsszeg()); }
   if (t.dataset.f === 'notes') { const x = byId(t.closest('[data-cid]')?.dataset.cid); if (x) { x.notes = t.value; save(); } }
 }
 function billentyu(e) {
   const t = e.target;
-  if (e.key === 'Escape') { if (csempeMenu) csempeMenuNyit(null); else if (!$('#modal').hidden) closeModal(); else if (kijelolt.size) { kijelolt.clear(); render(); } else if (selected) { selected = null; render(); } return; }
+  if (e.key === 'Escape') { if (csempeMenu) csempeMenuNyit(null); else if (!$('#modal').hidden) closeModal(); else if (celzasFriss()) { celzasVege(); renderCelzas(); } else if (kijelolt.size) { kijelolt.clear(); render(); } else if (selected) { selected = null; render(); } return; }
   if (t.classList?.contains('hpin') && e.key === 'Enter') {
     const x = byId(t.closest('[data-cid]').dataset.cid), n = parseInt(t.value);
     t.value = '';
@@ -479,6 +495,7 @@ function billentyu(e) {
     return;
   }
   if (t.id === 'tomegHp' && e.key === 'Enter') { tomegAlkalmaz(false); return; }
+  if (t.id === 'celzasHp' && e.key === 'Enter') { celzasSavAlkalmaz(); return; }
   if (t.id === 'cvEgyeni' && e.key === 'Enter') { AKCIOK.condFel($('#modalBox [data-act="condFel"][data-n=""]')); return; }
   if (t.id === 'diceInput' && e.key === 'Enter') { const v = t.value.trim(); if (v) rollDmg(v, '', v); return; }
   if (t.id === 'fiveQ' && e.key === 'Enter') { fiveSearch(); return; }

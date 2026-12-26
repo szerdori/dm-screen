@@ -643,6 +643,132 @@ function assertNoXss() {
   eq(W.__xss, undefined, 'lefutott a befecskendezett kód'); eq(P.__xss, undefined, 'lefutott a kód az Initiative trackeren');
 }
 
+describe('Támadás a kijelölt célpontra (2026-12-26)', () => {
+  const tile = x => `#tiles [data-cid="${x.cid}"]`, sor = (x, nev) => `${tile(x)} .atk[data-label="${nev}"]`;
+  const kij = x => click(`${tile(x)} [data-act="kijelol"]`);
+  const tamad = (x, d20, nev = 'Scimitar') => { stubRnd(d20); click(`${sor(x, nev)} .roll.hit`); };
+  const sebez = (x, kocka, nev = 'Scimitar', opts) => { stubRnd(...kocka); click(`${sor(x, nev)} .roll[data-roll]`, opts); };
+  const sav = () => $('#celzas'), tx = () => sav().textContent, mezo = () => $('#celzasHp'), act = a => click(`#celzas [data-act="${a}"]`);
+  // támadó goblin (+4, 1d6+2) és a kijelölt, AC 16-os célpont
+  const par = (cel = pc('Rella'), tamado = mk()) => { const [g] = add(tamado), [p] = add(cel); kij(p); return [g, p]; };
+  const kettos = () => mk('Sárkány', {actions: [{name: 'Bite', text: 'Melee Weapon Attack: +4 to hit. Hit: 5 (1d6 + 2) piercing damage plus 7 (2d6) fire damage.'}]});
+
+  test('talál / mellé az AC-határon, a naplóban is; a HP, a mentés és az Initiative tracker az Alkalmazig nem változik', () => {
+    const [g, p] = par();
+    tamad(g, 11); has(tx(), 'Goblin → Rella · Scimitar: 15 az AC 16 ellen · NEM TALÁLT'); has(allLog(), '→ Rella (AC 16): nem talált'); ok(!mezo(), 'mellénél nincs beírás');
+    sebez(g, [3]); eq(A('celzas.reszek'), [], 'mellénél csak naplóz'); has(lastLog(), '<b>5</b>');
+    const enc = JSON.stringify(A('S.enc')), nezet = JSON.stringify(W.publicView()), lepes = A('visszaLepesek().length'), save = W.save; let mentesek = 0;
+    try {
+      W.save = () => { mentesek++; };
+      tamad(g, 12); has(tx(), '16 az AC 16 ellen · TALÁLT'); has(allLog(), '→ Rella (AC 16): talált');
+      sebez(g, [3]); eq(mezo().value, '5'); has(tx(), '5 slashing');
+      eq([JSON.stringify(A('S.enc')), JSON.stringify(W.publicView()), A('visszaLepesek().length'), mentesek], [enc, nezet, lepes, 0]);
+    } finally { W.save = save; }
+    act('celzasAlkalmaz'); eq([p.hp, sav().hidden, A('celzas'), A('kijelolt').has(p.cid)], [25, true, null, true], 'a célpont kijelölve marad');
+    eq(W.publicView().list.find(y => y.id === p.cid).name, 'Rella');
+    click('#undoBtn'); eq(list().find(y => y.cid === p.cid).hp, 30, 'egy lépésben visszavonható');
+  });
+  test('nat 20 magas AC ellen is kritikus, dupla kockával (Shift nem dupláz újra); nat 1 és automatikus kudarc mellé', () => {
+    const [g, p] = par(pc('Rella', 3, {ac: 40}));
+    tamad(g, 20); has(tx(), 'KRITIKUS TALÁLAT'); has(allLog(), '(AC 40): kritikus találat'); eq($('#celzas [data-act="celzasKrit"]').getAttribute('aria-pressed'), 'true');
+    sebez(g, [3, 4]); has(lastLog(), '2d6+2'); has(lastLog(), '(krit)'); eq(mezo().value, '9', 'Shift nélkül is dupla');
+    sebez(g, [3, 4], 'Scimitar', {shiftKey: true}); has(lastLog(), '2d6+2'); hasNot(lastLog(), '4d6'); eq(mezo().value, '9');
+    act('celzasKrit'); sebez(g, [3]); eq(mezo().value, '5', 'krit kikapcsolva: a későbbi dobás sima, és cserél');
+    p.c.ac = 2; tamad(g, 1); has(tx(), 'NEM TALÁLT');
+    W.celzasUj({tamado: g.cid, cel: p.cid, label: 'Scimitar', kind: '', varazs: false, total: '✗', nat: null, gombok: []}); W.renderCelzas(); has(tx(), 'NEM TALÁLT');
+  });
+  test('nincs, két kijelölt vagy saját maga: nincs sáv; az Initiative-dobás nem célzott', () => {
+    const [g] = add(mk()), [p] = add(pc('Rella')), [q] = add(pc('Társ'));
+    tamad(g, 15); ok(sav().hidden, 'nincs kijelölt');
+    kij(p); kij(q); tamad(g, 15); ok(sav().hidden, 'két kijelölt');
+    kij(q); kij(p); kij(g); tamad(g, 15); ok(sav().hidden, 'saját maga');
+    kij(g); kij(p); A(`selected = '${g.cid}'`); W.render(); click('#detail .roll[data-d20="init"]'); ok(sav().hidden, 'Initiative');
+    click(`#detail .csik[data-label="Scimitar"] .roll.hit`); ok(!sav().hidden, 'a statblokkból is célzott');
+    click(`#detail .csik[data-label="Scimitar"] .roll[data-roll]`); ok(A('celzas.reszek').length === 1, 'a statblokk sebzése is hozzáadódik');
+  });
+  test('felülírás mindkét irányba; a kijelölés és a kör léptetése nem törli', () => {
+    const [g, p] = par();
+    tamad(g, 2); act('celzasAtvalt'); has(lastLog(), 'mégis talált (a DM döntése)'); has(tx(), 'TALÁLT (felülírva)'); hasNot(tx(), 'NEM TALÁLT'); sebez(g, [4]); eq(mezo().value, '6');
+    act('celzasAtvalt'); has(tx(), 'NEM TALÁLT'); hasNot(tx(), 'felülírva'); ok(!mezo());
+    act('celzasAtvalt'); eq(mezo().value, '6', 'a dobott rész megmarad');
+    kij(p); W.lep(1); ok(!sav().hidden); eq(mezo().value, '6');
+  });
+  test('több rész összeadódik, ugyanaz a gomb cserél, ✕ töröl; ½, ×2, kézi szám; másik támadás nem adódik hozzá; egy koncentráció-mentő', () => {
+    const [g, p] = par(pc('Rella'), kettos()); add(mk()); p.conc = true;
+    const gomb = e => `#celzas .dobok [data-roll="${e}"]`;
+    tamad(g, 15, 'Bite'); eq($$('#celzas .dobok .roll').map(r => [r.dataset.roll, r.dataset.type]), [['1d6+2', 'piercing'], ['2d6', 'fire']]);
+    stubRnd(3); click(gomb('1d6+2')); stubRnd(4, 5); click(gomb('2d6')); eq(mezo().value, '14'); has(tx(), '5 piercing'); has(tx(), '9 fire');
+    stubRnd(1); click(gomb('1d6+2')); eq([mezo().value, A('celzas.reszek').length], ['12', 2], 'cserél');
+    const b = list().find(y => y.c.name === 'Goblin'); sebez(b, [6]); eq(mezo().value, '12', 'másik harcos sebzése nem');
+    act('celzasFele'); eq(mezo().value, '6'); act('celzasDupla'); eq(mezo().value, '12');
+    setVal(mezo(), '11', 'input'); act('celzasFele'); eq(mezo().value, '5', 'lefelé kerekít');
+    click('#celzas [data-act="celzasReszKi"][data-i="0"]'); eq(mezo().value, '9', 'törlés után újra az összeg');
+    setVal(mezo(), '20', 'input'); stubRnd(2); click(gomb('1d6+2')); eq(mezo().value, '24', 'a kézi számhoz az új rész hozzáadódik');
+    stubRnd(1); click(gomb('1d6+2')); eq(mezo().value, '12', 'cserénél újra az összeg');
+    key(mezo(), 'Enter'); eq([p.hp, A('koncMentoi')(p).length, sav().hidden], [18, 1, true]);
+    click('#undoBtn'); eq(list().find(y => y.cid === p.cid).hp, 30, 'az Enter is egy lépés');
+  });
+  test('kézi szám dobás nélkül; üres mező és 0 nem sebez; az elesett célpont kikerül a kijelölésből', () => {
+    const [g, p] = par(mk('Célgob', {ac: 5}));
+    tamad(g, 10); act('celzasAlkalmaz'); ok(!sav().hidden); eq(W.document.activeElement, mezo(), 'üresnél a mezőre ugrik');
+    setVal(mezo(), '0', 'input'); act('celzasAlkalmaz'); eq([p.hp, sav().hidden], [7, true]); has(allLog(), '0 sebzés');
+    tamad(g, 10); setVal(mezo(), '50', 'input'); act('celzasAlkalmaz'); eq([p.hp, p.dead, A('kijelolt').has(p.cid)], [0, true, false]);
+  });
+  test('a beírt szám és a fókusz újrarajzoláskor megmarad, a kiürített mező is', () => {
+    const [g] = par();
+    tamad(g, 15); sebez(g, [3]); mezo().focus(); setVal(mezo(), '12', 'input'); W.render(); eq([mezo().value, W.document.activeElement === mezo()], ['12', true]);
+    setVal(mezo(), '', 'input'); eq(A('celzas.kezi'), null); W.render(); eq([mezo().value, W.document.activeElement === mezo()], ['', true]);
+  });
+  test('új célzott támadás: figyelmeztet a nem alkalmazott sebzésre, és az új lép a helyére', () => {
+    const [g] = par();
+    tamad(g, 15); tamad(g, 16); hasNot(allLog(), 'nem lett alkalmazva');
+    sebez(g, [3]); tamad(g, 14); has(allLog(), 'Goblin → Rella, Scimitar: 5 sebzés nem lett alkalmazva'); eq(A('celzas.reszek'), []);
+  });
+  test('ugyanannak a támadónak a nem célzott támadása lezárja a nyitott célzást: a sebzése sima kocka, és nem a régi célpontnál gyűlik', () => {
+    const [g, p] = par(), [q] = add(mk('Másik'));
+    tamad(g, 20); sebez(g, [3, 4]); kij(p); tamad(q, 15); ok(!sav().hidden, 'más támadó dobása nem zárja le');
+    tamad(g, 15); eq([sav().hidden, A('celzas')], [true, null]); has(allLog(), '9 sebzés nem lett alkalmazva');
+    sebez(g, [3]); has(lastLog(), '<b>5</b>'); hasNot(lastLog(), '(krit)'); eq(p.hp, 30);
+  });
+  test('ellenállás, immunitás, sebezhetőség: a teljes szöveggel figyelmeztet, de nem számol helyette', () => {
+    const [g, p] = par(mk('Golem', {ac: 5, hp: {max: 40}, resist: 'Slashing from nonmagical attacks', immune: 'poison', vuln: 'thunder'}));
+    tamad(g, 10); has(tx(), '⚠ ellenállás: Slashing from nonmagical attacks'); hasNot(tx(), 'immunitás'); hasNot(tx(), 'sebezhetőség');
+    sebez(g, [4]); act('celzasAlkalmaz'); eq(p.hp, 34);
+    p.c.immune = 'slashing'; p.c.vuln = 'SLASHING'; tamad(g, 10); has(tx(), '⚠ immunitás: slashing'); has(tx(), '⚠ sebezhetőség: SLASHING');
+  });
+  test('a lap fegyverhatása (Rage) a sávból is csak az első kockához jár; varázslat sorának gombja nem kapja', () => {
+    A('SHEETS').hbc = W.Sheet.norm({...structuredClone(W.Sheet.TEMPLATE), classes: [{name: 'Barbarian', level: 3, hitDie: 12}], hp: {max: 30, cur: 30}, conditions: ['Rage'],
+      attacks: [{name: 'Balta', hit: '+5', dmg: '1d8+3 slashing', note: '', sajat: true}, {name: 'Ivó', hit: '+5', dmg: '1d8+3 slashing', note: '', sajat: true}]});
+    try {
+      const [g] = add(pc('Dühös', 3, {id: 'hbc', actions: [{name: 'Balta', text: 'Attack: +5 to hit. Hit: 1d8+3 slashing damage. Opcionális: 1d4 necrotic damage.'},
+        {name: 'Ivó', text: 'Attack: +5 to hit. You regain 1d4 hit points. Hit: 1d8+3 slashing damage.'}]})), [p] = add(mk('Cél', {ac: 5})); kij(p);
+      const gomb = e => { stubRnd(1); click(`#celzas .dobok [data-roll="${e}"]`); return A('celzas.reszek').at(-1).total; };
+      tamad(g, 10, 'Balta'); eq([gomb('1d8+3'), gomb('1d4')], [6, 1]);
+      tamad(g, 10, 'Ivó'); eq(gomb('1d8+3'), 4, 'a sor első kockája (hit points) nincs a sávban: a második nem lép elő');
+      $(sor(g, 'Balta')).setAttribute('data-varazs', ''); tamad(g, 10, 'Balta'); eq(gomb('1d8+3'), 4);
+    } finally { delete A('SHEETS').hbc; }
+  });
+  test('eltávolított célpont vagy támadó és visszaállított állapot (új S) megszünteti; Esc: előbb a sáv, aztán a kijelölés', () => {
+    const [g, p] = par();
+    tamad(g, 15); key(null, 'Escape'); eq([sav().hidden, A('kijelolt').size], [true, 1]); key(null, 'Escape'); eq(A('kijelolt').size, 0);
+    kij(p); tamad(g, 15); W.openDiffInfo(); key(null, 'Escape'); ok(!sav().hidden, 'előbb az ablak zárul be'); ok($('#modal').hidden);
+    act('celzasElvet'); eq([sav().hidden, A('kijelolt').size], [true, 1]);
+    const [q] = add(pc('Társ', 3, {actions: mk().actions})); tamad(q, 15); ok(!sav().hidden); W.ujHarc(false); W.render(); ok(sav().hidden, 'új harc: két játékos között is megszűnik');
+    add(g.c); tamad(q, 15); A('S = structuredClone(S)'); W.render(); ok(sav().hidden, 'új S');
+    for (const ki of [p, g]) {
+      const [a] = add(mk('A')), [b] = add(mk('B')); A('kijelolt.clear()'); W.render(); kij(b); tamad(a, 15); ok(!sav().hidden);
+      const cid = ki === p ? b.cid : a.cid; A(`S.enc.list = S.enc.list.filter(y => y.cid !== '${cid}')`); W.render(); eq([sav().hidden, A('celzas')], [true, null]);
+    }
+  });
+  test('befecskendezés: a nevek, a sor neve és az ellenállás szövege csak szöveg', () => {
+    const [g, p] = par(mk(XSS, {ac: 5, resist: XSS + ' slashing'}), mk('T' + XQ, {actions: [{name: XSS, text: 'Melee Weapon Attack: +4 to hit. Hit: 1d6 slashing damage.'}]}));
+    stubRnd(10); click(`${tile(g)} .atk .roll.hit`); stubRnd(3); click(`${tile(g)} .atk .roll[data-roll]`);
+    has(tx(), '⚠ ellenállás: <img'); stubRnd(3); click('#celzas .dobok .roll'); assertNoXss();
+    act('celzasAlkalmaz'); eq(p.hp, 4); assertNoXss();
+  });
+});
+
+// ======================================================================
 describe('Biztonság (befecskendezett kód ellen)', () => {
   test('lény-adatok tisztítása: számok, típus, azonosító, portré', () => {
     const c = W.normCreature(evilCreature());

@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 17);
+modul('harc', 18);
 
 // ---------- kocka ----------
 // szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
@@ -28,7 +28,7 @@ function rollHit(bonus, who, label, mode, f = null) {
   const cls = d === 20 ? 'crit' : d === 1 ? 'fumble' : '';
   const html = `<span class="who">${esc(who)}</span> ${esc(label)}: <b>${total}</b> <small>d20${tag} ${sgn(b)}${esc(h?.extra || '')}${h?.why ? ' · ' + esc(h.why) : ''}${d === 20 ? ' — KRITIKUS!' : d === 1 ? ' — elvétve' : ''}</small>`;
   Ertesito.naplo(html, cls);
-  return {html, cls, total};
+  return {html, cls, total, nat: d};
 }
 // d20 az Initiative-hez: lapos harcosnál a lap hatásaival (pl. Poisoned: hátrány); az okot az okok listába gyűjti
 function initDobas(x, okok = []) {
@@ -46,6 +46,7 @@ function rollDmg(expr, who, label, crit, leiras = null, hatas = null) {
   const total = r.total + h.plusz;
   const flv = who && leiras ? leirasHtml({...leiras, expr: expr + h.kif, total, crit}) : '';
   Ertesito.naplo(`<span class="who">${esc(who)}</span> ${esc(label)}: <b>${total}</b> <small>${esc(expr)}${crit ? ' (krit)' : ''} ${esc(r.detail)}${esc(h.extra)}</small>${flv}`);
+  return {total, expr};
 }
 function atkInfo(text) {
   const hit = (text.match(/([+\-]\d+)(?= to hit)/) || text.match(/Attack(?: Roll)?:\s?([+\-]\d+)/) || [])[1];
@@ -315,7 +316,7 @@ function ujHarc(maradnakVarazsok) {
     y.cond = maradnakVarazsok ? y.cond.filter(k => Sheet.varazsHatas?.(k.name)) : [];
     if (!maradnakVarazsok) y.conc = false;
   });
-  S.enc.round = 1; S.enc.active = null; selected = null; megkezdettKorok = new Set(); koncMentok.clear();
+  S.enc.round = 1; S.enc.active = null; selected = null; megkezdettKorok = new Set(); koncMentok.clear(); celzasVege();
   Ertesito.naplo('— Új harc —', 'round');
   save();
 }

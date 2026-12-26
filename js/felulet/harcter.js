@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 29);
+modul('harcter', 30);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -52,7 +52,7 @@ function linkify(s) {
 function render() {
   if (document.activeElement) regiMezok.add(document.activeElement);  // ha a rajzolás lecseréli, a kikerülése nem számít kilépésnek
   $('#roundNo').textContent = S.enc.round || 1;
-  renderSorrend(); renderKijeloles(); renderTiles(); renderDetail(); renderDiff(); renderNag(); renderVissza(); broadcast();
+  renderSorrend(); renderKijeloles(); renderCelzas(); renderTiles(); renderDetail(); renderDiff(); renderNag(); renderVissza(); broadcast();
   if (tamadashozSzabalyKell()) szabalykonyvKell(rajzolGepelesKozben);  // a lapos harcosok fegyvereinek leírása és plusz sebzése
 }
 // ↩ Visszavonás gomb: szürke, ha nincs mit; fölé állva látszik, mit von vissza

@@ -83,10 +83,12 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
 #felso{position:sticky;top:-12px;z-index:7;margin:-12px -12px 0;padding:8px 12px 0;background:var(--bg)}
 #sorrend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;color:var(--muted)} #sorrend[hidden]{display:none}
 #sorrend button{padding:3px 12px} #sorrend .most{background:#262318;border-color:var(--accent);color:var(--accent);font-weight:700;font-size:16px}
-#tomeg{margin:0 0 10px;padding:8px 10px;background:var(--panel2);border:1px solid var(--accent);border-radius:8px;box-shadow:0 6px 14px #0008}
-#tomeg[hidden]{display:none} #tomeg .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap} #tomeg .celok{margin-top:6px;gap:5px} #tomegHp{width:90px}
-#tomeg .dmg,.hp-ctl .dmg{background:#4a1f1d} #tomeg .heal,.hp-ctl .heal{background:#1d3d25}
+#tomeg,#celzas{margin:0 0 10px;padding:8px 10px;background:var(--panel2);border:1px solid var(--accent);border-radius:8px;box-shadow:0 6px 14px #0008}
+#tomeg[hidden],#celzas[hidden]{display:none} #tomeg .row,#celzas .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap} #tomeg .celok{margin-top:6px;gap:5px} #tomegHp{width:90px}
+#tomeg .dmg,#celzas .dmg,.hp-ctl .dmg{background:#4a1f1d} #tomeg .heal,.hp-ctl .heal{background:#1d3d25}
 #tomeg .cel{border-radius:12px;padding:3px 10px} #tomeg .cel[data-arany="1"] b{color:#ff9d99} #tomeg .cel[data-arany="0.5"] b{color:var(--accent)} #tomeg .cel[data-arany="0"]{opacity:.65}
+#celzas .row+.row{margin-top:6px} #celzasHp{width:90px} #celzas .dobok{gap:12px} #celzas .resz{border:1px solid var(--line);border-radius:12px;padding:1px 4px 1px 10px}
+#celzas .eredmeny.igen{color:var(--accent)} #celzas .eredmeny.nem{color:var(--muted)} #celzas .figy{margin-top:6px;color:var(--orange)}
 .tile.kijelolt{outline:2px solid var(--text);outline-offset:1px} .hp-ctl .kij{padding:4px 7px}
 .koncm{display:flex;gap:4px} .koncm button{padding:0 9px;height:21px;line-height:18px;font-size:13px;background:#28466b;border-color:#4a8fe0} .koncm button:first-child{flex:1;font-weight:600} .koncm button:hover{border-color:var(--accent)}
 .conds{display:flex;flex-wrap:wrap;gap:4px}
@@ -224,7 +226,7 @@ header button{white-space:nowrap} .round{white-space:nowrap}
   <button id="menuBtn" data-act="menu">⋯ Menü</button>
 </header>
 <main>
-  <section id="board"><div id="felso"><div id="sorrend" hidden></div><div id="tomeg" hidden></div></div><div id="tiles"></div></section>
+  <section id="board"><div id="felso"><div id="sorrend" hidden></div><div id="tomeg" hidden></div><div id="celzas" hidden></div></div><div id="tiles"></div></section>
   <aside id="side">
     <div id="detail"></div>
     <div id="lapNezet" hidden></div>
@@ -250,7 +252,7 @@ header button{white-space:nowrap} .round{white-space:nowrap}
 // a közös fájlok várt változata (= a lenti <script src> ?v= száma); a verzióőr (regiFajl) ezzel veti össze a betöltött fájlokat:
 // régi, gyorsítótárazott példánynál a lapokra nem írunk (syncSheets). A fájlok előtt áll, hogy induláskor már meglegyen.
 // Új fájl vagy verzióemelés: a fájlban modul('név', N), itt és a <script src>-ben ugyanaz az N (teszt nézi).
-const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 17, tar: 8, alap: 3, leiras: 2, harc: 17, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 3, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 12, lapszinkron: 27, visszavonas: 5, dobaskeres: 2, mentes: 8, konyvtar: 2, felszereles: 3, 'veletlen-build': 2, 'npc-eroforras': 5, harcter: 29, 'jatekos-kepernyo': 4, kijeloles: 1, modal: 4, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 33, indulas: 8};
+const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 17, tar: 8, alap: 3, leiras: 2, harc: 18, celzas: 1, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 3, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 12, lapszinkron: 27, visszavonas: 5, dobaskeres: 2, mentes: 8, konyvtar: 2, felszereles: 3, 'veletlen-build': 2, 'npc-eroforras': 5, harcter: 30, 'jatekos-kepernyo': 4, kijeloles: 1, 'celzas-sav': 1, modal: 4, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 34, indulas: 8};
 </script>
 <script src="kozos.js?v=5"></script>
 <script src="sheet-adat.js?v=3"></script>
@@ -259,7 +261,8 @@ const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 17, tar: 
 <script src="js/adat/tar.js?v=8"></script>
 <script src="js/logika/alap.js?v=3"></script>
 <script src="js/logika/leiras.js?v=2"></script>
-<script src="js/logika/harc.js?v=17"></script>
+<script src="js/logika/harc.js?v=18"></script>
+<script src="js/logika/celzas.js?v=1"></script>
 <script src="js/logika/nehezseg.js?v=2"></script>
 <script src="js/logika/loot.js?v=2"></script>
 <script src="js/logika/csapat.js?v=3"></script>
@@ -275,16 +278,17 @@ const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 17, tar: 
 <script src="js/logika/felszereles.js?v=3"></script>
 <script src="js/logika/veletlen-build.js?v=2"></script>
 <script src="js/logika/npc-eroforras.js?v=5"></script>
-<script src="js/felulet/harcter.js?v=29"></script>
+<script src="js/felulet/harcter.js?v=30"></script>
 <script src="js/felulet/jatekos-kepernyo.js?v=4"></script>
 <script src="js/felulet/kijeloles.js?v=1"></script>
+<script src="js/felulet/celzas-sav.js?v=1"></script>
 <script src="js/felulet/modal.js?v=4"></script>
 <script src="js/felulet/konyvtar-ablak.js?v=11"></script>
 <script src="js/felulet/felszereles-ablak.js?v=2"></script>
 <script src="js/felulet/veletlen-ablak.js?v=1"></script>
 <script src="js/felulet/szerkeszto.js?v=8"></script>
 <script src="js/felulet/ablakok.js?v=9"></script>
-<script src="js/felulet/akciok.js?v=33"></script>
+<script src="js/felulet/akciok.js?v=34"></script>
 <script src="js/indulas.js?v=8"></script>
 
 <script src="firebase-config.js"></script>
