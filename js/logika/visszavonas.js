@@ -1,7 +1,7 @@
 // Visszavonás (logika, DOM nélkül): az utolsó néhány harci lépés (sebzés, állapot, léptetés, eltávolítás…) visszaállítása, csak a memóriában, amíg az oldal nyitva van.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('visszavonas', N) és az index.html-ben a visszavonas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('visszavonas', 5);
+modul('visszavonas', 6);
 
 const VISSZA_MAX = 20;
 let visszaTar = {S: null, lepesek: []};
@@ -53,11 +53,14 @@ function allapotokVissza(x, a, b, megszakadt, koncNev) {
   const hatas = megszakadt && koncNev ? a.cond.filter(k => !Sheet.dropConc([k.name], koncNev).length) : [];
   x.cond = x.cond.filter(k => van(a.cond, k) || !van(b.cond, k));
   for (const k of a.cond) if (!van(x.cond, k) && (!van(b.cond, k) || hatas.includes(k))) x.cond.push(k);
-  // a lépés által változtatott körszám is vissza (pl. léptetés), ha azóta nem változott
-  for (const k of x.cond) {
+  // a lépés által változtatott lejárat is vissza (pl. léptetés, újra felrakás), ha azóta nem változott; különben legalább a körszám
+  x.cond = x.cond.map(k => {
     const p = l => l.find(y => y.name.toLowerCase() === k.name.toLowerCase()), r = p(a.cond), u = p(b.cond);
-    if (r && u && k.rounds === u.rounds) k.rounds = r.rounds;
-  }
+    if (!r || !u) return k;
+    if (stableJson(k) === stableJson(u)) return r;
+    if (k.rounds === u.rounds) k.rounds = r.rounds;
+    return k;
+  });
   return kozben;
 }
 // visszavonja a legutóbbi lépést; igazat ad, ha volt mit (ilyenkor a hívó rajzol)
@@ -74,7 +77,13 @@ function visszavon() {
     kimaradt += mezokVissza(x, a, b, ['c', 'cond']) + mezokVissza(x.c, a.c, b.c, ['csempe']);
     // a megszakadt koncentrációval a lapon a koncentrációs hatás is lekerült (Sheet.dropConc): azzal együtt jön vissza
     const megszakadt = a.conc && !b.conc && x.conc && !koncentralt;
-    kimaradt += allapotokVissza(x, a, b, megszakadt, l.konc[x.cid]);
+    // a lépés másik koncentrációs varázslatra váltotta (kondikFel): a lapon a régi neve és hatása is visszajön
+    // (ha azóta a játékos a telefonján mást választott, az marad)
+    const mostKonc = String(SHEETS[id]?.concentration || '').toLowerCase(), ezE = n => String(n || '').toLowerCase() === mostKonc;
+    const valtott = a.conc && b.conc && x.conc && u.list.some(y => y.cond.some(k => k.konc === x.cid && !(volt.get(y.cid)?.cond || []).some(r => r.konc === x.cid && r.forras === k.forras) && (ezE(k.forras) || ezE(l.konc[x.cid]))));
+    koncUjNev.delete(x.cid);
+    if (valtott && l.konc[x.cid]) koncUjNev.set(x.cid, l.konc[x.cid]);
+    kimaradt += allapotokVissza(x, a, b, megszakadt || valtott, l.konc[x.cid]);
     if (megszakadt && l.konc[x.cid]) koncNevVissza.set(x.cid, l.konc[x.cid]);
     // a lapon a lépés előtt nem volt felülírás: a visszaírt érték se maradjon ott annak
     const ovTorol = [x.c.ac !== ac && 'ac', x.c.hp.max !== max && 'hpMax'].filter(k => k && l.ov[x.cid] && !l.ov[x.cid].includes(k));

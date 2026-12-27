@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 32);
+modul('harcter', 33);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -224,6 +224,9 @@ function koncMentoHtml(x) {
   return `<div class="koncm"><button data-act="koncDob" title="CON mentő a koncentrációért – kattintás: normál · Shift+kattintás: előny · Ctrl+kattintás: hátrány">🎲 CON mentő · DC ${esc(dc[0])}${dc.length > 1 ? ` (+${esc(dc.length - 1)})` : ''}</button>
       <button data-act="koncSiker" title="Az asztalnál dobta: sikerült">✓</button><button data-act="koncBukas" title="Az asztalnál dobta: nem sikerült, a koncentráció megszakad">✗</button></div>`;
 }
+// a hordozó köre végén ismételt mentő esedékes (kondicio.js): mint a koncentráció-mentő gombjai
+const ismeteltHtml = x => x.cond.filter(k => k.mento?.var).map(k => `<div class="koncm ismm"><button data-act="ismDob" data-n="${esc(k.name)}" title="${esc(k.name)}: ${esc(ABIL_FULL[k.mento.ab])} mentő – kattintás: normál · Shift+kattintás: előny · Ctrl+kattintás: hátrány">🎲 ${esc(k.name)} · ${esc(k.mento.ab.toUpperCase())} DC ${esc(k.mento.dc)}</button>
+      <button data-act="ismSiker" data-n="${esc(k.name)}" title="Az asztalnál dobta: sikerült, az állapot lekerül">✓</button><button data-act="ismBukas" data-n="${esc(k.name)}" title="Az asztalnál dobta: nem sikerült, az állapot marad">✗</button></div>`).join('');
 // a koncentráció címkéje: ha a lapról ismert, a varázslat nevével („🌀 Bless”)
 const koncCimke = x => koncNev(x) ? '🌀 ' + koncNev(x) : 'Koncentráció';
 const koncChip = x => `<span class="chip conc" data-act="toggleConc" title="Koncentráció${koncNev(x) ? ': ' + esc(koncNev(x)) : ''} – kattints a megszüntetéshez">${esc(koncCimke(x))}</span>`;
@@ -245,7 +248,7 @@ function csempeCimkek(x) {
 // a csempe törzse: minden csempén ugyanakkora; a koncentráció-mentő és az állapotok mindig látszanak, alattuk a sorok görgethetők
 function csempeTorzs(x) {
   const allas = x.c.kind !== 'pc' ? npcAllas(x) : [];
-  return `<div class="t-body">${koncMentoHtml(x)}${csempeCimkek(x)}<div class="atks">${csempeSorok(x).map(j => csempeSorHtml(x, j, allas)).join('')}</div></div>`;
+  return `<div class="t-body">${koncMentoHtml(x)}${ismeteltHtml(x)}${csempeCimkek(x)}<div class="atks">${csempeSorok(x).map(j => csempeSorHtml(x, j, allas)).join('')}</div></div>`;
 }
 function tileHtml(x) {
   const c = x.c, max = c.hp.max || 1;
@@ -300,18 +303,19 @@ function condValasztoHtml(cidek) {
 function condAblak(x, i) {
   const k = x.cond[i];
   if (!k) return '';
-  const nev = condNev(x, k), l = Sheet.condLeiras(nev, betoltottSzabalykonyv());
+  const nev = condNev(x, k), lejarat = k.rounds != null || k.konc ? lejaratSzoveg(x, k) : '', l = Sheet.condLeiras(nev, betoltottSzabalykonyv());
   const tx = [l.hu, ...l.szintek.map(y => `${y.l}. szint: ${y.t}`), l.fx ? '✨ Hatás (a telefonos lapon): ' + l.fx : ''].filter(Boolean).join('\n');
   return `<div data-cid="${esc(x.cid)}"><h2>${esc(nev)}</h2>
-    <p class="muted">${esc(nameOf(x))}${k.rounds != null ? ` · még ${esc(k.rounds)} kör` : ''}</p>
+    <p class="muted">${esc(nameOf(x))}${lejarat ? ` · ${esc(lejarat)}` : ''}${k.forras ? ` · forrás: ${esc(k.forras)}` : ''}${k.mento ? ` · ismételt mentő: ${esc(ABIL_FULL[k.mento.ab])} DC ${esc(k.mento.dc)}` : ''}</p>
+    ${k.name === 'Exhaustion' ? exhGombok(x) : ''}
     <p class="condtx">${esc(tx || 'Saját állapot, nincs leírás.')}</p>
     ${l.en ? `<p class="muted">PHB (angolul):</p><p class="condtx">${esc(l.en)}</p>` : ''}
     <div class="row" style="justify-content:flex-end;gap:8px"><button data-act="condClose">Bezár</button><button data-act="condRmAblak" data-i="${esc(i)}" data-name="${esc(k.name)}">Eltávolítás</button></div></div>`;
 }
-// a lap Exhaustion szintje (csak kijelzés): ha a harcoson kézzel felvett „Exhaustion” is van, az kapja a szintet, nincs második címke
-const exhSzint = x => harcLapja(x)?.exhaustion || 0;
+// a lap Exhaustion szintje (lapszinkron.js): ha a harcoson kézzel felvett „Exhaustion” is van, az kapja a szintet, nincs második címke
+const exhGombok = x => harcLapja(x) ? `<div class="row" style="gap:8px;align-items:center"><button data-act="exhValt" data-d="-1" title="Egy szinttel kevesebb">−</button><b>${esc(exhSzint(x))}. szint</b><button data-act="exhValt" data-d="1" title="Egy szinttel több">＋</button></div>` : '';
 const condNev = (x, k) => k.name === 'Exhaustion' && exhSzint(x) ? 'Exhaustion ' + exhSzint(x) : k.name;
-const condChip = (x, k, i) => `<span class="chip" data-act="condInfo" data-i="${i}" title="${esc(condNev(x, k))} – kattints a leírásért (onnan veheted le)">${esc(condNev(x, k))}${k.rounds != null ? ' (' + k.rounds + ')' : ''}</span>`;
+const condChip = (x, k, i) => `<span class="chip" data-act="condInfo" data-i="${i}" title="${esc(condNev(x, k))} – kattints a leírásért (onnan veheted le)">${k.konc ? '🌀 ' : ''}${esc(condNev(x, k))}${k.rounds != null ? ' (' + k.rounds + ')' : ''}</span>`;
 const exhLeiras = x => Sheet.condLeiras('Exhaustion ' + exhSzint(x), betoltottSzabalykonyv());
 function exhChip(x) {
   if (!exhSzint(x) || x.cond.some(k => /^exhaustion/i.test(k.name))) return '';
@@ -321,7 +325,8 @@ function exhAblak(x) {
   if (!exhSzint(x)) return '';
   const l = exhLeiras(x);
   return `<div data-cid="${esc(x.cid)}"><h2>Exhaustion ${esc(exhSzint(x))}</h2>
-    <p class="muted">${esc(nameOf(x))} · a szintet a karakterlapon lehet átírni</p>
+    <p class="muted">${esc(nameOf(x))} · a szint a karakterlapra is átmegy</p>
+    ${exhGombok(x)}
     <p class="condtx">${esc([l.hu, ...l.szintek.map(y => `${y.l}. szint: ${y.t}`)].filter(Boolean).join('\n'))}</p>
     ${l.en ? `<p class="muted">PHB (angolul):</p><p class="condtx">${esc(l.en)}</p>` : ''}
     <div class="row" style="justify-content:flex-end;gap:8px"><button data-act="condClose">Bezár</button></div></div>`;

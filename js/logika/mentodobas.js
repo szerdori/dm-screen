@@ -2,7 +2,7 @@
 // az első eredmény számít. A támadáshoz kötött mentő (pl. harapás mérge) a célzásé (celzas.js), ugyanezekkel a függvényekkel. Csak a memóriában van, az S-be nem kerül;
 // a HP csak az Alkalmazra változik. Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('mentodobas', N) és az index.html-ben a mentodobas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('mentodobas', 1);
+modul('mentodobas', 2);
 
 // ---------- a mentő a leírásból ----------
 const MENTO_AB = '(Str(?:ength)?|Dex(?:terity)?|Con(?:stitution)?|Int(?:elligence)?|Wis(?:dom)?|Cha(?:risma)?)';
@@ -35,13 +35,13 @@ function mentoDob(kor, cel, mode = '') {
   if (!x) return;
   const r = rollHit(sgn(mentoBonusz(x.c, kor.ab)), nameOf(x), `${ABIL_FULL[kor.ab]} mentő (DC ${kor.dc})`, mode, harcFx(x, 'save:' + kor.ab));
   mentoKeresVissza(kor, cel);
-  cel.total = r.total; cel.forras = 'dm'; cel.arany = null;
+  cel.total = r.total; cel.forras = 'dm'; cel.arany = cel.kap = null;
 }
 // az asztalnál dobott (vagy átírt) eredmény; üres = még nincs
 function mentoBeir(kor, cel, ertek) {
   const n = parseInt(ertek);
   if (Number.isFinite(n)) mentoKeresVissza(kor, cel);
-  cel.total = Number.isFinite(n) ? n : null; cel.forras = Number.isFinite(n) ? 'kezi' : ''; cel.arany = null;
+  cel.total = Number.isFinite(n) ? n : null; cel.forras = Number.isFinite(n) ? 'kezi' : ''; cel.arany = cel.kap = null;
 }
 // a DM döntése: teljes → fele → semmi → teljes
 function mentoAranyValt(kor, cel) {
@@ -124,7 +124,7 @@ function mentoLezar() {
 }
 function mentoUj({tamado, celok, label, kind, varazs, ab, dc, fele, gombok}, mode = '') {
   mentoLezar(); celzasLezar();
-  mentodobas = {tamado, label, kind, varazs, ab, dc, fele, celok: celok.map(x => ({...mentoCel(x.cid), libId: x.c.libId})), keres: null, reszek: [], kezi: null, gombok, S};
+  mentodobas = {...sorKondik(byId(tamado), label), tamado, label, kind, varazs, ab, dc, fele, celok: celok.map(x => ({...mentoCel(x.cid), libId: x.c.libId})), keres: null, reszek: [], kezi: null, gombok, S};
   mentoIndul(mentodobas, mode);
 }
 // a sebzésdobás a nyitott mentőé-e: ugyanaz a támadó és sor, és a mentőhöz tartozó kocka
@@ -139,8 +139,10 @@ function mentoAlkalmaz(n) {
   const varok = mentoVarok(m);
   if (varok.length) { Ertesito.naplo(`⚠ Még nincs mentője: ${varok.map(c => esc(nameOf(byId(c.cid)))).join(', ')}`, 'warn'); return null; }
   const kik = m.celok.map(c => [byId(c.cid), mentoArany(m, c)]), semmi = kik.filter(([, a]) => !Math.floor(n * a)).map(([x]) => x);
+  const pipalt = kondiPipalt(m), kap = m.celok.map(c => [byId(c.cid), kondiKapja(m, c) ? pipalt : []]);
   mentodobas = null;
   tobbSebzes(kik, n);
-  if (semmi.length) Ertesito.naplo(`${semmi.map(x => `<span class="who">${esc(nameOf(x))}</span>`).join(', ')}: 0 sebzés`);
+  if (semmi.length && (n > 0 || !pipalt.length)) Ertesito.naplo(`${semmi.map(x => `<span class="who">${esc(nameOf(x))}</span>`).join(', ')}: 0 sebzés`);
+  kondikFel(m.tamado, m.label, kap, m);
   return kik.map(([x]) => x);
 }

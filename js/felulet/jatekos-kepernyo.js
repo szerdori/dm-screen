@@ -1,7 +1,7 @@
 // Initiative tracker (felület): a második monitornak küldött nézet (publicView) és a BroadcastChannel – formája: SZERZODES.md.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('jatekos-kepernyo', N) és az index.html-ben a jatekos-kepernyo.js?v=N és a VART_MODULOK.
 'use strict';
-modul('jatekos-kepernyo', 4);
+modul('jatekos-kepernyo', 5);
 
 // ---------- Initiative tracker ----------
 // csak azt küldjük át, amit a játékosok láthatnak
@@ -23,7 +23,8 @@ function publicView() {
         id: x.cid, name: x.publicName || nameOf(x), kind: c.kind, side: sideOf(x),
         portrait: c.portrait || '', active: x.cid === S.enc.active,
         hp: exact ? x.hp : null, max: exact ? max : null, temp: exact ? x.temp : 0, status,
-        cond: [...x.cond.map(k => k.name), ...(x.conc ? ['Koncentráció'] : [])]
+        // csak a név megy ki (a lejárat a DM-é); lapos harcosnál az Exhaustion szint, nem állapot: a neve látszik
+        cond: [...x.cond.map(k => k.name), ...(exhSzint(x) && !x.cond.some(k => k.name === 'Exhaustion') ? ['Exhaustion'] : []), ...(x.conc ? ['Koncentráció'] : [])]
       };
     })
   };

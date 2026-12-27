@@ -1,7 +1,7 @@
 // Támadás a kijelölt célpontra (logika, DOM nélkül): talált-e, a támadás sebzésrészei, felülírás és alkalmazás. Csak a memóriában van, az S-be nem kerül;
 // a célpont HP-ja csak az Alkalmazra változik. Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('celzas', N) és az index.html-ben a celzas.js?v=N és a VART_MODULOK.
 'use strict';
-modul('celzas', 2);
+modul('celzas', 3);
 
 // {tamado, cel (cid-ek), label, kind, varazs, total, nat, talalt, eredeti, krit, reszek: [{expr, type, total, mentos}], kezi: null|szám, gombok: [{expr, type, plusz, hatas, mentos}],
 // mentoAlap: a sor mentője {ab, dc, fele} vagy null, mento: az elindított mentőkör (mentodobas.js) vagy null, S} vagy null; mentos: a mentőhöz kötött sebzés;
@@ -30,7 +30,7 @@ function celzasUj({tamado, cel, label, kind, varazs, total, nat, gombok, mentoAl
   if (!t || !c) return;
   celzasLezar(); mentoLezar();
   const talalt = nat === 20 || (nat !== 1 && total !== '✗' && total >= c.c.ac), krit = nat === 20;
-  celzas = {tamado, cel, label, kind, varazs, total, nat: nat ?? null, talalt, eredeti: talalt, krit, reszek: [], kezi: null, gombok, mentoAlap, mento: null, S};
+  celzas = {...sorKondik(t, label), tamado, cel, label, kind, varazs, total, nat: nat ?? null, talalt, eredeti: talalt, krit, reszek: [], kezi: null, gombok, mentoAlap, mento: null, S};
   Ertesito.naplo(`→ ${esc(nameOf(c))} (AC ${esc(c.c.ac)}): ${krit ? 'kritikus találat' : talalt ? 'talált' : 'nem talált'}`, krit ? 'crit' : '');
 }
 // a sebzésdobás a nyitott célzás támadásához tartozik-e (ugyanaz a támadó és sor, és nem gyógyítás / időtartam): a célzás vagy null
@@ -60,6 +60,9 @@ function celzasMentoIndul({ab, dc, fele}, mode = '') {
 }
 // dobott, mentőhöz kötött sebzésnél a mentőnek is kell eredmény (amit a kézzel beírt szám már magában foglal, ahhoz nem)
 const celzasMentoKell = () => celzas.reszek.some(r => r.mentos && (celzas.kezi == null || r.uj)) && !(celzas.mento && !mentoVarok(celzas.mento).length);
+// mentőhöz kötött, bejelölt állapothoz is kell a mentő eredménye (ha a sornak van mentője)
+const celzasVanMento = c => !!(c.mento || c.mentoAlap);
+const celzasKondiMentoKell = () => kondiPipalt(celzas).some(k => k.mentohoz) && celzasVanMento(celzas) && !(celzas.mento && !mentoVarok(celzas.mento).length);
 function celzasReszKi(i) { if (celzasFriss()) sebzesReszKi(celzas, i); }
 // a DM felülírja: talált ↔ nem talált
 function celzasAtvalt() {
@@ -84,11 +87,13 @@ function sebzesFigyelmeztetesek(g, cid) {
   const c = byId(cid).c, tipusok = [...new Set([...g.gombok, ...g.reszek].map(y => y.type.toLowerCase()).filter(Boolean))];
   return [['ellenállás', c.resist], ['immunitás', c.immune], ['sebezhetőség', c.vuln]].filter(([, tx]) => tipusok.some(t => String(tx || '').toLowerCase().includes(t)));
 }
-// egyetlen sebzés (egy találat = egy koncentráció-mentő), a célzás bezárul; visszatér a célpont
+// egyetlen sebzés (egy találat = egy koncentráció-mentő), a bejelölt állapotok, a célzás bezárul; visszatér a célpont
 function celzasAlkalmaz(n) {
   if (!celzasFriss()) return null;
-  const x = byId(celzas.cel);
+  const c = celzas, x = byId(c.cel), m = c.mento;
+  const kap = c.talalt ? kondiPipalt(c).filter(k => !k.mentohoz || !celzasVanMento(c) || m && mentoBukott(m, m.celok[0])) : [];
   celzasVege();
-  if (n > 0) damage(x, n); else Ertesito.naplo(`<span class="who">${esc(nameOf(x))}</span>: 0 sebzés`);
+  if (n > 0) damage(x, n); else if (!kondiPipalt(c).length) Ertesito.naplo(`<span class="who">${esc(nameOf(x))}</span>: 0 sebzés`);
+  kondikFel(c.tamado, c.label, [[x, kap]], m || c.mentoAlap);
   return x;
 }

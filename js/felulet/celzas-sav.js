@@ -1,7 +1,7 @@
 // Célzás-sáv (felület): „Támadó → Célpont” a csempék fölött – eredmény, felülírás, a támadás sebzésgombjai, beírás és Alkalmaz (celzas.js).
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('celzas-sav', N) és az index.html-ben a celzas-sav.js?v=N és a VART_MODULOK.
 'use strict';
-modul('celzas-sav', 2);
+modul('celzas-sav', 3);
 
 // a támadás sorának sebzésgombjai; hatas: a lap fegyverhatása csak a sor első kockájához jár (mint a '.roll' szabályban, akciok.js)
 function celzasSavGombok(sor) {
@@ -51,13 +51,13 @@ function celzasSavHtml(el) {
   if (!c.talalt) { el.innerHTML = fej; return; }
   // a sor mentője (pl. harapás mérge): a kattintásig gomb, utána a célpont eredménye
   const mentoSor = c.mento ? `<div class="row celok">${mentoFejHtml(c.mento, 'c')}${mentoCelHtml(c.mento, c.mento.celok[0], 'c')}</div>` : '';
-  el.innerHTML = fej + savDobokHtml(c, c.mentoAlap && !c.mento ? `<span class="hint">Mentő:</span>${mentoGomb(c.mentoAlap)}` : '') + mentoSor +
+  el.innerHTML = fej + savDobokHtml(c, c.mentoAlap && !c.mento ? `<span class="hint">Mentő:</span>${mentoGomb(c.mentoAlap)}` : '') + mentoSor + kondiSorHtml(c, 'c') +
     `<div class="row">${savReszekHtml(c, 'data-act="celzasReszKi"')}
       <input id="celzasHp" type="number" min="0" placeholder="sebzés" title="Enter = Alkalmaz; kézzel is beírható">
       ${c.kezi != null ? '<span class="hint" title="A beírt szám nem változik a mentő szerint; a később dobott rész hozzáadódik. Üresre törölve ismét a részek összege érvényes.">kézi szám</span>' : ''}
       <button class="small" data-act="celzasFele" title="Fele, lefelé kerekítve">½</button>
       <button class="small" data-act="celzasDupla">×2</button>
-      <button class="dmg" data-act="celzasAlkalmaz">Alkalmaz</button></div>` + (c.mento ? mentoFigyHtml(c.mento) : '') +
+      <button class="dmg" data-act="celzasAlkalmaz">Alkalmaz</button></div>` + (c.mento ? mentoFigyHtml(c.mento) : '') + kondiImmunisHtml(kondiPipalt(c), [c.cel]) +
     celzasFigyelmeztetesek().map(([nev, tx]) => `<div class="figy">⚠ ${esc(nev)}: ${esc(tx)}</div>`).join('');
   const uj = $('#celzasHp');
   uj.value = ertek; uj.dataset.osszeg = String(osszeg);
@@ -66,9 +66,10 @@ function celzasSavHtml(el) {
 // Alkalmaz / Enter: a célpont kijelölve marad (Multiattack), kivéve ha elesett
 function celzasSavAlkalmaz() {
   const mezo = $('#celzasHp'); if (!mezo) return;
-  const n = parseInt(mezo.value);
+  const n = mezo.value === '' && kondiPipalt(celzasFriss()).length ? 0 : parseInt(mezo.value);
   if (Number.isNaN(n)) { mezo.focus(); return; }
   if (celzasFriss() && celzasMentoKell()) { log(`⚠ ${esc(nameOf(byId(celzas.cel)))}: előbb a mentő kell a hozzá kötött sebzéshez (vagy írd be kézzel a sebzést)`, 'warn'); return; }
+  if (celzasFriss() && celzasKondiMentoKell()) { log(`⚠ ${esc(nameOf(byId(celzas.cel)))}: előbb a mentő kell az állapothoz (vagy kapcsold ki az állapotot)`, 'warn'); return; }
   const x = celzasAlkalmaz(Math.max(0, n));
   if (!x) return;
   if (x.dead) kijelolt.delete(x.cid);

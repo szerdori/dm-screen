@@ -343,6 +343,21 @@ describe('Szerződés (szerzodes.js)', () => {
     ok(!szabalyTukor(L(5, null), {build: null, levelUp: null}), 'a felépítést nem veheti le (utána bármekkorát írhatna)');
     ok(!szabalyTukor(L(5, null), L(0, null)), 'üresre sem');
   });
+  test('harcos állapotai és Exhaustion (2026-12-27): a lejárat mezői megmaradnak, az érvénytelen kiesik; régi mentés változatlan; a forrás nem lesz HTML', () => {
+    const N = W.Szerzodes.normCombatant, c = cond => N({c: mk(), cond}).cond;
+    eq(c([{name: 'Prone', rounds: 2}, {name: 'Stunned', rounds: null}]), [{name: 'Prone', rounds: 2}, {name: 'Stunned', rounds: null}], 'régi mentés');
+    const teljes = {name: 'Paralyzed', rounds: 10, vege: true, kie: 'abc', konc: 'def', mento: {ab: 'wis', dc: 15, var: true}, forras: 'Hold Person'};
+    eq(c([teljes]), [teljes]);
+    eq(c([{name: 'X', rounds: 1, vege: 'igen', kie: '<img>', konc: {}, mento: {ab: 'luck', dc: 15}, forras: '', egyeb: 1}]), [{name: 'X', rounds: 1}]);
+    eq([0, 41, 12.5, 'x'].map(dc => c([{name: 'X', mento: {ab: 'con', dc}}])[0].mento), [undefined, undefined, undefined, undefined], 'DC 1–40 egész');
+    eq(c([{name: 'X', mento: {ab: 'con', dc: '1', var: 1, mas: 2}}])[0].mento, {ab: 'con', dc: 1});
+    eq(c([{name: 'X', forras: 'f'.repeat(200)}])[0].forras.length, 80);
+    eq([0, -1, 3, 9, 'x'].map(exh => N({c: mk(), exh}).exh), [undefined, undefined, 3, 6, undefined]);
+    const st = W.Szerzodes.sanitizeState({enc: {list: [{cid: 'h1', c: mk(), exh: 2, cond: [teljes]}]}});
+    eq([st.enc.list[0].cond, st.enc.list[0].exh], [[teljes], 2], 'mentés után is');
+    const [x] = add(mk('Ork')); x.cond = c([{name: XSS + XQ, rounds: 3, forras: XSS + XQ}]); W.render();
+    click(`.tile[data-cid="${x.cid}"] [data-act="condInfo"]`); has($('#modalBox').textContent, 'forrás:'); assertNoXss(); W.closeModal();
+  });
   test('a tisztítók kimenete stabil: még egyszer tisztítva nem változik (lény, harc, állapot, nyilvános karakterrész)', () => {
     const {normCreature, normCombatant, sanitizeState, normPublicChar} = W.Szerzodes;
     const npc = {name: 'Őr', kind: 'npc', ac: 13, hp: {max: 20, cur: 8}, share: {vis: 'party', hp: 'label', ac: false}};

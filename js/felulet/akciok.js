@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 35);
+modul('akciok', 36);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -67,6 +67,13 @@ const AKCIOK = {
   koncDob: (el, e) => harcMod(el, x => koncMentoDob(x, dobasMod(e))),
   koncSiker: el => harcMod(el, x => koncMentoEredmeny(x, true)),
   koncBukas: el => harcMod(el, x => koncMentoEredmeny(x, false)),
+  // ismételt mentő a csempén, Exhaustion szint, a sávok „Állapot:” sora (kondicio.js)
+  ismDob: (el, e) => harcMod(el, x => ismeteltDob(x, el.dataset.n, dobasMod(e))),
+  ismSiker: el => harcMod(el, x => ismeteltEredmeny(x, el.dataset.n, true)),
+  ismBukas: el => harcMod(el, x => ismeteltEredmeny(x, el.dataset.n, false)),
+  exhValt: el => { const x = harcos(el); if (!x) return; exhAllit(x, exhSzint(x) + +el.dataset.d); save(); render(); const h = exhAblak(x); if (h) openModal(h); else closeModal(); },
+  kondiKi: el => kondiModosit(el, (g, k) => { if (k) k.pipa = !k.pipa; }),
+  kondiKap: el => mentoModosit(el, (kor, cel) => { cel.kap = !kondiKapja(kor, cel); }),
   // több harcos egyszerre (kijeloles.js)
   kijelol: el => { kijelolesValt(harcos(el).cid); render(); },
   tomegArany: el => { const cid = el.dataset.cel; if (kijelolt.has(cid)) kijelolt.set(cid, ARANY_KOV[kijelolt.get(cid)]); renderKijeloles(); },
@@ -124,7 +131,7 @@ const AKCIOK = {
     const name = $('#condSel').value || $('#condCustom').value.trim();
     if (!name) return;
     const rounds = parseInt($('#condRounds').value);
-    harcMod(el, x => { x.cond.push({name, rounds: rounds > 0 ? rounds : null}); });
+    harcMod(el, x => { if (name.toLowerCase() === 'exhaustion' && harcLapja(x)) exhAllit(x, exhSzint(x) + 1); else x.cond.push({name, rounds: rounds > 0 ? rounds : null}); });
   },
   editCombatant: el => {
     const x = harcos(el);
@@ -469,6 +476,7 @@ function mezoValtozott(e) {
     S.settings.sources = [...s]; save(); return;
   }
   if (t.id === 'libKind') { filterLib(); return; }
+  if (t.matches('.kondiIdo, .kondiKonc, .kondiMento, .kondiUj')) { kondiMezo(t); return; }
   if (t.id === 'partyAddSel') { if (t.value) { setPartyMember(t.value, true); rerenderParty(); } return; }
   const x = byId(t.closest('[data-cid]')?.dataset.cid);
   if (!x) return;

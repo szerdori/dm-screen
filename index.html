@@ -96,6 +96,7 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
 #celzas .eredmeny.igen{color:var(--accent)} #celzas .eredmeny.nem{color:var(--muted)} #celzas .figy,#mentodobas .figy{margin-top:6px;color:var(--orange)}
 .mcel{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:3px 6px 3px 10px} .mcel .mentoTotal,.mentoDc{width:52px} .mcel .elbukta{color:#ff9d99} .mcel .sikerult{color:#7fd69a}
 .mcel .cel[data-arany="1"]{color:#ff9d99} .mcel .cel[data-arany="0.5"]{color:var(--accent)} .roll.mento{color:#c9a6ff;border-color:#c9a6ff}
+.kondik label{display:inline-flex;gap:3px;align-items:center;font-size:13px} .kondiIdo{max-width:230px} .ismm{margin-top:2px}
 .tile.kijelolt{outline:2px solid var(--text);outline-offset:1px} .tile.active.kijelolt{outline-offset:3px} .hp-ctl .dmg{border-color:#a8504b} .hp-ctl .heal{border-color:#4a8f5e} .hp-ctl .kij{padding:4px 7px}
 .koncm{display:flex;gap:4px} .koncm button{padding:0 9px;height:21px;line-height:18px;font-size:13px;background:#28466b;border-color:#4a8fe0} .koncm button:first-child{flex:1;font-weight:600} .koncm button:hover{border-color:var(--accent)}
 .conds{display:flex;flex-wrap:wrap;gap:4px}
@@ -259,18 +260,19 @@ header button{white-space:nowrap} .round{white-space:nowrap}
 // a közös fájlok várt változata (= a lenti <script src> ?v= száma); a verzióőr (regiFajl) ezzel veti össze a betöltött fájlokat:
 // régi, gyorsítótárazott példánynál a lapokra nem írunk (syncSheets). A fájlok előtt áll, hogy induláskor már meglegyen.
 // Új fájl vagy verzióemelés: a fájlban modul('név', N), itt és a <script src>-ben ugyanaz az N (teszt nézi).
-const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 17, tar: 8, alap: 3, leiras: 2, harc: 19, celzas: 2, mentodobas: 1, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 3, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 12, lapszinkron: 28, visszavonas: 5, dobaskeres: 3, mentes: 8, konyvtar: 2, felszereles: 3, 'veletlen-build': 2, 'npc-eroforras': 5, harcter: 32, 'jatekos-kepernyo': 4, kijeloles: 2, 'celzas-sav': 2, 'mentodobas-sav': 1, modal: 4, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 35, indulas: 8};
+const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 18, tar: 8, alap: 3, kondicio: 1, leiras: 2, harc: 20, celzas: 3, mentodobas: 2, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 3, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 12, lapszinkron: 29, visszavonas: 6, dobaskeres: 3, mentes: 9, konyvtar: 2, felszereles: 3, 'veletlen-build': 2, 'npc-eroforras': 6, harcter: 33, 'jatekos-kepernyo': 5, kijeloles: 2, 'celzas-sav': 3, 'mentodobas-sav': 2, modal: 4, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 36, indulas: 8};
 </script>
 <script src="kozos.js?v=5"></script>
 <script src="sheet-adat.js?v=3"></script>
 <script src="sheet.js?v=40"></script>
-<script src="szerzodes.js?v=17"></script>
+<script src="szerzodes.js?v=18"></script>
 <script src="js/adat/tar.js?v=8"></script>
 <script src="js/logika/alap.js?v=3"></script>
+<script src="js/logika/kondicio.js?v=1"></script>
 <script src="js/logika/leiras.js?v=2"></script>
-<script src="js/logika/harc.js?v=19"></script>
-<script src="js/logika/celzas.js?v=2"></script>
-<script src="js/logika/mentodobas.js?v=1"></script>
+<script src="js/logika/harc.js?v=20"></script>
+<script src="js/logika/celzas.js?v=3"></script>
+<script src="js/logika/mentodobas.js?v=2"></script>
 <script src="js/logika/nehezseg.js?v=2"></script>
 <script src="js/logika/loot.js?v=2"></script>
 <script src="js/logika/csapat.js?v=3"></script>
@@ -278,26 +280,26 @@ const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 17, tar: 
 <script src="js/logika/import-ddb.js?v=3"></script>
 <script src="js/logika/import-json.js?v=2"></script>
 <script src="js/logika/szabalykonyv.js?v=12"></script>
-<script src="js/logika/lapszinkron.js?v=28"></script>
-<script src="js/logika/visszavonas.js?v=5"></script>
+<script src="js/logika/lapszinkron.js?v=29"></script>
+<script src="js/logika/visszavonas.js?v=6"></script>
 <script src="js/logika/dobaskeres.js?v=3"></script>
-<script src="js/logika/mentes.js?v=8"></script>
+<script src="js/logika/mentes.js?v=9"></script>
 <script src="js/logika/konyvtar.js?v=2"></script>
 <script src="js/logika/felszereles.js?v=3"></script>
 <script src="js/logika/veletlen-build.js?v=2"></script>
-<script src="js/logika/npc-eroforras.js?v=5"></script>
-<script src="js/felulet/harcter.js?v=32"></script>
-<script src="js/felulet/jatekos-kepernyo.js?v=4"></script>
+<script src="js/logika/npc-eroforras.js?v=6"></script>
+<script src="js/felulet/harcter.js?v=33"></script>
+<script src="js/felulet/jatekos-kepernyo.js?v=5"></script>
 <script src="js/felulet/kijeloles.js?v=2"></script>
-<script src="js/felulet/celzas-sav.js?v=2"></script>
-<script src="js/felulet/mentodobas-sav.js?v=1"></script>
+<script src="js/felulet/celzas-sav.js?v=3"></script>
+<script src="js/felulet/mentodobas-sav.js?v=2"></script>
 <script src="js/felulet/modal.js?v=4"></script>
 <script src="js/felulet/konyvtar-ablak.js?v=11"></script>
 <script src="js/felulet/felszereles-ablak.js?v=2"></script>
 <script src="js/felulet/veletlen-ablak.js?v=1"></script>
 <script src="js/felulet/szerkeszto.js?v=8"></script>
 <script src="js/felulet/ablakok.js?v=9"></script>
-<script src="js/felulet/akciok.js?v=35"></script>
+<script src="js/felulet/akciok.js?v=36"></script>
 <script src="js/indulas.js?v=8"></script>
 
 <script src="firebase-config.js"></script>

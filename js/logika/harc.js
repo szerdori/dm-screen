@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 19);
+modul('harc', 20);
 
 // ---------- kocka ----------
 // szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
@@ -75,7 +75,7 @@ function csempeJeloltek(x) {
   const sor = (szakasz, nev, adat) => { const k = (szakasz + ':' + nev).slice(0, 190); db[k] = (db[k] || 0) + 1; return {kulcs: db[k] > 1 ? k + '#' + db[k] : k, szakasz, nev, ...adat}; };
   const l = ['actions', 'bonusActions', 'reactions'].flatMap(k => c[k].map(a0 => {
     const a = {...a0, text: lenySablon(c, a0)}, inf = atkInfo(a.name + ' ' + a.text);
-    return sor(k, a.name, {a, inf, dobhato: k !== 'reactions' && !!(inf.hit || inf.dice.length)});
+    return sor(k, a.name, {a, inf, dobhato: k !== 'reactions' && !!(inf.hit || inf.dice.length || inf.mento)});
   }));
   return lapos ? [...l, ...harcVarazsSorok(x).map(v => sor('spells', v.nev, {varazs: v}))] : [...l.filter(j => j.dobhato), ...l.filter(j => !j.dobhato)];
 }
@@ -130,6 +130,7 @@ function addToEncounter(creature, count = 1, mentettHp = false) {  // mentettHp:
     else if (c.kind !== 'pc') c.hp.max = Math.max(c.hp.max, hp);
     delete c.hp.cur; delete c.hp.temp; delete c.init; delete c.used;  // a mentett állás (used) a harcosra kerül: encounterBetoltese
     const x = {cid: uid(), num, c, hp, temp: sheet ? sheet.hp.temp : 0, init: null, cond: sheet ? condsFromSheet(sheet) : [], conc: !!sheet?.concentration, dead: c.kind !== 'pc' && !!sheet && !hp, notes: '', leg: 0, group: c.kind === 'pc' ? null : group, hiddenP: false, publicName: ''};
+    if (sheet?.exhaustion) x.exh = sheet.exhaustion;
     if (c.kind !== 'pc') { const u = npcKezdoUsed(c); if (u) x.used = u; }  // a Spellcasting „MARADT:” szerinti harc eleji állás (2026-11-28)
     S.enc.list.push(x); added.push(x);
   }
@@ -198,12 +199,9 @@ function startTurn(x) {
   if (megkezdettKorok.has(kulcs)) { Ertesito.naplo(`▶ ${esc(nameOf(x))} köre (újra)`, 'turn'); return; }
   megkezdettKorok.add(kulcs);
   x.leg = 0;
-  const expired = [];
-  x.cond.forEach(k => { if (k.rounds != null) { k.rounds--; if (k.rounds <= 0) expired.push(k); } });
-  x.cond = x.cond.filter(k => !expired.includes(k));
   Ertesito.naplo(`▶ ${esc(nameOf(x))} köre`, 'turn');
   if (x.c.kind !== 'pc') npcRechargeKorElejen(x);  // az elhasznált Recharge dob (MM 2014; TERV-npc-kovetes.md)
-  expired.forEach(k => Ertesito.naplo(`${esc(nameOf(x))}: ${esc(k.name)} lejárt`, 'warn'));
+  korEsemeny(x, 'eleje');  // az állapotok számlálói (kondicio.js)
   if (x.conc) Ertesito.naplo(`${esc(nameOf(x))} koncentrál`, 'warn');
 }
 // a soros után következő legfeljebb n harcos: [{x, kor}], ugyanazzal a kihagyással, mint a step (a legyőzött szörny / NPC kimarad)
@@ -228,11 +226,14 @@ function step(dir) {
     S.enc.active = o[i].cid; S.enc.round = S.enc.round || 1;
     Ertesito.naplo(`— ${S.enc.round}. kör —`, 'round'); startTurn(o[i]);
   } else {
+    if (dir > 0) korEsemeny(o[i], 'vege');
     let j = i;
     do {
       j += dir;
       if (j >= o.length) { j = 0; S.enc.round++; Ertesito.naplo(`— ${S.enc.round}. kör —`, 'round'); }
       if (j < 0) { j = o.length - 1; S.enc.round = Math.max(1, S.enc.round - 1); }
+      // az átugrott legyőzött köre is eltelik az állapotok számlálóinak (különben a halott varázslóhoz kötött sosem járna le)
+      if (dir > 0 && skip(o[j])) { korEsemeny(o[j], 'eleje'); korEsemeny(o[j], 'vege'); }
     } while (skip(o[j]));
     S.enc.active = o[j].cid;
     if (dir > 0) startTurn(o[j]);
@@ -276,12 +277,16 @@ function tobbSebzes(celok, n) {
   for (const [x, arany] of celok) { const d = Math.floor(n * arany); if (d > 0) damage(x, d); }
 }
 // állapot felvétele egy vagy több harcosra; ha már rajta van, csak a körszáma frissül
+// lapos harcosnál az „Exhaustion” nem új állapot, hanem a lap szintje +1 (lapszinkron.js)
 function allapotFel(kik, name, rounds = null) {
-  for (const x of kik) {
-    const van = x.cond.find(k => k.name.toLowerCase() === name.toLowerCase());
-    if (van) van.rounds = rounds; else x.cond.push({name, rounds});
+  const exh = name.toLowerCase() === 'exhaustion' ? kik.filter(x => harcLapja(x)) : [];
+  exh.forEach(x => exhAllit(x, exhSzint(x) + 1));
+  const tobbi = kik.filter(x => !exh.includes(x));
+  for (const x of tobbi) {
+    const i = x.cond.findIndex(k => k.name.toLowerCase() === name.toLowerCase());
+    if (i < 0) x.cond.push({name, rounds}); else x.cond[i] = {name: x.cond[i].name, rounds};  // kézzel újra felvéve a régi lejárat-adatok törlődnek
   }
-  if (kik.length) Ertesito.naplo(`${kik.map(x => esc(nameOf(x))).join(', ')}: ${esc(name)}${rounds ? ` (${esc(rounds)} kör)` : ''}`);
+  if (tobbi.length) Ertesito.naplo(`${tobbi.map(x => esc(nameOf(x))).join(', ')}: ${esc(name)}${rounds ? ` (${esc(rounds)} kör)` : ''}`);
   kik.forEach(koncTores);
   return kik;
 }
@@ -299,6 +304,7 @@ function koncMentoEredmeny(x, siker) {
   if (siker && tobbi.length) koncMentok.set(x.cid, tobbi); else koncMentok.delete(x.cid);
   if (!siker) x.conc = false;
   Ertesito.naplo(`${siker ? '✔' : '✖'} ${esc(nameOf(x))}: koncentráció-mentő (DC ${dc}) ${siker ? 'sikerült' : 'nem sikerült, a koncentráció megszakadt'}`, siker ? '' : 'warn');
+  koncTakarit();
 }
 function koncMentoDob(x, mode = '') {
   const dc = koncMentoi(x)[0];
@@ -307,9 +313,11 @@ function koncMentoDob(x, mode = '') {
   koncMentoEredmeny(x, r.total >= dc);  // automatikus kudarcnál a total „✗”: nem nagyobb
 }
 function koncTores(x) {
-  if (!x.conc || !(x.hp === 0 || x.cond.some(k => Sheet.INCAP.includes(k.name)))) return;
-  x.conc = false;
-  Ertesito.naplo(`⚠ ${esc(nameOf(x))}: a koncentráció megszakadt`, 'warn');
+  if (x.conc && (x.hp === 0 || x.cond.some(k => Sheet.INCAP.includes(k.name)))) {
+    x.conc = false;
+    Ertesito.naplo(`⚠ ${esc(nameOf(x))}: a koncentráció megszakadt`, 'warn');
+  }
+  koncTakarit();  // a koncentrációhoz kötött állapotok (kondicio.js)
 }
 // ---------- új harc: az ellenfelek törlése, a játékosok maradnak ----------
 // van-e megkérdezni való: megmaradó játékoson varázshatás vagy koncentráció

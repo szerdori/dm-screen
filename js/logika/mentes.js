@@ -1,7 +1,7 @@
 // Mentés és betöltés (logika, DOM nélkül): változott dokumentumok írása a Tar-on át, helyi másolat, mentésfájl, napi felhős mentések, mentett encounterek.
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('mentes', N) és az index.html-ben a mentes.js?v=N és a VART_MODULOK.
 'use strict';
-modul('mentes', 8);
+modul('mentes', 9);
 
 // ---------- mentés: Firebase (Firestore), plusz másolat a böngészőben ----------
 // A felhőbe a Tar (js/adat/tar.js) ír: állapot (encounter + beállítások), könyvtár, mentett encounterek, és a játékos appnak
@@ -10,7 +10,7 @@ modul('mentes', 8);
 let saveTimer = null, authInfo = {status: 'loading'};
 const emptySaved = () => ({state: '', lib: {}, saved: {}, pub: {}, players: '[]'});
 let lastSaved = emptySaved();
-function save() { if (elonezet) return; clearTimeout(saveTimer); saveTimer = setTimeout(doSave, 400); }
+function save() { if (elonezet) return; koncTakarit(); clearTimeout(saveTimer); saveTimer = setTimeout(doSave, 400); }
 function ensureIds() { S.saved.forEach(e => { if (!e.id) e.id = uid(); }); }
 // van-e felhős kapcsolat (belépve) – a felület ezt kérdezi, nem közvetlenül a Tar-t
 const felhoben = () => Tar.kapcsolva();

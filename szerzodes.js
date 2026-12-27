@@ -132,6 +132,16 @@ window.Szerzodes = (() => {
     for (const [k, v] of Object.entries(u).slice(0, 200)) { const n = Math.floor(num(v, 0)); if (USED_KULCS_RE.test(k) && k === k.toLowerCase() && n > 0) o[k] = Math.min(99, n); }
     return Object.keys(o).length ? o : null;
   }
+  // egy állapot a harcoson: név, körszám, és ami nem kötelező (csak ha van): vege, kie, konc, mento, forras (SZERZODES.md)
+  function normAllapot(k) {
+    const o = {name: str(k?.name), rounds: k?.rounds == null ? null : Math.max(0, Math.floor(num(k.rounds, 0)))};
+    if (k?.vege === true) o.vege = true;
+    for (const m of ['kie', 'konc']) if (typeof k?.[m] === 'string' && ervenyesAzonosito(k[m])) o[m] = k[m];
+    const s = k?.mento, dc = isObj(s) ? num(s.dc, 0) : 0;
+    if (isObj(s) && ABIL.includes(s.ab) && Number.isInteger(dc) && dc >= 1 && dc <= 40) o.mento = {ab: s.ab, dc, ...(s.var === true ? {var: true} : {})};
+    const forras = str(k?.forras).slice(0, 80); if (forras) o.forras = forras;
+    return o;
+  }
   function normCombatant(x) {
     x = isObj(x) ? x : {};
     const c = normCreature(x.c);
@@ -139,12 +149,13 @@ window.Szerzodes = (() => {
     const o = {
       cid: safeId(x.cid), num: Math.max(0, Math.floor(num(x.num, 0))), c,
       hp: Math.max(0, num(x.hp, c.hp.max)), temp: Math.max(0, num(x.temp, 0)), init: num(x.init, null),
-      cond: (Array.isArray(x.cond) ? x.cond : []).map(k => ({name: str(k?.name), rounds: k?.rounds == null ? null : Math.max(0, Math.floor(num(k.rounds, 0)))})),
+      cond: (Array.isArray(x.cond) ? x.cond : []).map(normAllapot),
       conc: !!x.conc, dead: !!x.dead, notes: str(x.notes), leg: Math.max(0, Math.floor(num(x.leg, 0))),
       group: x.group == null ? null : safeId(x.group), hiddenP: !!x.hiddenP, publicName: str(x.publicName)
     };
     if (SIDES.includes(x.side)) o.side = x.side;
     const u = normUsed(x.used); if (u) o.used = u;  // a fogyó erőforrások állása (TERV-npc-kovetes.md), csak ha van
+    const exh = Math.floor(num(x.exh, 0)); if (exh > 0) o.exh = Math.min(6, exh);  // lapos harcos Exhaustion szintje
     return o;
   }
   // mentett encounter: a nem játékos lények (normCreature, hp.cur / hp.temp / init-tel), a játékosok hivatkozásként (pcs, csak ha van)
@@ -223,7 +234,7 @@ window.Szerzodes = (() => {
     return 'label';
   }
 
-  if (typeof modul === 'function') modul('szerzodes', 17);
+  if (typeof modul === 'function') modul('szerzodes', 18);
   return {UT, HELYI, MEGJELENITES, CSATORNA, SECTIONS, TEMPLATE, KINDS, SIDES, VIS, ALLAPOTOK, ALAP_BEALLITASOK, str, safeId, blankCreature, splitEntry, normUsed,
     normInventory, normCreature, normCombatant, sanitizeState, normPublicChar, HP_MODOK, hpLathato};
 })();

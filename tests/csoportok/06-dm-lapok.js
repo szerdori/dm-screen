@@ -1503,3 +1503,239 @@ describe('A csempe sorai (DM Screen)', () => {
     W.closeModal(); const [y] = add(mk('G', {actions: [{name: XSS + XQ, text: XQ + XSS}], reactions: [{name: XQ, text: XQ + XSS}]})); nyit(y); click([...W.document.querySelectorAll('#modalBox [data-act="csempeSor"]')].find(e => e.dataset.k.startsWith('reactions:'))); assertNoXss();
   });
 });
+
+// ======================================================================
+describe('Kondíciók automatikus felrakása (2026-12-27)', () => {
+  const tile = x => `#tiles [data-cid="${x.cid}"]`, kij = (...l) => l.forEach(x => click(`${tile(x)} [data-act="kijelol"]`));
+  const mentoG = (x, nev) => `${tile(x)} .atk[data-label="${nev}"] [data-mento]`;
+  const conds = x => x.cond.map(k => k.name), elso = x => x.cond[0];
+  // a saját, a formulát utánzó próbaszövegek (nem a szabálykönyv szövege)
+  const BENIT = 'DC 15 Wisdom saving throw or be paralyzed for 1 minute. It can repeat the saving throw at the end of each of its turns.';
+  const benito = () => mk('Mágus', {actions: [{name: 'Bénítás', text: 'Concentration. ' + BENIT}]});
+  const robbanas = () => mk('Lökő', {actions: [{name: 'Lökés', text: 'DC 12 Strength saving throw, taking 7 (2d6) force damage and falling prone on a failed save.'}]});
+  const szoritas = () => mk('Kígyó', {actions: [{name: 'Szorítás', text: 'Melee Weapon Attack: +5 to hit. Hit: 6 (1d8 + 2) bludgeoning damage, and the target is grappled (escape DC 14). Until this grapple ends, the target is restrained.'}]});
+  const marás = () => mk('Pók', {actions: [{name: 'Marás', text: 'Melee Weapon Attack: +5 to hit. Hit: 1 piercing damage, and the target must succeed on a DC 11 Constitution saving throw or be poisoned until the end of its next turn.'}]});
+  const par = (t, o) => A('kondicioSzovegbol')(t, o);
+  const rovid = l => l.map(k => [k.name, k.rounds, k.vege, k.kie, k.pipa]);
+  // három lény rögzített sorrendben: A, B, C
+  const harom = () => { const l = ['Aa', 'Bb', 'Cc'].map((n, i) => { const [x] = add(mk(n, {hp: {max: 30}})); x.init = 20 - i; return x; }); W.render(); return l; };
+  const lep = n => { for (let i = 0; i < Math.abs(n); i++) W.step(n < 0 ? -1 : 1); W.render(); };
+  const lapos = (id, nev, lap = {}) => { A(`S.library.push(normCreature(${JSON.stringify({...pc(nev, 5), id, owner: 'a@x.hu'})}))`); W.createSheet(id, {name: nev, classes: [{name: 'Rogue', level: 5}], hp: {max: 30, cur: 30}, ...lap}); const [x] = A(`addToEncounter(S.library.find(c => c.id === '${id}'))`); W.render(); return x; };
+
+  test('szövegfelismerés: találat és lejárat; tagadás, védettség, feltétel és ismételt említés kimarad; választásnál és háromnál nincs bejelölve', () => {
+    eq(rovid(par('The target is stunned until the end of its next turn.')), [['Stunned', 1, true, 'cel', true]]);
+    eq(rovid(par('The target is frightened until the start of your next turn.')), [['Frightened', 1, false, 'tamado', true]]);
+    eq(rovid(par('The target is blinded until the end of the ogre’s next turn.')), [['Blinded', 1, true, 'tamado', true]]);
+    eq(rovid(par('The target is charmed for 1 hour.')), [['Charmed', null, false, 'cel', true]]);
+    eq(rovid(par('The target is deafened for 3 rounds.')), [['Deafened', 3, false, 'tamado', true]]);
+    eq(rovid(par('Foes fail and are restrained.', {tartam: 'Concentration, up to 1 minute'})), [['Restrained', 10, false, 'tamado', true]]);
+    eq(rovid(par('It is knocked prone for 1 minute.')), [['Prone', null, false, 'cel', true]]);
+    for (const t of ['The target is immune to being charmed.', 'The target can’t be charmed or frightened.', 'It isn’t poisoned.', 'It is no longer blinded.',
+      'It has advantage on saving throws against being poisoned.', 'This spell ends the paralyzed condition.', 'The touch removes one poisoned effect.',
+      'While the target is grappled, the beast cannot bite.', 'If the target is already restrained, it takes 2d6 damage.', 'A frightened creature runs away.', 'Nothing happens.', ''])
+      eq(par(t), [], t);
+    eq(rovid(par('The target is blinded or deafened (your choice).')).map(k => k[4]), [false, false]);
+    eq(par('If it fails by 5 or more, it is also unconscious.').map(k => [k.name, k.pipa]), [['Unconscious', false]]);
+    eq(par('The target is blinded, poisoned and stunned.').map(k => k.pipa), [false, false, false]);
+    eq(par('A creature of your choice is frightened.').map(k => k.pipa), [true]);
+  });
+  test('szövegfelismerés: ismételt mentő; támadásnál a mentő előtti állapot találatkor, az utána álló a mentő szerint jár', () => {
+    eq(par(BENIT, {konc: true}).map(k => [k.name, k.rounds, k.konc, k.mento, k.mentohoz]), [['Paralyzed', 10, true, true, true]]);
+    eq(par(szoritas().actions[0].text, {hit: true}).map(k => [k.name, k.rounds, k.mentohoz, k.pipa]), [['Grappled', null, false, true], ['Restrained', null, false, true]]);
+    eq(par(marás().actions[0].text, {hit: true}).map(k => [k.name, k.rounds, k.vege, k.kie, k.mentohoz]), [['Poisoned', 1, true, 'cel', true]]);
+  });
+  test('szövegfelismerés: tulajdonság, 0 HP-hoz kötött, választható hatás és a kővé válás második foka nincs bejelölve; a kör végi mentő bármelyik szórenddel', () => {
+    eq(par('An invisible wall appears. The door is invisible.'), []); eq(par('The mage turns invisible.').map(k => k.name), ['Invisible']);
+    eq(par('Its new shape isn’t knocked unconscious.'), []);
+    eq(par('If the poison reduces the target to 0 hit points, the target is poisoned for 1 hour.').map(k => k.pipa), [false]);
+    eq(par('The dragon uses one of the following breaths. Sleep: DC 14 Constitution saving throw or fall unconscious for 1 minute.').map(k => k.pipa), [false]);
+    eq(par('DC 11 Constitution saving throw or be restrained. On a second failure it is petrified.').map(k => [k.name, k.pipa]), [['Restrained', true], ['Petrified', false]]);
+    eq(par('DC 12 Wisdom saving throw or be frightened. At the end of each of its turns, the target can make a Wisdom saving throw.').map(k => k.mento), [true]);
+    eq(par('DC 12 Wisdom saving throw or be stunned until the end of its next turn.').map(k => k.mento), [false]);
+    eq(par('Melee Weapon Attack: +5 to hit. Hit: DC 13 Constitution saving throw or be poisoned for 1 minute. Until this poison ends, the target is paralyzed.', {hit: true}).map(k => [k.name, k.mentohoz]), [['Poisoned', true], ['Paralyzed', true]]);
+  });
+  test('lejárat: a hordozó vagy a támadó körének elején / végén lép; ◀ majd ▶ nem számol duplán; az eltávolított támadó helyett a hordozó köre', () => {
+    const [a, b, c] = harom(); lep(1);  // a soros: a
+    b.cond = [{name: 'Prone', rounds: 2}];
+    c.cond = [{name: 'Stunned', rounds: 1, vege: true}, {name: 'Blinded', rounds: 2, kie: a.cid}, {name: 'Charmed', rounds: 2, vege: true, kie: a.cid}];
+    const r = () => [b.cond.map(k => k.rounds), c.cond.map(k => k.name[0] + k.rounds)];
+    lep(1); eq(r(), [[1], ['S1', 'B2', 'C1']], 'b eleje, a vége');
+    lep(-1); lep(1); eq(r(), [[1], ['S1', 'B2', 'C1']], 'nem duplán');
+    lep(1); eq(r(), [[1], ['S1', 'B2', 'C1']]);
+    lep(1); eq(r(), [[1], ['B1', 'C1']], 'c vége; a 2. körben a eleje');
+    lep(1); eq(r(), [[], ['B1']], 'a vége, b eleje'); has(allLog(), 'Charmed lejárt');
+    c.cond = [{name: 'Deafened', rounds: 1, kie: 'nincsilyen'}]; lep(1); eq(conds(c), [], 'a hordozó köre');
+  });
+  test('lejárat: az elesett (átugrott) támadóhoz kötött állapot is lejár, a Recharge és a legendás akció nélkül', () => {
+    const [a, b, c] = harom(); lep(1);
+    c.cond = [{name: 'Blinded', rounds: 1, kie: b.cid}, {name: 'Stunned', rounds: 1, vege: true, kie: b.cid}]; b.dead = true; b.leg = 2; b.cond = [{name: 'Prone', rounds: 5, mento: {ab: 'con', dc: 10}}];
+    lep(1); eq([A('S.enc.active'), conds(c), b.leg, b.cond[0].rounds, b.cond[0].mento.var], [c.cid, [], 2, 4, undefined]);
+    hasNot(allLog(), 'Bb köre');
+  });
+  test('ismételt mentő: a hordozó köre végén esedékes, a csempén 🎲 / ✓ / ✗; siker leveszi, kudarc megtartja; egy lépésként visszavonható', () => {
+    const [a] = harom(); lep(1);
+    a.cond = [{name: 'Paralyzed', rounds: 10, mento: {ab: 'wis', dc: 15}, forras: 'Bénítás'}, {name: 'Poisoned', rounds: 1, vege: true, mento: {ab: 'con', dc: 11}}]; W.render();
+    ok(!$(`${tile(a)} .ismm`)); lep(1);
+    eq([conds(a), a.cond[0].mento.var], [['Paralyzed'], true], 'a lejáróhoz nem kell mentő'); has(allLog(), 'ismételt mentő – Bénítás, Wisdom DC 15');
+    click(`${tile(a)} [data-act="ismBukas"]`); eq([conds(a), elso(a).mento.var, !!$(`${tile(a)} .ismm`)], [['Paralyzed'], undefined, false]);
+    elso(a).mento.var = true; W.render(); stubRnd(3); click(`${tile(a)} [data-act="ismDob"]`); eq(conds(a), ['Paralyzed']);
+    elso(a).mento.var = true; W.render(); stubRnd(18); click(`${tile(a)} [data-act="ismDob"]`); eq(conds(a), []);
+    click('#undoBtn'); eq([conds(W.byId(a.cid)), W.byId(a.cid).cond[0].mento.var], [['Paralyzed'], true]);
+    click(`${tile(a)} [data-act="ismSiker"]`); eq([conds(W.byId(a.cid)), !!$(`${tile(a)} .ismm`)], [[], false]);
+    // közben máshonnan is került rá állapot: a visszavonás a lépés mezőit akkor is visszaadja
+    click('#undoBtn'); click(`${tile(a)} [data-act="ismBukas"]`); W.byId(a.cid).cond.push({name: 'Prone', rounds: null}); click('#undoBtn');
+    eq([conds(W.byId(a.cid)), elso(W.byId(a.cid)).mento.var], [['Paralyzed', 'Prone'], true]);
+  });
+  test('csoportos mentő: aki elbukta, kapja; célpontonként átkattintható; sebzéssel egy lépésben visszavonható; a lejárat sem a trackerre, sem a lapra nem megy', async () => {
+    const [s] = add(benito()), [a] = add(mk('Ork', {hp: {max: 30}})), [b] = add(mk('Farkas', {hp: {max: 30}})), p = lapos('p1', 'Aranka'); kij(a, b, p);
+    stubRnd(18, 2); click(mentoG(s, 'Bénítás')); has($('#mentodobas').textContent, 'Állapot:');
+    setVal(`.mcel .mentoTotal[data-cel="${p.cid}"]`, '3', 'input');
+    const jel = x => $(`#mentodobas .mcel[data-cel="${x.cid}"] .kondiKap`).textContent;
+    eq([jel(a), jel(b), jel(p)], ['kap', 'nem kap', 'kap']);
+    click(`#mentodobas .mcel[data-cel="${b.cid}"] .kondiKap`); eq(jel(b), 'kap'); click(`#mentodobas .mcel[data-cel="${b.cid}"] .kondiKap`); eq(jel(b), 'nem kap');
+    eq($('#mentoHp').value, ''); click('#mentodobas [data-act="mentoAlkalmaz"]');
+    eq([a, b, p].map(x => conds(W.byId(x.cid))), [['Paralyzed'], [], ['Paralyzed']]); hasNot(allLog(), '0 sebzés');
+    eq(elso(a), {name: 'Paralyzed', rounds: 10, kie: s.cid, konc: s.cid, mento: {ab: 'wis', dc: 15}, forras: 'Bénítás'}); eq(s.conc, true);
+    has($(`${tile(a)} .chip[data-act="condInfo"]`).textContent, '🌀 Paralyzed (10)');
+    await mentve();
+    const nezet = W.publicView().list.find(y => y.id === a.cid);
+    eq(nezet.cond, ['Paralyzed']); eq(A('SHEETS.p1.conditions'), ['Paralyzed']); hasNot(JSON.stringify(W.publicView()), 'Bénítás');
+    // a lap visszajövő változása (pl. HP) megőrzi a lejáratot
+    A(`onSheets(Object.entries(SHEETS).map(([id, s]) => ({...s, id, hp: {...s.hp, cur: 20}})))`);
+    eq(W.byId(p.cid).cond[0], {name: 'Paralyzed', rounds: 10, kie: s.cid, konc: s.cid, mento: {ab: 'wis', dc: 15}, forras: 'Bénítás'});
+    click('#undoBtn'); eq([a, b].map(x => conds(W.byId(x.cid))), [[], []]); eq(W.byId(s.cid).conc, false);
+  });
+  test('mentő sebzéssel: az Alkalmaz sebzést és állapotot is ad egy lépésben; az elesett szörny nem kap, a 0 HP-s játékos igen; immunitásnál figyelmeztet', () => {
+    const [s] = add(robbanas()), [gy] = add(mk('Gyenge', {hp: {max: 3}})), [im] = add(mk('Kocka', {hp: {max: 30}, condImmune: 'prone, poisoned'})), p = lapos('p1', 'Aranka', {hp: {max: 30, cur: 2}}); kij(gy, im, p);
+    stubRnd(2, 2); click(mentoG(s, 'Lökés')); setVal(`.mcel .mentoTotal[data-cel="${p.cid}"]`, '1', 'input');
+    has($('#mentodobas').textContent, 'Kocka – immunis: Prone');
+    setVal('#mentoHp', '8', 'input'); key($('#mentoHp'), 'Enter');
+    eq([gy, im, p].map(x => [W.byId(x.cid).hp, conds(W.byId(x.cid))]), [[0, []], [22, ['Prone']], [0, ['Prone']]]);
+    click('#undoBtn'); eq([gy, im, p].map(x => [W.byId(x.cid).hp, conds(W.byId(x.cid))]), [[3, []], [30, []], [2, []]]);
+  });
+  test('a DM átírhatja: ki / be, lejárat, koncentráció, ismételt mentő, kézi állapot; a támadó saját körének vége nem számít', () => {
+    const [s] = add(robbanas()), [a] = add(mk('Ork', {hp: {max: 30}})); s.init = 20; a.init = 10; W.render(); lep(1); kij(a);
+    stubRnd(2); click(mentoG(s, 'Lökés'));
+    const ido = i => `#mentodobas .kondiIdo[data-i="${i}"]`;
+    eq($(ido(0)).value, ''); setVal(ido(0), 'tv'); click('#mentodobas .kondik [data-act="kondiKi"]'); eq($('#mentodobas .kondik [data-act="kondiKi"]').getAttribute('aria-pressed'), 'false');
+    ok(!$('#mentodobas .kondiKap'), 'nincs bejelölt'); click('#mentodobas .kondik [data-act="kondiKi"]');
+    setVal('#mentodobas .kondiUj', 'Blinded'); setVal(ido(1), '3'); const m = $('#mentodobas .kondiMento[data-i="1"]'); m.checked = true; setVal(m, 'on');
+    ok(!$('#mentodobas .kondiKonc'), 'nem koncentrációs'); click('#mentodobas [data-act="mentoAlkalmaz"]');
+    eq(a.cond, [{name: 'Prone', rounds: 2, vege: true, kie: s.cid, forras: 'Lökés'}, {name: 'Blinded', rounds: 3, kie: s.cid, mento: {ab: 'str', dc: 12}, forras: 'Lökés'}]);
+    has(A('lejaratSzoveg')(a, a.cond[0]), 'következő köre végéig'); has(A('lejaratSzoveg')(a, a.cond[1]), 'még 3 kör');
+    lep(1); eq(conds(a), ['Prone', 'Blinded'], 'a mostani kör vége nem számít');
+  });
+  test('célzás: találatkor járó állapot mentő nélkül, sebzés nélkül is alkalmazható; mentőhöz kötötthöz kell a mentő, siker esetén nem jár', () => {
+    const [s] = add(szoritas()), [a] = add(mk('Ork', {hp: {max: 30}})); kij(a);
+    stubRnd(15); click(`${tile(s)} .atk .roll.hit`); has($('#celzas').textContent, 'Állapot:');
+    click('#celzas [data-act="celzasAlkalmaz"]'); eq([a.hp, conds(a)], [30, ['Grappled', 'Restrained']]); hasNot(allLog(), '0 sebzés');
+    const [p] = add(marás()), [b] = add(mk('Farkas', {hp: {max: 30}})); click(`${tile(a)} [data-act="kijelol"]`); kij(b);
+    const tamad = () => { stubRnd(15); click(`${tile(p)} .atk .roll.hit`); };
+    tamad(); setVal('#celzasHp', '4', 'input'); click('#celzas [data-act="celzasAlkalmaz"]'); eq([b.hp, conds(b)], [30, []]); has(lastLog(), 'előbb a mentő kell az állapothoz');
+    stubRnd(19); click('#celzas .dobok [data-mento]'); click('#celzas [data-act="celzasAlkalmaz"]'); eq([b.hp, conds(b)], [26, []], 'sikerült mentő');
+    tamad(); stubRnd(2); click('#celzas .dobok [data-mento]'); setVal('#celzasHp', '1', 'input'); click('#celzas [data-act="celzasAlkalmaz"]'); eq([b.hp, conds(b)], [25, ['Poisoned']]);
+    click('#undoBtn'); eq([W.byId(b.cid).hp, conds(W.byId(b.cid))], [26, []]);
+  });
+  test('sebzés nélküli mentős akció gombja a csempén is megjelenik', () => {
+    const [s] = add(benito()); ok($(mentoG(s, 'Bénítás')));
+  });
+  test('koncentráció vége minden úton leveszi a kötött állapotot; a sebzéstől megtörő a ↩ Visszavonással együtt jön vissza', () => {
+    const kotott = () => { A('S.enc = {list: [], round: 1, active: null}'); const [m] = add(mk('Mágus', {hp: {max: 30}})), [a] = add(mk('Ork', {hp: {max: 30}})); m.conc = true; a.cond = [{name: 'Paralyzed', rounds: 10, konc: m.cid, kie: m.cid}, {name: 'Prone', rounds: null}]; W.render(); return [m, a]; };
+    const utak = {
+      'C gomb': m => click(`${tile(m)} .t-foot [data-act="toggleConc"]`),
+      'sebzés 0 HP-ig': m => { setVal(`${tile(m)} .hpin`, '40', 'input'); key($(`${tile(m)} .hpin`), 'Enter'); },
+      'cselekvésképtelen': m => { click(`${tile(m)} [data-act="condNyit"]`); click('#modalBox [data-n="Stunned"]'); },
+      'elbukott koncentráció-mentő': m => { click(`${tile(m)} [data-act="dmg"]`); setVal(`${tile(m)} .hpin`, '5', 'input'); click(`${tile(m)} [data-act="dmg"]`); click(`${tile(m)} [data-act="koncBukas"]`); },
+      'halott jelölés': m => click(`${tile(m)} [data-act="toggleDead"]`),
+      'eltávolítás': m => click(`${tile(m)} [data-act="remove"]`),
+      'oldalpanel jelölő': m => { A(`selected = '${m.cid}'`); A('tovabbiakNyitva = true'); W.render(); const c = $('#detail [data-f="conc"]'); c.checked = false; setVal(c, 'on'); },
+    };
+    for (const [nev, ut] of Object.entries(utak)) { const [m, a] = kotott(); ut(m); eq(conds(W.byId(a.cid)), ['Prone'], nev); }
+    const [m, a] = kotott(); setVal(`${tile(m)} .hpin`, '40', 'input'); key($(`${tile(m)} .hpin`), 'Enter'); click('#undoBtn');
+    eq([W.byId(m.cid).conc, W.byId(a.cid).cond], [true, [{name: 'Paralyzed', rounds: 10, konc: m.cid, kie: m.cid}, {name: 'Prone', rounds: null}]]);
+  });
+  test('1 perces varázslat: a célpont 10. köre végén még van mentő, a támadó 11. köre elején jár le', () => {
+    const [a, b] = harom(); lep(1);
+    A('kondikFel')(a.cid, 'Bénítás', [[b, [{name: 'Paralyzed', rounds: 10, vege: false, kie: 'tamado', mento: true}]]], {ab: 'wis', dc: 15});
+    for (let k = 1; k <= 10; k++) {
+      lep(1); lep(1);  // b vége, c következik
+      eq([conds(b), elso(b).mento.var], [['Paralyzed'], true], k + '. kör'); delete elso(b).mento.var;
+      lep(1);  // a eleje
+    }
+    eq(conds(b), []);
+  });
+  test('régi mentés ({name, rounds}) betöltve ugyanúgy lép; a telefonon abbahagyott koncentráció is leveszi a kötött állapotot', async () => {
+    const [a, b] = harom(); b.cond = W.Szerzodes.normCombatant({c: mk(), cond: [{name: 'Prone', rounds: 1}]}).cond; lep(1); lep(1); eq(conds(b), []);
+    const p = lapos('p1', 'Aranka', {concentration: 'Bless'}); eq(p.conc, true);
+    a.cond = [{name: 'Paralyzed', rounds: 10, konc: p.cid}];
+    A(`onSheets(Object.entries(SHEETS).map(([id, s]) => ({...s, id, concentration: ''})))`); eq(conds(a), []);
+  });
+  test('új koncentrációs varázslat (✨ Cast, vagy másik alkalmazott) a régihez tartozót leveszi; ugyanazt nem', () => {
+    const [m] = add(mk('Mágus')), [a] = add(mk('Ork')); m.conc = true; const k = {name: 'Paralyzed', rounds: 10, konc: m.cid, forras: 'Bénítás'}; a.cond = [k];
+    A('npcCast')(m, {nev: 'Bénítás', konc: true}); eq(conds(a), ['Paralyzed']);
+    A('npcCast')(m, {nev: 'Másik', konc: true}); eq(conds(a), []);
+    a.cond = [k];
+    A('kondikFel')(m.cid, 'Háló', [[a, [{name: 'Restrained', rounds: null, konc: true}]]], null); eq([conds(a), m.conc], [['Restrained'], true]);
+    A('kondikFel')(m.cid, 'Semmi', [[a, [{name: 'Prone', rounds: null}]]], null); eq(conds(a), ['Restrained', 'Prone']);
+  });
+  const pillanatkep = lapok => A(`onSheets(${JSON.stringify(lapok)})`), lapok = () => Object.entries(A('SHEETS')).map(([id, s]) => structuredClone({...s, id}));
+  const felhobe = async (...idk) => { const f = makeFakeDb({'dmscreen/state': {enc: {list: [], round: 1, active: null}, settings: {}}, 'access/players': {emails: []},
+    ...Object.fromEntries(idk.map(id => ['dmscreen_library/' + id, {...pc(id.toUpperCase(), 5), id, owner: 'a@x.hu'}])), ...Object.fromEntries(idk.map(id => ['sheets/' + id, {...W.Sheet.norm({name: id.toUpperCase(), owner: 'a@x.hu', classes: [{name: 'Cleric', level: 5}], hp: {max: 30, cur: 30}}), id}]))});
+    await W.DMApp.setAuth({status: 'signedIn', email: 't', db: f.db}); f.emit('sheets'); await mentve(); return f; };
+  test('a telefon közbeni írásakor érkező, a felrakás előtti lap-pillanatkép nem veszi le az állapotot és nem törli a lejáratát', async () => {
+    const f = await felhobe('p1', 'p2'); const [a, b] = ['p1', 'p2'].map(id => A(`addToEncounter(S.library.find(c => c.id === '${id}'))`)[0]), [o] = add(mk('Ork')); W.save(); await mentve();
+    const regi = lapok(); regi.forEach(s => { s.updatedAt = '2020-01-01T00:00:00.000Z'; s.hp.cur = 25; });
+    A('kondikFel')(a.cid, 'Bénítás', [[b, [{name: 'Paralyzed', rounds: 10, kie: 'tamado', konc: true, mento: true}]], [o, [{name: 'Paralyzed', rounds: 10, kie: 'tamado', konc: true}]]], {ab: 'wis', dc: 15}); W.save();
+    const teljes = {name: 'Paralyzed', rounds: 10, kie: a.cid, konc: a.cid, mento: {ab: 'wis', dc: 15}, forras: 'Bénítás'};
+    pillanatkep(regi); eq([W.byId(b.cid).cond, conds(W.byId(o.cid)), W.byId(a.cid).conc], [[teljes], ['Paralyzed'], true]);
+    await mentve(); f.emit('sheets'); await mentve();
+    eq([W.byId(b.cid).cond, conds(W.byId(o.cid)), f.store['sheets/p2'].conditions, f.store['sheets/p1'].concentration], [[teljes], ['Paralyzed'], ['Paralyzed'], 'Bénítás']);
+    // az írás utáni pillanatkép (a telefon változásával) érvényesül
+    f.store['sheets/p2'].hp.cur = 21; f.store['sheets/p2'].updatedAt = '2030-01-01T00:00:00.000Z'; f.emit('sheets'); eq([W.byId(b.cid).hp, W.byId(b.cid).cond], [21, [teljes]]);
+  });
+  test('lapos támadó: az új varázslat neve a lapra kerül, a régi hatása le, ↩ visszahozza; a telefonon váltott koncentráció a régi állapotát leveszi, a helykitöltő nem', async () => {
+    const p = lapos('p1', 'Aranka', {concentration: 'Bless', conditions: ['Bless']}), [o] = add(mk('Ork')), x = () => W.byId(p.cid), lap = () => [A('SHEETS.p1.concentration'), [...A('SHEETS.p1.conditions')]];
+    W.save(); await mentve(); const elotte = A('harcPillanat()');
+    A('kondikFel')(p.cid, 'Bénítás', [[o, [{name: 'Paralyzed', rounds: 10, konc: true}]]], null); A('lepesMent')(elotte, 'próba'); W.save(); await mentve(); eq([lap(), conds(x())], [['Bénítás', []], []]);
+    W.visszavon(); await mentve(); eq([lap(), conds(x()), conds(W.byId(o.cid))], [['Bless', ['Bless']], ['Bless'], []]);
+    const koncra = n => pillanatkep(lapok().map(s => ({...s, concentration: n})));
+    // ha közben a játékos a telefonján mást választott, a visszavonás azt nem írja felül
+    const e2 = A('harcPillanat()'); A('kondikFel')(p.cid, 'Bénítás', [[W.byId(o.cid), [{name: 'Paralyzed', rounds: 10, konc: true}]]], null); A('lepesMent')(e2, 'próba'); W.save(); await mentve();
+    koncra('Haste'); W.visszavon(); await mentve(); eq(lap()[0], 'Haste'); koncra('Bless');
+    const cel = W.byId(o.cid); cel.cond = [{name: 'Paralyzed', rounds: 10, konc: p.cid, forras: 'Bless'}];
+    koncra('Koncentráció'); eq(conds(cel), ['Paralyzed']); koncra('Bless'); eq(conds(cel), ['Paralyzed']); koncra('Haste'); eq(conds(cel), []);
+  });
+  test('több példányos lapos NPC régi mentésből: az Exhaustion a lap szintjével indul, egyedül maradva sem íródik 0-ra', async () => {
+    A(`S.library.push(normCreature(${JSON.stringify({...mk('Őr', {kind: 'npc'}), id: 'n1'})}))`); W.createSheet('n1', {name: 'Őr', exhaustion: 2, classes: [{name: 'Fighter', level: 3}], hp: {max: 20, cur: 20}});
+    const l = A(`addToEncounter(S.library.find(c => c.id === 'n1'), 2)`); l.forEach(x => { delete x.exh; delete A('cshadow')[x.cid]; });
+    W.save(); await mentve(); eq(l.map(x => x.exh), [2, 2]);
+    A(`S.enc.list = S.enc.list.filter(x => x.cid !== '${l[1].cid}')`); W.save(); await mentve(); eq(A('SHEETS.n1.exhaustion'), 2);
+  });
+  test('Alkalmaz után ✨ Cast: a szintet is tartalmazó sornév („Háló (2. szint)”) ugyanaz a varázslat; elesett támadó koncentrációs állapota nem kerül fel; újradobás törli a kézi „kap” döntést', () => {
+    const [m] = add(mk('Mágus')), [a] = add(mk('Ork'));
+    A('kondikFel')(m.cid, 'Háló (2. szint)', [[a, [{name: 'Restrained', rounds: null, konc: true}]]], null); eq(a.cond[0].forras, 'Háló'); A('npcCast')(m, {nev: 'Háló', konc: true}); eq(conds(a), ['Restrained']);
+    a.cond = []; m.conc = false; m.dead = true; A('kondikFel')(m.cid, 'Háló', [[a, [{name: 'Restrained', rounds: null, konc: true}, {name: 'Prone', rounds: null}]]], null); eq([conds(a), m.conc], [['Prone'], false]);
+    const kor = {ab: 'wis', dc: 15, celok: []}, cel = {cid: a.cid, total: 3, arany: null, kap: false}; stubRnd(2); A('mentoDob')(kor, cel); eq(A('kondiKapja')(kor, cel), true);
+  });
+  test('lapos harcos Exhaustion: a ＋ Állapot ablakból szint +1, a lapra megy; − / ＋ az ablakban; a lapról jövő is átjön; visszavonható', async () => {
+    const p = lapos('p1', 'Aranka', {exhaustion: 1}), x = () => W.byId(p.cid), lap = () => A('SHEETS.p1.exhaustion');
+    eq(x().exh, 1); await mentve();
+    click(`${tile(p)} [data-act="condNyit"]`); click('#modalBox [data-n="Exhaustion"]'); eq([x().exh, conds(x())], [2, []]); has(lastLog(), 'Exhaustion 2');
+    await mentve(); eq(lap(), 2); eq(W.publicView().list[0].cond, ['Exhaustion']);
+    click('#undoBtn'); await mentve(); eq([x().exh, lap()], [1, 1]);
+    click(`${tile(p)} [data-act="exhInfo"]`); click('#modalBox [data-act="exhValt"][data-d="-1"]'); eq([x().exh, $('#modal').hidden], [undefined, true]); ok(!$(`${tile(p)} [data-act="exhInfo"]`));
+    await mentve(); eq(lap(), 0);
+    A(`onSheets(Object.entries(SHEETS).map(([id, s]) => ({...s, id, exhaustion: 4})))`); W.render(); eq(x().exh, 4);
+    click(`${tile(p)} [data-act="exhInfo"]`); click('#modalBox [data-act="exhValt"][data-d="1"]'); has($('#modalBox h2').textContent, 'Exhaustion 5'); W.closeModal(); await mentve(); eq(lap(), 5);
+    // lap nélkül marad sima állapot
+    const [o] = add(mk('Ork')); A('allapotFel')([o], 'Exhaustion'); eq([conds(o), o.exh], [['Exhaustion'], undefined]);
+  });
+  test('lapos harcos kitett varázslata: a szabálykönyv szövegéből és időtartamából; koncentrációs; a sáv elemei nem futtatnak beszúrt kódot', () => {
+    A(`rulebook = ${JSON.stringify({version: 't', counts: {}, rb: {spells: [{n: 'Teszt Bilincs', l: 2, sc: 'enchantment', d: 'Concentration, up to 1 minute', k: true, tx: 'The target must succeed on a Wisdom saving throw or be paralyzed for the duration. At the end of each of its turns, the target can make another Wisdom saving throw.'}]}})}`);
+    const p = lapos('p1', 'Aranka', {spellcasting: {ability: 'wis', slots: [2, 2]}, spells: [{name: 'Teszt Bilincs', level: 2, prepared: true, harc: true}]}), [a] = add(mk(XSS + XQ, {condImmune: 'Paralyzed'})); kij(a);
+    stubRnd(2); click(mentoG(p, 'Teszt Bilincs'));
+    eq(A('mentodobas.kondik').map(k => [k.name, k.rounds, k.konc, k.mento, k.pipa]), [['Paralyzed', 10, true, true, true]]); assertNoXss();
+    click('#mentodobas [data-act="mentoAlkalmaz"]'); eq([elso(a).konc, p.conc], [p.cid, true]); assertNoXss();
+    A('rulebook = null');
+  });
+});

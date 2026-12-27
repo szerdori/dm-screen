@@ -1,7 +1,7 @@
 // Mentő-sáv (felület): „Támadó · Fireball: DEX mentő” a csempék fölött – célpontonként az eredmény és a rész, a sebzés és az Alkalmaz (mentodobas.js); a célzás-sáv mentősora is innen jön.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('mentodobas-sav', N) és az index.html-ben a mentodobas-sav.js?v=N és a VART_MODULOK.
 'use strict';
-modul('mentodobas-sav', 1);
+modul('mentodobas-sav', 2);
 
 const TIP_MENTO = 'Mentő a ☐-val kijelölt célpontoknak – az ellenfelek és NPC-k rögtön dobnak, a játékos a telefonján · Shift+kattintás: előny · Ctrl+kattintás: hátrány';
 // a mentő gombja a csempén, a statblokkban és a célzás-sávban (a '.roll' szabály kezeli, akciok.js)
@@ -31,7 +31,52 @@ function mentoCelHtml(kor, cel, hol) {
   return `<span class="mcel" ${adat}><b>${esc(nameOf(x))}</b> ${cel.forras ? `<span title="${{dm: 'A DM képernyő dobta', telefon: 'A játékos dobta a telefonján', kezi: 'Beírva'}[cel.forras]}">${MENTO_FORRAS[cel.forras]}</span>` : ''}
       <input class="mentoTotal" ${adat} type="text" inputmode="numeric" value="${esc(cel.total ?? '')}" placeholder="–" title="A mentő eredménye; átírható, vagy ide írd az asztalnál dobottat">${allas}
       <button class="small" data-act="mentoDobas" ${adat} title="A DM képernyő dob helyette · Shift+kattintás: előny · Ctrl+kattintás: hátrány">🎲</button>
-      <button class="small cel" data-act="mentoResz" ${adat} data-arany="${esc(a ?? '')}" title="Mennyi sebzést kap? Kattintásra vált">${a == null ? '?' : ARANY_HU[a]}</button></span>`;
+      <button class="small cel" data-act="mentoResz" ${adat} data-arany="${esc(a ?? '')}" title="Mennyi sebzést kap? Kattintásra vált">${a == null ? '?' : ARANY_HU[a]}</button>${hol === 'm' ? kondiJelHtml(kor, cel, adat) : ''}</span>`;
+}
+// ---------- az „Állapot:” sor (mindkét sávban; kondicio.js): ki / be, lejárat, koncentráció, ismételt mentő, kézi hozzáadás ----------
+// a lejárat-választó értékei: [érték, felirat, {rounds, vege, kie}]
+const KONDI_IDOK = [['', 'amíg le nem veszem', {rounds: null, vege: false, kie: 'cel'}], ['cv', 'a célpont következő köre végéig', {rounds: 1, vege: true, kie: 'cel'}],
+  ['te', 'a támadó következő köre elejéig', {rounds: 1, vege: false, kie: 'tamado'}], ['tv', 'a támadó következő köre végéig', {rounds: 1, vege: true, kie: 'tamado'}],
+  ...[1, 2, 3, 5, 10].map(n => [String(n), n + ' kör', {rounds: n, vege: false, kie: 'tamado'}])];
+const kondiIdoErtek = k => KONDI_IDOK.find(([, , v]) => v.rounds === k.rounds && (v.rounds == null || v.vege === !!k.vege && v.kie === k.kie))?.[0] ?? 'sz';
+const kondiEgyediHu = v => `a szöveg szerint: ${v.rounds} kör, a ${v.kie === 'cel' ? 'célpont' : 'támadó'} körének ${v.vege ? 'végén' : 'elején'}`;
+function kondiSorHtml(g, hol) {
+  const vanMento = hol === 'm' || !!(g.mento || g.mentoAlap);
+  const egy = (k, i) => {
+    const adat = `data-hol="${hol}" data-i="${i}"`, ertek = kondiIdoErtek(k), sz = k.szoveg && kondiIdoErtek(k.szoveg) === 'sz' ? k.szoveg : null;
+    return `<span class="mcel kondi"><button class="small ${k.pipa ? 'on' : ''}" data-act="kondiKi" ${adat} aria-pressed="${k.pipa}" title="${esc(Sheet.condLeiras(k.name).hu)}">${esc(k.name)}</button>
+      <select class="kondiIdo" ${adat} title="Meddig tartson (a játékosok nem látják)">${[...KONDI_IDOK.map(([v, f]) => [v, f]), ...(sz ? [['sz', kondiEgyediHu(sz)]] : [])].map(([v, f]) => `<option value="${v}" ${v === ertek ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>
+      ${g.konc || k.konc ? `<label title="Csak addig tart, amíg a támadó koncentrál"><input type="checkbox" class="kondiKonc" ${adat} ${k.konc ? 'checked' : ''}> koncentráció</label>` : ''}
+      ${vanMento ? `<label title="A hordozó minden köre végén újra mentőt dobhat"><input type="checkbox" class="kondiMento" ${adat} ${k.mento ? 'checked' : ''}> ismételt mentő</label>` : ''}</span>`;
+  };
+  return `<div class="row kondik"><span class="hint">Állapot:</span>${g.kondik.map(egy).join('')}
+    <select class="kondiUj" data-hol="${hol}" title="Állapot kézi hozzáadása"><option value="">＋ állapot</option>${CONDITIONS.filter(n => !g.kondik.some(k => k.name === n)).map(n => `<option>${n}</option>`).join('')}</select></div>`;
+}
+// a csoportos mentő célpontjánál: kap-e állapotot (csak ha van bejelölt)
+function kondiJelHtml(kor, cel, adat) {
+  if (!kondiPipalt(kor).length) return '';
+  const kap = cel.kap ?? (mentoSiker(kor, cel) == null && cel.arany == null ? null : kondiKapja(kor, cel));
+  return ` <button class="small kondiKap ${kap ? 'on' : ''}" data-act="kondiKap" ${adat} title="Kapja-e a bejelölt állapotot? Kattintásra vált">${kap == null ? 'állapot: ?' : kap ? 'kap' : 'nem kap'}</button>`;
+}
+const kondiImmunisHtml = (kondik, cidek) => cidek.map(byId).flatMap(x => kondiImmunis(x, kondik).map(n => `<div class="figy">⚠ ${esc(nameOf(x))} – immunis: ${esc(n)}</div>`)).join('');
+// a sor gombja / mezője a saját sávján változtat
+const kondiSavE = hol => hol === 'c' ? celzasFriss() : mentoFriss();
+function kondiModosit(el, fn) {
+  const g = kondiSavE(el.dataset.hol);
+  if (!g) return;
+  fn(g, g.kondik[+el.dataset.i]);
+  mentoSavRajzol();
+}
+function kondiMezo(t) {
+  kondiModosit(t, (g, k) => {
+    if (t.matches('.kondiUj')) {
+      const sav = t.dataset.hol === 'm' || !!(g.mento || g.mentoAlap);
+      if (CONDITIONS.includes(t.value)) g.kondik.push({name: t.value, rounds: null, vege: false, kie: 'cel', konc: g.konc, mento: false, mentohoz: sav, pipa: true});
+    } else if (!k) return;
+    else if (t.matches('.kondiIdo')) Object.assign(k, t.value === 'sz' ? k.szoveg : KONDI_IDOK.find(([v]) => v === t.value)?.[2]);
+    else if (t.matches('.kondiKonc')) k.konc = t.checked;
+    else k.mento = t.checked;
+  });
 }
 const mentoFejHtml = (kor, hol) => `<label class="mentodc">${esc(ABIL_FULL[kor.ab])} mentő, DC <input class="mentoDc" data-hol="${hol}" type="text" inputmode="numeric" value="${esc(kor.dc)}"></label>
       <button class="small" data-act="mentoFele" data-hol="${hol}" title="Mennyi jár sikeres mentőnél? Kattintásra vált">Sikernél: <b>${kor.fele ? 'fele' : 'semmi'}</b></button>`;
@@ -66,12 +111,12 @@ function mentoSavHtml(el) {
       ${varok.length > 1 ? `<button class="small" data-act="mentoMind" title="Akinek még nincs eredménye, helyette a DM képernyő dob">🎲 A többit én dobom (${esc(varok.length)})</button>` : ''}
       <button class="small" data-act="mentoElvet" title="Esc">✕ Elvetés</button></div>
     <div class="row celok">${m.celok.map(c => mentoCelHtml(m, c, 'm')).join('')}</div>
-    ${savDobokHtml(m)}
+    ${kondiSorHtml(m, 'm')}${savDobokHtml(m)}
     <div class="row">${savReszekHtml(m, 'data-act="mentoReszKi"')}
       <input id="mentoHp" type="number" min="0" placeholder="sebzés" title="A teljes sebzés; Enter = Alkalmaz; kézzel is beírható">
       <button class="dmg" data-act="mentoAlkalmaz" title="${varok.length ? 'Előbb mindenkinek kell mentő' : 'Mindenki a neve mellett jelzett részt kapja (a fele lefelé kerekítve)'}">Alkalmaz</button>
       ${osszeg != null && !varok.length ? `<span class="hint">teljes: ${esc(osszeg)} · fele: ${esc(Math.floor(osszeg / 2))}</span>` : ''}</div>` +
-    mentoFigyHtml(m) + m.celok.flatMap(c => sebzesFigyelmeztetesek(m, c.cid).map(([nev, tx]) => `<div class="figy">⚠ ${esc(nameOf(byId(c.cid)))} – ${esc(nev)}: ${esc(tx)}</div>`)).join('');
+    mentoFigyHtml(m) + kondiImmunisHtml(kondiPipalt(m), m.celok.map(c => c.cid)) + m.celok.flatMap(c => sebzesFigyelmeztetesek(m, c.cid).map(([nev, tx]) => `<div class="figy">⚠ ${esc(nameOf(byId(c.cid)))} – ${esc(nev)}: ${esc(tx)}</div>`)).join('');
   const uj = $('#mentoHp');
   uj.value = ertek; uj.dataset.osszeg = String(osszeg);
   if (fokusz) uj.focus({preventScroll: true});
@@ -79,7 +124,8 @@ function mentoSavHtml(el) {
 // Alkalmaz / Enter: a célpontok kijelölve maradnak (pl. utána állapotot kapnak), az elesettek kiesnek
 function mentoSavAlkalmaz() {
   const mezo = $('#mentoHp'); if (!mezo) return;
-  const n = parseInt(mezo.value);
+  // bejelölt állapot sebzés nélkül is alkalmazható
+  const n = mezo.value === '' && kondiPipalt(mentoFriss()).length ? 0 : parseInt(mezo.value);
   if (Number.isNaN(n)) { mezo.focus(); return; }
   const kik = mentoAlkalmaz(Math.max(0, n));
   if (!kik) return;
