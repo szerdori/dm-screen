@@ -10,6 +10,7 @@
   --bg:#121418; --panel:#1b1e24; --panel2:#232730; --line:#323744; --text:#e7e7e9; --muted:#9097a3;
   --accent:#e2a63b; --red:#d9534f; --orange:#e08a2e; --green:#4caf6a; --blue:#4a8fe0;
   --pc:#4a8fe0; --npc:#4caf6a; --mon:#c9483f;
+  --pc-hat:#1b2c45; --npc-hat:#1a3424; --mon-hat:#3b1f20;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.4 "Segoe UI",system-ui,sans-serif}
@@ -50,8 +51,9 @@ main{display:flex;height:calc(100% - 52px)}
 .empty{grid-column:1/-1;text-align:center;padding:60px;color:var(--muted)}
 .empty button{margin-top:12px}
 
-.tile{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--mon);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:5px}
-.tile.ally{border-left-color:var(--npc)} .tile.ally.k-pc{border-left-color:var(--pc)}
+/* a csempe háttere az oldalt mutatja (kék játékos, zöld csapattárs, piros ellenfél); a soros arany, a kijelölt fehér kerete ettől független */
+.tile{background:var(--mon-hat);border:1px solid var(--line);border-left:5px solid var(--mon);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:5px}
+.tile.ally{border-left-color:var(--npc);background:var(--npc-hat)} .tile.ally.k-pc{border-left-color:var(--pc);background:var(--pc-hat)}
 /* a csempe „⋯” menüje: a ritka gombok felirattal */
 .tile{position:relative}
 .tmenu{position:absolute;right:6px;bottom:38px;z-index:6;display:flex;flex-direction:column;gap:4px;min-width:170px;padding:6px;background:var(--panel2);border:1px solid var(--accent);border-radius:8px;box-shadow:0 6px 18px #000a}
@@ -64,13 +66,16 @@ table.dt{border-collapse:collapse;width:100%;margin:6px 0 12px;font-size:13px}
 table.dt th,table.dt td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}
 table.dt td.n,table.dt th.n{text-align:right}
 table.dt tr.hl td{color:var(--accent);font-weight:700}
-.tile.active{box-shadow:0 0 0 2px var(--accent);background:#262318}
+.tile.active{box-shadow:0 0 0 3px var(--accent)}
 .tile.selected{outline:1px dashed var(--muted);outline-offset:2px}
 .tile.dead{opacity:.45}
 .t-head{display:flex;align-items:center;gap:6px;height:30px} .t-head .init{height:30px;padding:2px 4px}
 .t-head .init{width:48px;font-weight:700;text-align:center;font-size:16px}
-.t-name{flex:1;font-weight:600;font-size:15px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.t-name small{color:var(--muted);font-weight:400;font-size:12px}
+/* helyszűkében előbb a CR, aztán a név rövidül, a sorszám soha */
+.t-name{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-weight:600;font-size:15px;cursor:pointer;white-space:nowrap}
+.t-name .nev{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.t-name .sorszam{flex:none;min-width:26px;padding:0 5px;border-radius:6px;background:var(--text);color:#14161a;font-size:19px;font-weight:800;line-height:26px;text-align:center}
+.t-name small{flex:0 1000 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#a9b0bb;font-weight:400;font-size:12px}
 .ac{background:var(--panel2);border:1px solid var(--line);border-radius:12px 12px 16px 16px;padding:2px 8px;font-weight:700}
 .hpbar{position:relative;height:20px;background:#0d0f12;border-radius:4px;overflow:hidden;border:1px solid var(--line)}
 .hpbar .fill{position:absolute;inset:0 auto 0 0;background:var(--green)}
@@ -91,7 +96,7 @@ table.dt tr.hl td{color:var(--accent);font-weight:700}
 #celzas .eredmeny.igen{color:var(--accent)} #celzas .eredmeny.nem{color:var(--muted)} #celzas .figy,#mentodobas .figy{margin-top:6px;color:var(--orange)}
 .mcel{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:3px 6px 3px 10px} .mcel .mentoTotal,.mentoDc{width:52px} .mcel .elbukta{color:#ff9d99} .mcel .sikerult{color:#7fd69a}
 .mcel .cel[data-arany="1"]{color:#ff9d99} .mcel .cel[data-arany="0.5"]{color:var(--accent)} .roll.mento{color:#c9a6ff;border-color:#c9a6ff}
-.tile.kijelolt{outline:2px solid var(--text);outline-offset:1px} .hp-ctl .kij{padding:4px 7px}
+.tile.kijelolt{outline:2px solid var(--text);outline-offset:1px} .tile.active.kijelolt{outline-offset:3px} .hp-ctl .dmg{border-color:#a8504b} .hp-ctl .heal{border-color:#4a8f5e} .hp-ctl .kij{padding:4px 7px}
 .koncm{display:flex;gap:4px} .koncm button{padding:0 9px;height:21px;line-height:18px;font-size:13px;background:#28466b;border-color:#4a8fe0} .koncm button:first-child{flex:1;font-weight:600} .koncm button:hover{border-color:var(--accent)}
 .conds{display:flex;flex-wrap:wrap;gap:4px}
 .chip{background:#3a2f4d;border-radius:10px;padding:1px 8px;font-size:12px;cursor:pointer}
@@ -254,7 +259,7 @@ header button{white-space:nowrap} .round{white-space:nowrap}
 // a közös fájlok várt változata (= a lenti <script src> ?v= száma); a verzióőr (regiFajl) ezzel veti össze a betöltött fájlokat:
 // régi, gyorsítótárazott példánynál a lapokra nem írunk (syncSheets). A fájlok előtt áll, hogy induláskor már meglegyen.
 // Új fájl vagy verzióemelés: a fájlban modul('név', N), itt és a <script src>-ben ugyanaz az N (teszt nézi).
-const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 17, tar: 8, alap: 3, leiras: 2, harc: 19, celzas: 2, mentodobas: 1, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 3, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 12, lapszinkron: 28, visszavonas: 5, dobaskeres: 3, mentes: 8, konyvtar: 2, felszereles: 3, 'veletlen-build': 2, 'npc-eroforras': 5, harcter: 31, 'jatekos-kepernyo': 4, kijeloles: 2, 'celzas-sav': 2, 'mentodobas-sav': 1, modal: 4, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 35, indulas: 8};
+const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 17, tar: 8, alap: 3, leiras: 2, harc: 19, celzas: 2, mentodobas: 1, nehezseg: 2, loot: 2, csapat: 3, 'import-5etools': 3, 'import-ddb': 3, 'import-json': 2, szabalykonyv: 12, lapszinkron: 28, visszavonas: 5, dobaskeres: 3, mentes: 8, konyvtar: 2, felszereles: 3, 'veletlen-build': 2, 'npc-eroforras': 5, harcter: 32, 'jatekos-kepernyo': 4, kijeloles: 2, 'celzas-sav': 2, 'mentodobas-sav': 1, modal: 4, 'konyvtar-ablak': 11, 'felszereles-ablak': 2, 'veletlen-ablak': 1, szerkeszto: 8, ablakok: 9, akciok: 35, indulas: 8};
 </script>
 <script src="kozos.js?v=5"></script>
 <script src="sheet-adat.js?v=3"></script>
@@ -281,7 +286,7 @@ const VART_MODULOK = {kozos: 5, 'sheet-adat': 3, sheet: 40, szerzodes: 17, tar: 
 <script src="js/logika/felszereles.js?v=3"></script>
 <script src="js/logika/veletlen-build.js?v=2"></script>
 <script src="js/logika/npc-eroforras.js?v=5"></script>
-<script src="js/felulet/harcter.js?v=31"></script>
+<script src="js/felulet/harcter.js?v=32"></script>
 <script src="js/felulet/jatekos-kepernyo.js?v=4"></script>
 <script src="js/felulet/kijeloles.js?v=2"></script>
 <script src="js/felulet/celzas-sav.js?v=2"></script>

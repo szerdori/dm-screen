@@ -326,6 +326,33 @@ describe('Felület', () => {
     atks().scrollTop = 12; const hely = atks().scrollTop; ok(hely > 0); W.render(); eq(atks().scrollTop, hely);
     b.conc = false; W.render(); ok(atks().scrollHeight <= atks().clientHeight, `egy állapotsor és három bejegyzés görgetés nélkül kifér: ${atks().scrollHeight} / ${atks().clientHeight}`);
   });
+  test('a csempe háttere az oldalt mutatja (kék játékos, zöld csapattárs, piros ellenfél); a soros és a kijelölt is megtartja', () => {
+    const [m] = add(mk('Gob')), [n] = add(mk('Farkas')), [p] = add(pc('Rella')); m.init = 9; W.render();
+    const tile = x => $(`.tile[data-cid="${x.cid}"]`), hatter = x => W.getComputedStyle(tile(x)).backgroundColor;
+    const erosebb = x => { const c = hatter(x).match(/\d+/g).map(Number); return ['piros', 'zöld', 'kék'][c.indexOf(Math.max(...c))]; };
+    const piros = hatter(m); eq([m, n, p].map(erosebb), ['piros', 'piros', 'kék']);
+    click(`#tiles [data-cid="${n.cid}"] [data-act="toggleSide"]`); eq([m, n, p].map(erosebb), ['piros', 'zöld', 'kék'], 'oldalváltás után');
+    W.lep(1); click(`#tiles [data-cid="${m.cid}"] [data-act="kijelol"]`);
+    ok(tile(m).classList.contains('active') && tile(m).classList.contains('kijelolt')); eq(hatter(m), piros);
+    const st = W.getComputedStyle(tile(m)); ok(st.boxShadow !== 'none' && st.outlineStyle === 'solid', 'arany és fehér keret'); ok(parseFloat(st.outlineOffset) >= 3, 'a fehér az arany körül, nem rajta');
+  });
+  test('sorszám a csempén: hosszú névnél csak a név rövidül, a szám mindig teljesen látszik; egyedi lénynél és játékosnál nincs', () => {
+    const hosszu = 'Nagyon hosszú nevű <b>fiatal vörös sárkány'; add(mk(hosszu, {portrait: 'data:image/gif;base64,R0lGODlhAQABAAAAACw='}), 12); add(mk('Ogre')); add(pc('Rella')); add(mk('Gob'), 2);
+    $('#tiles').style.gridTemplateColumns = '270px';
+    try {
+      W.render();
+      const nev = e => e.querySelector('.nev'), szam = e => e.querySelector('.sorszam'), fej = $$('.tile .t-name').filter(e => nev(e).textContent === hosszu);
+      eq(fej.map(e => +szam(e).textContent), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 'a név szövegként, a szám külön');
+      for (const e of fej) {
+        const r = szam(e).getBoundingClientRect(), ac = e.parentElement.querySelector('.ac').getBoundingClientRect();
+        ok(nev(e).scrollWidth > nev(e).clientWidth && nev(e).clientWidth > 40, 'a név rövidül: ' + nev(e).clientWidth); ok(szam(e).scrollWidth <= szam(e).clientWidth, 'a szám kifér'); ok(e.querySelector('small').offsetWidth <= 2, 'előbb a CR tűnik el');
+        ok(r.left >= nev(e).getBoundingClientRect().right && r.right <= ac.left, 'a szám a név és az AC között'); has(e.title, hosszu + ' ' + szam(e).textContent);
+      }
+      const nevu = n => $$('.tile .t-name').filter(e => nev(e).textContent === n);
+      eq(nevu('Gob').map(e => szam(e).textContent), ['1', '2']); ok(nevu('Gob').every(e => nev(e).scrollWidth <= nev(e).clientWidth), 'a rövid név teljes');
+      ok(!szam(nevu('Ogre')[0]) && !szam(nevu('Rella')[0]));
+    } finally { $('#tiles').style.gridTemplateColumns = ''; }
+  });
   test('a rejtett lény csempéje teljes fényerejű, szaggatott kerettel; csak a halott halvány', () => {
     const [a] = add(mk('A')); a.hiddenP = true; W.render();
     const st = W.getComputedStyle($('.tile.hiddenp')); eq([st.opacity, st.borderTopStyle], ['1', 'dashed']);
