@@ -325,8 +325,8 @@ describe('Sebzés és gyógyítás', () => {
     const [a] = add(mk('A')); click('.tile .t-name');
     const h = $('.tile .hpin'); h.focus(); h.value = '7'; A('Ertesito.lapokValtoztak()');
     ok($('.tile .hpin') !== h, 'újrarajzolt'); eq([$('.tile .hpin').value, W.document.activeElement === $('.tile .hpin')], ['7', true]);
-    click('#detail [data-act="tovabbiak"]'); const p = $('#detail [data-f="pubName"]');
-    p.focus(); p.value = 'Csuk'; p.setSelectionRange(2, 2); A('Ertesito.lapokValtoztak()'); const q = $('#detail [data-f="pubName"]'); eq([q.value, q.selectionStart, W.document.activeElement === q], ['Csuk', 2, true]);
+    click('#detail [data-act="tovabbiak"]'); const p = $('#detail [data-f="alnev"]');
+    p.focus(); p.value = 'Csuk'; p.setSelectionRange(2, 2); A('Ertesito.lapokValtoztak()'); const q = $('#detail [data-f="alnev"]'); eq([q.value, q.selectionStart, W.document.activeElement === q], ['Csuk', 2, true]);
   });
   test('telefonról jövő változás után a beírt, de még nem alkalmazott HP kilépéskor érvényes; csak belekattintva a friss érték látszik', () => {
     const [a] = add(mk('A', {hp: {max: 30}})); click('.tile .t-name');

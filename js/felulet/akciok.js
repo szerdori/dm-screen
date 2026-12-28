@@ -1,7 +1,7 @@
 // Események (felület): a gombok nyilvántartása (AKCIOK), kattintásszabályok, módosítás, gépelés, billentyűk és beillesztés kezelése.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('akciok', N) és az index.html-ben az akciok.js?v=N és a VART_MODULOK.
 'use strict';
-modul('akciok', 36);
+modul('akciok', 37);
 
 // ---------- nyilvántartás: data-act="nev" → AKCIOK.nev(el, e) ----------
 // Új gomb = új bejegyzés. A kezelő maga rajzol és ment, ha kell.
@@ -44,6 +44,7 @@ const AKCIOK = {
   toggleDead: el => harcMod(el, x => { x.dead = !x.dead; }),
   toggleSide: el => harcMod(el, x => { x.side = sideOf(x) === 'enemy' ? 'ally' : 'enemy'; }),
   toggleHidden: el => harcMod(el, x => { x.hiddenP = !x.hiddenP; }),
+  alnevValt: el => { alnevValt(harcos(el)); render(); },  // minden azonos nevű lényre (alnev.js)
   tileMenu: el => { const cid = harcos(el).cid; csempeMenuNyit(csempeMenu === cid ? null : cid); },
   csempeSorokNyit: el => { const x = harcos(el); if (x) openModal(csempeAblakHtml(x)); },
   csempeSor: el => { const x = harcos(el); if (x) { csempeValaszt(x, el.dataset.k, el.checked); render(); } },
@@ -239,7 +240,7 @@ const AKCIOK = {
   edSave: () => {
     const ow = $('#edForm').elements.owner?.value.trim();
     if (ow && $('#edForm').elements.kind.value === 'pc' && !EMAIL_RE.test(ow.toLowerCase())) { alert('A játékos Google-fiókja nem érvényes e-mail-cím.'); return; }
-    const c = readEditor(); const cb = editCb; closeModal(); cb && cb(c); save(); render();
+    const regiNev = $('#edForm')._base.name, c = readEditor(), cb = editCb; if (c.name !== regiNev) alnevAtnevez(regiNev, c.name); closeModal(); cb && cb(c); save(); render();
   },
   edCancel: () => closeModal(),
 
@@ -483,6 +484,7 @@ function mezoValtozott(e) {
   if (t.classList.contains('init')) { x.init = t.value === '' ? null : +t.value; save(); render(); return; }
   const f = t.dataset.f;
   if (!f || f === 'notes') return;
+  if (f === 'alnev') { alnevIr(x, t.value); render(); return; }
   if (f === 'conc') x.conc = t.checked;
   else if (f === 'init') x.init = t.value === '' ? null : +t.value;
   else if (f === 'hp') { x.hp = Math.max(0, +t.value || 0); x.dead = x.hp === 0 && x.c.kind !== 'pc'; }
@@ -491,7 +493,6 @@ function mezoValtozott(e) {
   else if (f === 'ac') { x.c.ac = +t.value || 0; harcMezoLapra(x, 'ac'); }
   else if (f === 'side') x.side = t.value;
   else if (f === 'hiddenP') x.hiddenP = t.checked;
-  else if (f === 'pubName') x.publicName = t.value.trim();
   if (f === 'hp' || f === 'conc') koncTores(x);
   save(); render();
 }

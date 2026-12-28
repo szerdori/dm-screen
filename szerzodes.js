@@ -151,12 +151,32 @@ window.Szerzodes = (() => {
       hp: Math.max(0, num(x.hp, c.hp.max)), temp: Math.max(0, num(x.temp, 0)), init: num(x.init, null),
       cond: (Array.isArray(x.cond) ? x.cond : []).map(normAllapot),
       conc: !!x.conc, dead: !!x.dead, notes: str(x.notes), leg: Math.max(0, Math.floor(num(x.leg, 0))),
-      group: x.group == null ? null : safeId(x.group), hiddenP: !!x.hiddenP, publicName: str(x.publicName)
+      group: x.group == null ? null : safeId(x.group), hiddenP: !!x.hiddenP
     };
     if (SIDES.includes(x.side)) o.side = x.side;
     const u = normUsed(x.used); if (u) o.used = u;  // a fogyó erőforrások állása (TERV-npc-kovetes.md), csak ha van
     const exh = Math.floor(num(x.exh, 0)); if (exh > 0) o.exh = Math.min(6, exh);  // lapos harcos Exhaustion szintje
     return o;
+  }
+  // a DM álnév-választásai az Initiative trackerhez (js/logika/alnev.js): [{nev, alnev?, be}], lénynevenként egy (a későbbi nyer), a legfrissebb 500
+  const alnevKulcs = v => str(v).trim().slice(0, 200).toLowerCase();
+  function normAlnevek(l) {
+    const m = new Map();
+    for (const t of Array.isArray(l) ? l : []) {
+      const nev = str(t?.nev).trim().slice(0, 200), alnev = str(t?.alnev).trim().slice(0, 80), k = alnevKulcs(nev);
+      if (!k || typeof t.be !== 'boolean') continue;
+      m.delete(k); m.set(k, {nev, ...(alnev ? {alnev} : {}), be: t.be});
+    }
+    return [...m.values()].slice(-500);
+  }
+  // a 2026-12-28 előtti, harcosonkénti álnév (enc.list[].publicName) átvétele: a lény nevéhez kerül, hogy ne derüljön ki
+  function regiAlnevek(list, alnevek) {
+    const van = new Set((alnevek || []).map(t => alnevKulcs(t.nev))), uj = [];
+    for (const x of list) {
+      const nev = str(x?.c?.name), alnev = str(x?.publicName).trim();
+      if (alnev && !van.has(alnevKulcs(nev))) { van.add(alnevKulcs(nev)); uj.push({nev, alnev, be: true}); }
+    }
+    return uj.length ? normAlnevek([...(alnevek || []), ...uj]) : alnevek;
   }
   // mentett encounter: a nem játékos lények (normCreature, hp.cur / hp.temp / init-tel), a játékosok hivatkozásként (pcs, csak ha van)
   function normSaved(e) {
@@ -174,6 +194,8 @@ window.Szerzodes = (() => {
     d = isObj(d) ? d : {};
     const enc = isObj(d.enc) ? d.enc : {}, st = isObj(d.settings) ? d.settings : {};
     const list = (Array.isArray(enc.list) ? enc.list : []).map(normCombatant);
+    // hiányzó mező = még nincs választás; az üres lista is mentett állapot (az alap ne hozza vissza a törölteket)
+    const alnevek = regiAlnevek(Array.isArray(enc.list) ? enc.list : [], Array.isArray(st.alnevek) ? normAlnevek(st.alnevek) : alap.alnevek);
     return {
       library: (Array.isArray(d.library) ? d.library : []).map(normCreature),
       saved: (Array.isArray(d.saved) ? d.saved : []).map(normSaved),
@@ -185,7 +207,8 @@ window.Szerzodes = (() => {
         magic: ['low', 'std', 'high'].includes(st.magic) ? st.magic : ['low', 'std', 'high'].includes(alap.magic) ? alap.magic : 'std',
         sources: Array.isArray(st.sources) ? st.sources.filter(s => typeof s === 'string' && /^[\w-]{1,30}$/.test(s)) : alap.sources,
         lastExport: typeof st.lastExport === 'string' && /^\d{4}-\d{2}-\d{2}/.test(st.lastExport) ? st.lastExport.slice(0, 10) : (alap.lastExport || ''),
-        partyIds: Array.isArray(st.partyIds) ? [...new Set(st.partyIds.filter(id => typeof id === 'string' && ervenyesAzonosito(id)))] : null
+        partyIds: Array.isArray(st.partyIds) ? [...new Set(st.partyIds.filter(id => typeof id === 'string' && ervenyesAzonosito(id)))] : null,
+        ...(alnevek ? {alnevek} : {})
       }
     };
   }
@@ -234,7 +257,7 @@ window.Szerzodes = (() => {
     return 'label';
   }
 
-  if (typeof modul === 'function') modul('szerzodes', 18);
+  if (typeof modul === 'function') modul('szerzodes', 19);
   return {UT, HELYI, MEGJELENITES, CSATORNA, SECTIONS, TEMPLATE, KINDS, SIDES, VIS, ALLAPOTOK, ALAP_BEALLITASOK, str, safeId, blankCreature, splitEntry, normUsed,
-    normInventory, normCreature, normCombatant, sanitizeState, normPublicChar, HP_MODOK, hpLathato};
+    normInventory, normCreature, normCombatant, sanitizeState, alnevKulcs, normAlnevek, normPublicChar, HP_MODOK, hpLathato};
 })();

@@ -119,7 +119,7 @@ describe('Initiative tracker', () => {
     const [nh] = add(lib('Rejtett NPC', 'npc', 'hidden')), [ne] = add(lib('Pontos NPC', 'npc', 'exact')), [ph] = add(lib('Rejtett hős', 'pc', 'hidden')), [pl] = add(lib('Régi hős', 'pc', 'label')), [m] = add(mk('Ork', {hp: {max: 20}}));
     [nh, ne, ph, pl, m].forEach((x, i) => { x.hp = 12; x.init = 20 - i; });
     const v = () => Object.fromEntries(W.publicView().list.map(e => [e.name, [e.hp, e.max, e.status]]));
-    eq(v(), {'Rejtett NPC': [null, null, null], 'Pontos NPC': [12, 20, null], 'Rejtett hős': [null, null, null], 'Régi hős': [12, 20, null], 'Ork': [null, null, 'hurt']});
+    eq(v(), {'Rejtett NPC': [null, null, null], 'Pontos NPC': [12, 20, null], 'Rejtett hős': [null, null, null], 'Régi hős': [12, 20, null], 'Ismeretlen lény': [null, null, 'hurt']});
     // a könyvtár mostani értéke számít (harc közben átállítva is)
     A(`S.library.find(c => c.name === 'Rejtett NPC').share.hp = 'label'`);
     eq(v()['Rejtett NPC'], [null, null, 'hurt']);
@@ -133,12 +133,12 @@ describe('Initiative tracker', () => {
     eq(W.Szerzodes.normPublicChar({id: 'a', kind: 'npc', hp: null, status: null}).status, null, 'se HP, se állapot');
   });
   test('rejtett lény kimarad, álnév érvényesül, koncentráció állapotként', () => {
-    const [a, b] = add(mk(), 2); a.hiddenP = true; b.publicName = 'Csuklyás alak'; b.conc = true;
+    const [a, b] = add(mk(), 2); a.hiddenP = true; W.alnevIr(b, 'Csuklyás alak'); b.conc = true;
     const v = W.publicView().list;
-    eq([v.length, v[0].name, v[0].cond], [1, 'Csuklyás alak', ['Koncentráció']]);
+    eq([v.length, v[0].name, v[0].cond], [1, 'Csuklyás alak 2', ['Koncentráció']]);
   });
   test('a player.html élőben megjeleníti a harcot (magyar címkékkel)', async () => {
-    const [p] = add(pc('Rella')); const [g1, g2] = add(mk('Ogre', {hp: {max: 20}}), 2);
+    const [p] = add(pc('Rella')); const [g1, g2] = add(mk('Ogre', {hp: {max: 20}}), 2); W.alnevValt(g1);
     const [h] = add(mk('Rejtett')); h.hiddenP = true;
     p.init = 20; g1.init = 10; g2.init = 5; g1.hp = 8; g1.cond = [{name: 'Prone', rounds: null}];
     W.lep(1); W.broadcast();
@@ -149,7 +149,7 @@ describe('Initiative tracker', () => {
     ok(P.document.querySelector('.e.active .name').textContent === 'Rella', 'nem a soron lévő van kiemelve');
   });
   test('a player.html követi a következő lépést', async () => {
-    const [p] = add(pc('Rella')), [g] = add(mk()); p.init = 20; g.init = 1;
+    const [p] = add(pc('Rella')), [g] = add(mk()); p.init = 20; g.init = 1; W.alnevValt(g);
     W.lep(1); W.lep(1);
     await until(() => P.document.querySelector('.e.active .name')?.textContent === 'Goblin', 4000, 'aktív frissítése');
   });
@@ -210,9 +210,9 @@ describe('Felület', () => {
   test('adatlap mezők: initiative, HP, max HP, AC, oldal, álnév, rejtett', () => {
     const [g] = add(mk()); click('.tile .t-name'); click('#detail [data-act="tovabbiak"]');
     setVal('#detail [data-f="init"]', '14'); setVal('#detail [data-f="hp"]', '3'); setVal('#detail [data-f="max"]', '9');
-    setVal('#detail [data-f="ac"]', '17'); setVal('#detail [data-f="side"]', 'ally'); setVal('#detail [data-f="pubName"]', 'Árny');
+    setVal('#detail [data-f="ac"]', '17'); setVal('#detail [data-f="side"]', 'ally'); click('#detail [data-act="alnevValt"]'); setVal('#detail [data-f="alnev"]', 'Árny');
     const hid = $('#detail [data-f="hiddenP"]'); hid.checked = true; hid.dispatchEvent(new W.Event('change', {bubbles: true}));
-    eq([g.init, g.hp, g.c.hp.max, g.c.ac, g.side, g.publicName, g.hiddenP], [14, 3, 9, 17, 'ally', 'Árny', true]);
+    eq([g.init, g.hp, g.c.hp.max, g.c.ac, g.side, W.nyilvanosNev(g), g.hiddenP], [14, 3, 9, 17, 'ally', 'Árny', true]);
     ok($('.tile').classList.contains('hiddenp'));
   });
   test('legendás akció pöttyök', () => {
@@ -669,6 +669,72 @@ function assertNoXss() {
   }
   eq(W.__xss, undefined, 'lefutott a befecskendezett kód'); eq(P.__xss, undefined, 'lefutott a kód az Initiative trackeren');
 }
+
+describe('Álnevek az Initiative trackeren (2026-12-28)', () => {
+  const humanoid = (nev, extra = {}) => mk(nev, {size: 'Medium', type: 'humanoid (elf)', ...extra});
+  const lat = () => W.publicView().list.map(e => e.name).sort(), csempe = x => `#tiles [data-cid="${x.cid}"]`;
+  const auto = (size, type) => A(`autoAlnev(${JSON.stringify({size, type})})`);
+  test('az automatikus álnév a méret és a tágabb faj; az alfaj és az ismeretlen szöveg nem szivárog ki', () => {
+    eq([auto('Large', 'undead'), auto('Small', 'fey'), auto('Medium', 'Humanoid (elf, drow)'), auto('Small/Medium', 'humanoid'), auto('Medium', 'swarm of Tiny beasts'), auto('Nagy', 'élőhalott')],
+      ['Nagy élőhalott', 'Kicsi fey', 'Közepes humanoid', 'Kicsi humanoid', 'Közepes raj', 'Nagy élőhalott']);
+    eq([auto('Large', 'mind flayer'), auto('', ''), auto('', 'dragon')], ['Nagy lény', 'Ismeretlen lény', 'Sárkány']);
+  });
+  test('berakáskor a szörny álnevet kap a csempe sorszámával, a kép marad; a játékos, az NPC és a csapattárs a valódi nevén', () => {
+    add(humanoid('Drow', {portrait: 'data:image/gif;base64,R0lGODlhAQABAAAAACw='}), 2); add(pc('Rella')); add(humanoid('Volo', {kind: 'npc'}));
+    const [f] = add(mk('Farkas', {size: 'Medium', type: 'beast'})); f.side = 'ally';
+    eq(lat(), ['Farkas', 'Közepes humanoid 1', 'Közepes humanoid 2', 'Rella', 'Volo']);
+    eq(W.publicView().list.find(e => e.name === 'Közepes humanoid 1').portrait, 'data:image/gif;base64,R0lGODlhAQABAAAAACw=');
+  });
+  test('két fajta azonos álnévvel: betű különbözteti meg; felfedés után a többié nem változik, a rejtett lény nem árulja el magát', () => {
+    const [d] = add(humanoid('Drow'), 2), [k] = add(humanoid('Kultista')), [r] = add(humanoid('Orgyilkos')); r.hiddenP = true;
+    eq(lat(), ['Közepes humanoid A1', 'Közepes humanoid A2', 'Közepes humanoid B']);
+    W.alnevValt(d); eq(lat(), ['Drow 1', 'Drow 2', 'Közepes humanoid B']); W.alnevValt(d);
+    W.alnevIr(k, 'Csuklyás alak'); eq(lat(), ['Csuklyás alak', 'Közepes humanoid 1', 'Közepes humanoid 2'], 'a rejtett miatt nincs betű');
+    eq(W.alnevJel(r), '');
+  });
+  test('átírás a csempén: minden azonos nevűre, a később berakottra is; üresen vissza az automatikus', () => {
+    const [a, b] = add(humanoid('Drow'), 2), [m] = add(mk('Ogre', {size: 'Large', type: 'giant'}));
+    eq($(`${csempe(a)} [data-f="alnev"]`).value, 'Közepes humanoid'); has($(`${csempe(a)} .t-name`).textContent, 'Drow');
+    setVal(`${csempe(a)} [data-f="alnev"]`, '  Sápadt alak ');
+    eq([$(`${csempe(b)} [data-f="alnev"]`).value, $(`${csempe(m)} [data-f="alnev"]`).value], ['Sápadt alak', 'Nagy óriás']);
+    add(humanoid('Drow')); eq(lat(), ['Nagy óriás', 'Sápadt alak 1', 'Sápadt alak 2', 'Sápadt alak 3']);
+    setVal(`${csempe(b)} [data-f="alnev"]`, ''); eq(lat(), ['Közepes humanoid 1', 'Közepes humanoid 2', 'Közepes humanoid 3', 'Nagy óriás']);
+  });
+  test('🎭 egy kattintás minden azonosat felfed, a következő visszateszi az átírt álnevet; NPC-nél is bekapcsolható', () => {
+    const [a] = add(humanoid('Drow'), 2), [n] = add(humanoid('Volo', {kind: 'npc'}));
+    W.alnevIr(a, 'Sápadt alak'); W.render();
+    click(`${csempe(a)} [data-act="alnevValt"]`); eq(lat(), ['Drow 1', 'Drow 2', 'Volo']); eq($$('#tiles [data-f="alnev"]').length, 0);
+    click(`${csempe(a)} [data-act="alnevValt"]`); eq(lat(), ['Sápadt alak 1', 'Sápadt alak 2', 'Volo']);
+    click(`${csempe(n)} [data-act="alnevValt"]`); eq(lat(), ['Közepes humanoid', 'Sápadt alak 1', 'Sápadt alak 2']);
+    setVal(`${csempe(n)} [data-f="alnev"]`, 'Vándor'); has(lat().join(), 'Vándor');
+    setVal(`${csempe(n)} [data-f="alnev"]`, ''); eq(lat()[0], 'Közepes humanoid', 'kiürítve sem derül ki az NPC neve');
+  });
+  test('megjegyzi: új harcban, mentett encounterből betöltve és újratöltés után is; a szerkesztőben átnevezve a választás vele megy', () => {
+    const [a] = add(humanoid('Drow')); W.alnevIr(a, 'Sápadt alak');
+    const e = W.encounterMentese('Barlang'); A('S.enc.list = []'); W.encounterBetoltese(e); eq(lat(), ['Sápadt alak']);
+    A('S = sanitizeState(JSON.parse(JSON.stringify(S)))'); eq(lat(), ['Sápadt alak']);
+    W.openEditor(list()[0].c, c => { list()[0].c = c; }); $('#edForm').elements.name.value = 'Drow Elite'; click('[data-act="edSave"]');
+    eq([list()[0].c.name, lat()], ['Drow Elite', ['Sápadt alak']]);
+  });
+  test('tisztító: hibás tétel kimarad, lénynevenként a későbbi nyer; a régi, harcosonkénti álnév átkerül; az üres lista üres marad', () => {
+    const Sz = W.Szerzodes, st = (alnevek, harcosok = []) => Sz.sanitizeState({enc: {list: harcosok}, settings: {alnevek}}).settings.alnevek;
+    eq(st([{nev: 'Drow', alnev: 'A', be: true}, {nev: ' drow ', be: false}, {nev: '', be: true}, {nev: 'X'}, 5, null]), [{nev: 'drow', be: false}]);
+    eq(st(undefined, [{c: mk('Volo', {kind: 'npc'}), publicName: 'Csuklyás alak'}]), [{nev: 'Volo', alnev: 'Csuklyás alak', be: true}]);
+    eq(st([{nev: 'Volo', be: false}], [{c: mk('Volo'), publicName: 'Csuklyás alak'}]), [{nev: 'Volo', be: false}], 'a mostani választás erősebb');
+    eq(Sz.sanitizeState({settings: {alnevek: []}}, {...Sz.ALAP_BEALLITASOK, alnevek: [{nev: 'Drow', be: false}]}).settings.alnevek, []);
+    eq(st(Array.from({length: 600}, (_, i) => ({nev: 'L' + i, be: true}))).length, 500);
+  });
+  test('gonosz álnév nem fut le a csempén, az oldalpanelen és a trackeren', async () => {
+    const [a] = add(humanoid('Drow')); click(`${csempe(a)} .t-name`); click('#detail [data-act="tovabbiak"]'); W.alnevIr(a, XQ); await renderEverywhere(); assertNoXss();
+    eq($('#detail [data-f="alnev"]').value, XQ.trim(), 'az oldalpanelen is ott van');
+    W.alnevIr(a, XSS); await renderEverywhere();
+    await until(() => P.document.body.textContent.includes('onerror'), 4000, 'az álnév szövegként látszik'); assertNoXss();
+  });
+  test('minden csempe ugyanolyan magas (a játékosé is, akinek nincs álnév-sora)', () => {
+    const [d] = add(humanoid('Drow')), [p] = add(pc('Rella')), [n] = add(humanoid('Volo', {kind: 'npc'}));
+    eq(new Set([d, p, n].map(x => $(csempe(x)).offsetHeight)).size, 1);
+  });
+});
 
 describe('Támadás a kijelölt célpontra (2026-12-26)', () => {
   const tile = x => `#tiles [data-cid="${x.cid}"]`, sor = (x, nev) => `${tile(x)} .atk[data-label="${nev}"]`;

@@ -1,7 +1,7 @@
 // Harc (logika, DOM nélkül): kockadobás, initiative-sorrend, encounter, körök, sebzés és gyógyítás, mentett encounter (a lények HP-val és initiative-val, a játékosok hivatkozásként: pcs).
 // Rétegek: docs/dontesek/0006. Ha változik, amire más fájl támaszkodik: modul('harc', N) és az index.html-ben a harc.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harc', 20);
+modul('harc', 21);
 
 // ---------- kocka ----------
 // szorzást, osztást és „kh3”-féle jelölést nem ismer: ilyenkor inkább 0, mint egy hihető, de rossz összeg
@@ -129,7 +129,7 @@ function addToEncounter(creature, count = 1, mentettHp = false) {  // mentettHp:
     if (sheet) { hp = sheet.hp.cur; if (c.kind !== 'pc') c.hp.max = sheet.hp.max; }
     else if (c.kind !== 'pc') c.hp.max = Math.max(c.hp.max, hp);
     delete c.hp.cur; delete c.hp.temp; delete c.init; delete c.used;  // a mentett állás (used) a harcosra kerül: encounterBetoltese
-    const x = {cid: uid(), num, c, hp, temp: sheet ? sheet.hp.temp : 0, init: null, cond: sheet ? condsFromSheet(sheet) : [], conc: !!sheet?.concentration, dead: c.kind !== 'pc' && !!sheet && !hp, notes: '', leg: 0, group: c.kind === 'pc' ? null : group, hiddenP: false, publicName: ''};
+    const x = {cid: uid(), num, c, hp, temp: sheet ? sheet.hp.temp : 0, init: null, cond: sheet ? condsFromSheet(sheet) : [], conc: !!sheet?.concentration, dead: c.kind !== 'pc' && !!sheet && !hp, notes: '', leg: 0, group: c.kind === 'pc' ? null : group, hiddenP: false};
     if (sheet?.exhaustion) x.exh = sheet.exhaustion;
     if (c.kind !== 'pc') { const u = npcKezdoUsed(c); if (u) x.used = u; }  // a Spellcasting „MARADT:” szerinti harc eleji állás (2026-11-28)
     S.enc.list.push(x); added.push(x);

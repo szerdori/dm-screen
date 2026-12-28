@@ -1,7 +1,7 @@
 // Harctér (felület): a fő képernyő rajzolása – csempék, részletes adatlap, napló és dobáslinkek, nehézség, mentésjelző, belépő-ablak.
 // Rétegek: docs/dontesek/0006 – a felület csak a logikát hívja, a Tar-t és a DB-t nem. Ha változik, amire más fájl támaszkodik: modul('harcter', N) és az index.html-ben a harcter.js?v=N és a VART_MODULOK.
 'use strict';
-modul('harcter', 33);
+modul('harcter', 34);
 
 // ---------- fejléc: mentésjelző, emlékeztető a fájlba mentésre, belépő-ablak ----------
 const setSaveState = t => $('#saveState').textContent = t;
@@ -270,6 +270,7 @@ function tileHtml(x) {
       <div class="t-name" data-act="select" title="${esc(nameOf(x))} – részletek"><span class="nev">${esc(c.name)}</span>${x.num ? ` <b class="sorszam">${esc(x.num)}</b>` : ''} <small>${esc(crLabel(c))}</small></div>
       <div class="ac" title="AC${c.acNote ? ' – ' + esc(c.acNote) : ''}">🛡 ${esc(c.ac)}</div>
     </div>
+    ${c.kind === 'pc' ? '' : alnevSor(x)}
     <div class="hpbar ${hpCls}"><div class="fill" style="width:${pct}%"></div>${tmpPct ? `<div class="tmp" style="width:${tmpPct}%"></div>` : ''}<span>${esc(x.hp)} / ${esc(max)}${x.temp ? ' +' + esc(x.temp) : ''}</span></div>
     <div class="hp-ctl">
       <button class="kij ${kijelolt.has(x.cid) ? 'on' : ''}" data-act="kijelol" title="Kijelölés: több lénynek egyszerre sebzés, gyógyítás, állapot (pl. Fireball)" aria-pressed="${kijelolt.has(x.cid)}">${kijelolt.has(x.cid) ? '☑' : '☐'}</button>
@@ -287,6 +288,13 @@ function tileHtml(x) {
     </div>
     ${csempeMenuHtml(x)}
   </div>`;
+}
+// amit a játékosok látnak a név helyén (alnev.js): 🎭 ki-be, mellette átírható; minden azonos nevű lényre együtt
+function alnevSor(x) {
+  const be = alnevBe(x);
+  return `<div class="t-alnev"><button class="small ${be ? 'on' : ''}" data-act="alnevValt" aria-pressed="${be}" title="${be ? 'Álnéven látják a játékosok – kattints, ha felismerték' : 'A valódi nevét látják a játékosok – kattints az álnévhez'} (minden ilyen lényre)">🎭</button>${be
+    ? `<input data-f="alnev" maxlength="80" value="${esc(alnevSzoveg(x.c))}" title="Ezt látják a játékosok. Átírva minden ilyen lényre érvényes; üresen visszajön az automatikus álnév"><b title="Ez a jel áll az álnév mögött az Initiative trackeren">${esc(alnevJel(x))}</b>`
+    : '<span class="muted">valódi néven</span>'}</div>`;
 }
 // állapot-választó ablak a csempéről (és több kijelölt lénynek): egy kattintás felteszi; előbb a körszám, ha kell
 let condCelok = [];
@@ -534,7 +542,7 @@ function condSor(x) {
 const condChips = x => x.cond.length || x.conc || exhSzint(x) || halalMentoi(x) ? `<div class="conds">${halalChip(x)}${x.conc ? koncChip(x) : ''}${x.cond.map((k, i) => condChip(x, k, i)).join('')}${exhChip(x)}</div>` : '';
 function nyilvanosSor(x) {
   return `<div class="row">
-        <label>Játékosok ezt látják:</label><input data-f="pubName" value="${esc(x.publicName || '')}" placeholder="${esc(nameOf(x))}" title="Ha üres, a valódi nevét látják. Pl. „Csuklyás alak” egy még ismeretlen NPC-nél" style="flex:1">
+        <label>Játékosok ezt látják:</label>${alnevSor(x)}
         <label><input type="checkbox" data-f="hiddenP" ${x.hiddenP ? 'checked' : ''}> rejtett</label>
       </div>
       <textarea data-f="notes" rows="2" placeholder="Jegyzet ehhez a harchoz (pl. kinek a célpontja, mit tervez)…">${esc(x.notes)}</textarea>
